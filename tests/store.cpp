@@ -1,0 +1,78 @@
+#include "store.hpp"
+#include <QtTest>
+using namespace office;
+class StorageTests : public QObject {
+    Q_OBJECT
+  private slots:
+    void restart() {
+        QTemporaryDir temp;
+        auto path = temp.filePath("test.sqlite");
+        using namespace policy;
+        Draft overrides{{Id::tests, {Mode::warn, Check::none}}};
+        {
+            Store db(path);
+            QVERIFY(db.rows().empty());
+            QVERIFY(db.replace(sample()) == replay(sample()));
+            QVERIFY(db.replace(sample()) == replay(sample()));
+            QVERIFY(db.activate("Amber", 0, overrides));
+            QVERIFY(db.activate("Birch", 0, {}));
+            QVERIFY(!db.activate("Amber", 0, {}));
+            QVERIFY(!db.activate("Amber", 1, {{Id::tests, {Mode::require, Check::none}}}));
+            QVERIFY(db.activate("Amber", 1, {}));
+        }
+        Store db(path);
+        QVERIFY(db.rows() == replay(sample()));
+        QCOMPARE(db.revision("Amber"), 2);
+        QCOMPARE(db.revision("Birch"), 1);
+        QCOMPARE(db.revision("Clone"), 0);
+        QVERIFY(db.snapshot("Amber", 1) == resolve(overrides));
+        QVERIFY(db.snapshot("Amber", 2) == resolve({}));
+        QVERIFY(db.snapshot("Birch", 1) == resolve({}));
+    }
+    void migration() {
+        QTemporaryDir temp;
+        auto path = temp.filePath("upgrade.sqlite");
+        {
+            auto legacy = QSqlDatabase::addDatabase("QSQLITE", "legacy");
+            legacy.setDatabaseName(path);
+            QVERIFY(legacy.open());
+            QSqlQuery q(legacy);
+            QVERIFY(q.exec("CREATE TABLE sessions(provider TEXT,native INT,seq INT,state INT,online "
+                           "INT,PRIMARY KEY(provider,native))"));
+            QVERIFY(q.exec("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq "
+                           "INT,kind INT)"));
+            QVERIFY(q.exec("INSERT INTO sessions VALUES('Orbit',7,1,1,1)"));
+            QVERIFY(q.exec("PRAGMA user_version=1"));
+        }
+        QSqlDatabase::removeDatabase("legacy");
+        Store db(path);
+        QCOMPARE(db.rows().size(), 1u);
+        QVERIFY(db.activate("Amber", 0, {}));
+    }
+    void rollback() {
+        QTemporaryDir temp;
+        auto path = temp.filePath("test.sqlite");
+        {
+            Store db(path);
+            db.replace(sample());
+            QVERIFY(db.activate("Amber", 0, {}));
+            auto fault = QSqlDatabase::addDatabase("QSQLITE", "fault");
+            fault.setDatabaseName(path);
+            QVERIFY(fault.open());
+            QSqlQuery q(fault);
+            QVERIFY(q.exec(
+                "CREATE TRIGGER stop BEFORE UPDATE ON active BEGIN SELECT RAISE(ABORT,'failure'); END"));
+            QVERIFY(q.exec("CREATE TRIGGER stop2 BEFORE INSERT ON sessions BEGIN SELECT "
+                           "RAISE(ABORT,'failure'); END"));
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.replace(sample()));
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.activate("Amber", 1, {}));
+        }
+        QSqlDatabase::removeDatabase("fault");
+        Store db(path);
+        QVERIFY(db.rows() == replay(sample()));
+        QCOMPARE(db.revision("Amber"), 1);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.snapshot("Amber", 2));
+    }
+};
+QTEST_GUILESS_MAIN(StorageTests)
+#include "store.moc"

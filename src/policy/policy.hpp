@@ -1,0 +1,54 @@
+#pragma once
+#include <array>
+#include <map>
+#include <optional>
+#include <span>
+#include <vector>
+namespace policy {
+enum class Mode { off, guide, warn, require };
+enum class Result { pass, fail, missing, stale, denied, error, running, unsupported, skipped };
+enum class Run { succeeded, failed, cancelled, running, unknown };
+enum class Verdict { verified, blocked, pending, unverified };
+
+struct Rule {
+    Mode mode;
+    Result result;
+};
+
+struct Decision {
+    Verdict verdict;
+    bool warning;
+    bool operator==(const Decision &) const = default;
+};
+
+Decision evaluate(Run run, bool subject_current, std::span<const Rule> applicable);
+enum class Id { comments, rootCause, tests, boundaries, evidence, mutation, formal, review };
+enum class Check { none, manual, behavior, dependency, criteria, mutation, proof, independent };
+enum class Scope { code, bug, docs, readOnly };
+struct Setting {
+    Mode mode;
+    Check check;
+    bool operator==(const Setting &) const = default;
+};
+using Draft = std::map<Id, Setting>;
+using Profile = std::array<Setting, 8>;
+std::optional<Profile> resolve(const Draft &);
+bool applies(Id, Scope);
+using Graph = std::map<int, std::vector<int>>;
+bool acyclic(const Graph &);
+class Attempts {
+    int number = 0;
+    Result status = Result::missing;
+
+  public:
+    int start() {
+        status = Result::running;
+        return ++number;
+    }
+    void finish(int attempt, Result result);
+    Result current() const {
+        return status;
+    }
+};
+Result coverage(size_t expected, const std::vector<Result> &, bool trusted);
+}

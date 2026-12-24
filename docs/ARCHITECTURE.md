@@ -1,0 +1,98 @@
+[Home](../README.md) / Architecture
+
+# One state model, multiple views
+
+**Chosen architecture** · C++23, Qt 6, Qt Quick/QML, SQLite and CMake. Target Apple silicon first. Keep the room optional. The [engineering standard](ENGINEERING.md) defines dependency checks and comment exceptions.
+
+## 1 · Where authority lives
+
+![Desktop components and boundaries](diagrams/system.svg)
+
+[Editable source](diagrams/system.dot)
+
+Bundle trusted QML with the app. A QAbstractListModel exposes immutable view data by stable local ID. A narrow QObject controller accepts typed actions. No arbitrary process launch, file access, provider messages or dynamic QML from agent output. Render external text as plain text. QML shares process privileges with C++. This boundary is for design and validation, not a security sandbox.
+
+Keep models and scene updates on the GUI thread. Pass value snapshots across queued signals. Run async [QProcess](https://doc.qt.io/qt-6/qprocess.html) instances in their owning event loop. Separate stdout and stderr, limit frame size and buffers, cancel explicitly and drain exit output. Use a writer thread with its own SQLite connection. Never block the GUI on a process or database. Keep all provider lifecycle transitions, even when coalescing display updates.
+
+Resolve trusted executable paths, pass separate arguments, restrict inherited environment and verify canonical project roots. Validate the live session, requested operation, scope and permission before dispatch. Retain provider controls. A worktree isolates files, not permissions. Show the destination before sending project material to a remote service.
+
+### Provider contract
+
+The application selects an adapter through a registry. Each adapter declares a versioned capability set for this session. Intersect advertised support with tested features and local policy. Unknown capabilities default off. No provider-specific branches in QML, the reducer or Chief.
+
+| Adapter | First path | Evidence required before enabling more |
+|---|---|---|
+| Codex | [App Server](https://developers.openai.com/codex/app-server/) over stdio, initialized against the tested schema | Correlate server requests, results and interruptions on the original connection. |
+| Claude Code | [CLI](https://code.claude.com/docs/en/headless) structured stream for task execution and progress | Verify a documented permission channel. If needed, evaluate an isolated [SDK helper](https://platform.claude.com/docs/en/agent-sdk/user-input) for callbacks. No helper dependency is assumed. |
+| Other agents | Implement the same local contract or trial [ACP](https://agentclientprotocol.com/get-started/introduction) | Pass conformance fixtures and a live test for each exposed operation. A model endpoint alone does not provide an agent lifecycle. |
+
+Baseline operations are start, observe and report a terminal outcome or uncertainty. Optional operations include cancellation, decisions, resume and history. Model errors, unavailable features and rejection separately. A local run ID binds project, provider, account profile, adapter instance and epoch to provider-specific correlation keys. Keep those keys opaque outside adapters. A CLI with no native thread ID still gets a local run ID. Switching providers starts a fresh run. Never forward context automatically.
+
+## 2 · What a decision means
+
+![Approval from request to outcome](diagrams/decision.svg)
+
+[Editable source](diagrams/decision.dot)
+
+The adapter emits a request with its exact supported choices. The controller resolves the original request through the session registry. Recheck capability and epoch at claim and dispatch. An observation-only provider cannot be driven with simulated keystrokes or chat text. A session without a tested recovery API remains unknown after an ambiguous interruption.
+
+| Record | Identity and minimum data | Rule |
+|---|---|---|
+| Project | Local ID, canonical root, trust choice | Root changes require renewed trust. |
+| Task | ID, project, owner, scope, checks, policy snapshot | One owner at a time. Handoffs retain history. |
+| Session | Local run, adapter instance, task, epoch | Reconnection changes epoch. Never use a bot name as a key. |
+| Event | Local sequence, source reference, kind, safe fields, receipt time | Preserve distinct deltas. Deduplicate only with a reliable identity. |
+| Decision | Run, epoch, opaque request key, state, response class | Only an active request in the current epoch can be claimed. Sensitive content stays in memory. |
+| Evidence | Project, task, policy snapshot, tested revision, working diff fingerprint, check, outcome, artifact reference | Dirty changes or revised code invalidate current evidence. |
+
+Keep connectivity, run outcome, outstanding decisions and test results independent. For example a task can be offline, previously finished and unchecked. The room and list consume one projection. Animation never advances the provider state. The projector is a pure function of recorded safe events. Commit each accepted transition and its projection in one database transaction before notifying views.
+
+## 3 · Failure and recovery
+
+![Recovery after a crash or connection loss](diagrams/recovery.svg)
+
+[Editable source](diagrams/recovery.dot)
+
+Claim pending decisions with an atomic conditional update. Persist the claim before attempting a response. If the app dies between claim and delivery, the database alone cannot establish what the provider received. Never retry automatically. Invalidate controls, reload supported session state and reconcile against authoritative events. If no proof exists, display “Outcome unknown” and direct the operator to the provider. A new request requires a fresh choice.
+
+Persist redacted summaries by default. Exclude credentials, command bodies, raw prompts and provider transcripts. Clean diagnostic exports separately. Keep local artifacts outside the repository, allow project deletion, and test deletion across snapshots, logs and backups. Before migrations, create a protected backup and test restoration. On incompatible data, stop writes.
+
+## 4 · Per-project engineering policies
+
+![Resolution, guidance and verification paths](diagrams/policy.svg)
+
+[Editable diagram](diagrams/policy.dot) · [Rule catalog and lifecycle](POLICY.md)
+
+The Qt settings model edits a draft. The application service validates operator authority, resolves the project ID and asks a pure C++ policy module to validate the proposed revision. Save the revision and advance the active pointer in one SQLite transaction only when the expected previous revision matches. An edit conflict never silently overwrites a newer policy.
+
+| Data | Identity | Invariant |
+|---|---|---|
+| PolicyRevision | Project ID and monotonic revision | Immutable defaults version, schema, overrides, evaluator bindings and redacted change reason |
+| ActivePolicy | Project ID | References a valid revision belonging to that project |
+| PolicySnapshot | Project, task and snapshot ID | Resolved rules, scope and acceptance criteria fixed before dispatch |
+| GuidanceReceipt | Run and snapshot | Delivery status for the selected adapter, separate from evidence |
+| Contribution | Task, run and stable actor | Retain handoff lineage for independent-review eligibility |
+| Obligation | Assessment, rule and scoped criterion | A recorded mapping identifies the required evidence and authorized evaluator |
+| CheckAttempt | Obligation and transactionally allocated sequence | Only the newest started attempt can satisfy the obligation |
+| Assessment | Snapshot, revision of work, dirty fingerprint and assessment ID | Per-rule reason, linked evidence, evaluator version and overall verdict |
+
+Use project-scoped foreign keys. Register worktrees against a canonical project before resolving defaults. Save task, snapshot and run association before invoking an adapter. The session registry receives a brief and correlation IDs only. It cannot activate revisions or author a verdict. Active policy changes do not rewrite pending approvals or history.
+
+The evaluator consumes data only. It returns a check plan to the service. A trusted check catalog maps check IDs to fixed implementations and typed arguments. The normal authorization path handles any execution. Attach results only to the matching assessment. Recheck identity and change fingerprint before publishing readiness. A changed revision, lost check process or unreadable snapshot must never turn into a pass. Restore read-only history first, then reconcile evidence without resending checks.
+
+The service first validates scope, origin, attempt order, evaluator version and contributor identity. Feed only normalized results to the [ordered decision table](POLICY.md). Within the single writer, check the active policy pointer and candidate generation before committing release readiness. Invalidate a displayed result on workspace change and recheck the actual candidate before use. Database transactions cannot freeze an external checkout. For release evidence use a fixed integrated revision and isolated inputs. If stability cannot be established, report Pending.
+
+## CMake target boundaries
+
+| Target | Permitted dependencies and responsibility |
+|---|---|
+| domain | Standard C++ only. Strong IDs, state variants, transitions and capability checks. |
+| policy | Standard C++ and domain types. Resolve profiles, produce guidance and evaluate evidence. No I/O, Qt or provider imports. |
+| application | Domain, policy and abstract ports. Own activation, claims, check orchestration and evidence. |
+| adapters | Individual Qt Core process transports and Qt SQL storage implement the ports. Keep provider codecs private. |
+| presentation | Application API and Qt models. No provider SDKs, SQL or process launch. |
+| office | Optional Qt Quick 3D view of the same models. Build without this target for 2D use. |
+| desktop | Composition root wires concrete implementations, trusted QML and shutdown order. |
+| tests | Synthetic fixtures, CTest, Qt Test and Qt Quick Test. Run without credentials by default. |
+
+Check dependency direction in the build graph and header includes. On shutdown disable intents, retire epochs, stop owned processes, drain queued results and close storage on its owner thread. Preserve genuinely uncertain outcomes.

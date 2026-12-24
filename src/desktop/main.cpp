@@ -1,0 +1,58 @@
+#include "controller.hpp"
+#include <QDebug>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QTimer>
+int main(int argc, char *argv[]) {
+    QElapsedTimer timer;
+    timer.start();
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("Software Factory");
+    bool empty = app.arguments().contains("--empty-window");
+    bool probe = empty || app.arguments().contains("--probe");
+    if (probe)
+        QStandardPaths::setTestModeEnabled(true);
+    QQuickWindow *window = nullptr;
+    std::unique_ptr<QQuickWindow> blank;
+    std::unique_ptr<office::Controller> controller;
+    QQmlApplicationEngine engine;
+    if (empty) {
+        blank = std::make_unique<QQuickWindow>();
+        window = blank.get();
+        window->resize(1040, 660);
+        window->show();
+    } else {
+        auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        if (dir.isEmpty() || !QDir().mkpath(dir))
+            return 1;
+        controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
+        engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())}});
+        engine.loadFromModule("Factory", "Main");
+        if (engine.rootObjects().isEmpty())
+            return 2;
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    }
+    if (!window)
+        return 3;
+    if (probe) {
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, &app,
+            [&] { qInfo() << "first frame ms" << timer.elapsed(); }, Qt::SingleShotConnection);
+        QTimer::singleShot(1800, &app, [&] {
+            if (!empty) {
+                qInfo() << controller->notice() << controller->sessions()->rowCount();
+                if (!window->grabWindow().save("phase01.png") ||
+                    controller->sessions()->rowCount() != 6) {
+                    app.exit(4);
+                    return;
+                }
+            }
+            app.quit();
+        });
+    }
+    return app.exec();
+}

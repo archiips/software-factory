@@ -1,0 +1,92 @@
+-- The CXX compiler identification is AppleClang 21.0.0.21000099
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Found OpenGL: /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/OpenGL.framework
+-- Found WrapOpenGL: TRUE
+Detected locale "C" with character encoding "US-ASCII", which is not UTF-8.
+Qt depends on a UTF-8 locale, and has switched to "UTF-8" instead.
+If this causes problems, reconfigure your locale. See the locale(1) manual
+for more information.
+-- Configuring done (12.3s)
+-- Generating done (0.1s)
+-- Build files have been written to: <checkout>/build/dev
+[0/2] Re-checking globbed directories...
+[1/54] Copying Factory qml resources into build dir
+[2/54] Copying Factory qml sources into build dir
+[3/54] Automatic MOC and UIC for target test_quick
+[4/54] Building CXX object CMakeFiles/policy.dir/src/policy/policy.cpp.o
+[5/54] Building CXX object CMakeFiles/domain.dir/src/domain/session.cpp.o
+[6/54] Building CXX object CMakeFiles/test_core.dir/tests/core.cpp.o
+[7/54] Building CXX object CMakeFiles/test_verdict.dir/tests/verdict.cpp.o
+[8/54] Building CXX object CMakeFiles/test_quick.dir/test_quick_autogen/mocs_compilation.cpp.o
+[9/54] Linking CXX static library libdomain.a
+[10/54] Linking CXX static library libpolicy.a
+[11/54] Automatic MOC and UIC for target storage
+[12/54] Building CXX object CMakeFiles/storage.dir/storage_autogen/mocs_compilation.cpp.o
+[13/54] Automatic MOC and UIC for target presentation
+[14/54] Building CXX object CMakeFiles/test_quick.dir/tests/quick.cpp.o
+[15/54] Building CXX object CMakeFiles/storage.dir/src/storage/store.cpp.o
+[16/54] Linking CXX static library libstorage.a
+ranlib: warning: 'libstorage.a(mocs_compilation.cpp.o)' has no symbols
+ranlib: warning: 'libstorage.a(mocs_compilation.cpp.o)' has no symbols
+[17/54] Building CXX object CMakeFiles/presentation.dir/presentation_autogen/mocs_compilation.cpp.o
+[18/54] Linking CXX executable test_core
+[19/54] Building CXX object CMakeFiles/presentation.dir/src/presentation/roster.cpp.o
+[20/54] Linking CXX executable test_verdict
+[21/54] Linking CXX static library libpresentation.a
+[22/54] Linking CXX executable test_quick
+[23/54] Automatic MOC and UIC for target test_store
+[24/54] Building CXX object CMakeFiles/test_store.dir/test_store_autogen/mocs_compilation.cpp.o
+[25/54] Automatic MOC and UIC for target application
+[26/54] Building CXX object CMakeFiles/application.dir/application_autogen/mocs_compilation.cpp.o
+[27/54] Building CXX object CMakeFiles/application.dir/src/application/controller.cpp.o
+[28/54] Linking CXX static library libapplication.a
+[29/54] Building CXX object CMakeFiles/test_store.dir/tests/store.cpp.o
+[30/54] Linking CXX executable test_store
+[31/54] Automatic MOC and UIC for target test_controller
+[32/54] Building CXX object CMakeFiles/test_controller.dir/test_controller_autogen/mocs_compilation.cpp.o
+[33/54] Running qmlimportscanner for Factory
+[34/54] Automatic MOC and UIC for target Factory
+[35/54] Running AUTOMOC file extraction for target Factory
+[36/54] Running rcc for resource qmake_Factory
+[37/54] Generating .rcc/qmlcache/Factory_qmlcache_loader.cpp
+[38/54] Running rcc for resource Factory_raw_qml_0
+[39/54] Running moc --collect-json for target Factory
+[40/54] Automatic QML type registration for target Factory
+[41/54] Generating .rcc/qmlcache/Factory_src/desktop/Main_qml.cpp, .rcc/qmlcache/Factory_src/desktop/Main_qml.cpp.aotstats
+[42/54] Generating .rcc/qmlcache/Factory_src/desktop/Board_qml.cpp, .rcc/qmlcache/Factory_src/desktop/Board_qml.cpp.aotstats
+[43/54] Building CXX object CMakeFiles/Factory.dir/Factory_autogen/mocs_compilation.cpp.o
+[44/54] Building CXX object CMakeFiles/Factory.dir/build/dev/.qt/rcc/qrc_qmake_Factory.cpp.o
+[45/54] Building CXX object CMakeFiles/test_controller.dir/tests/controller.cpp.o
+[46/54] Building CXX object CMakeFiles/Factory.dir/factory_qmltyperegistrations.cpp.o
+[47/54] Building CXX object CMakeFiles/Factory.dir/build/dev/.rcc/qmlcache/Factory_qmlcache_loader.cpp.o
+[48/54] Building CXX object CMakeFiles/Factory.dir/build/dev/.qt/rcc/qrc_Factory_raw_qml_0.cpp.o
+[49/54] Linking CXX executable test_controller
+[50/54] Building CXX object CMakeFiles/Factory.dir/src/desktop/main.cpp.o
+[51/54] Building CXX object CMakeFiles/Factory.dir/build/dev/.rcc/qmlcache/Factory_src/desktop/Main_qml.cpp.o
+[52/54] Building CXX object CMakeFiles/Factory.dir/build/dev/.rcc/qmlcache/Factory_src/desktop/Board_qml.cpp.o
+[53/54] Linking CXX executable Factory.app/Contents/MacOS/Factory
+Test project <checkout>/build/dev
+    Start 1: core
+1/5 Test #1: core .............................   Passed    0.30 sec
+    Start 2: verdict
+2/5 Test #2: verdict ..........................   Passed    0.29 sec
+    Start 3: store
+3/5 Test #3: store ............................   Passed    1.70 sec
+    Start 4: keyboard
+4/5 Test #4: keyboard .........................   Passed    0.55 sec
+    Start 5: controller
+5/5 Test #5: controller .......................   Passed    0.45 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   3.30 sec
