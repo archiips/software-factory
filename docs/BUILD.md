@@ -38,7 +38,7 @@ cmake --build --preset package
 open out/phase02/Factory.app
 ```
 
-The script runs configure, build and CTest for core, dev, asan (address and undefined behavior) and tsan (pure C++ targets only). It also runs these individual checks.
+The script runs configure, build and CTest for core, dev, asan (address and undefined behavior) and tsan (pure C++ targets only). The asan build turns off allocation stacks in `tests/asan.cpp`, because on macOS 26 collecting them can crash a program while it starts another one. Mistakes are still caught, with the line where they happen. The script also runs these individual checks.
 
 ```sh
 cmake --build --preset format
