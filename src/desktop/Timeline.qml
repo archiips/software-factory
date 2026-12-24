@@ -81,144 +81,156 @@ FocusScope {
         Keys.onDownPressed: view.choose(Math.min(view.tasks.length - 1, view.current + 1), -1)
         Keys.onLeftPressed: view.walk(-1)
         Keys.onRightPressed: view.walk(1)
-        section.property: "project"
-        section.delegate: Copy {
-            required property string section
-            x: lanes.contentX
-            height: 26
-            leftPadding: 10
-            text: section + "   " + view.tasks.filter(task => task.project === section).length
-            font.weight: Font.DemiBold
-            font.pixelSize: 12
-            color: theme.quiet
-        }
         delegate: Item {
-            id: lane
+            id: slot
             required property int index
             required property var modelData
-            readonly property bool current: view.current === index
-            readonly property var story: view.stories[index] ?? []
-            readonly property var counted: story.filter(s => s.counted)
-            readonly property bool open: modelData.tone < 2
-            readonly property real last: view.moments.length * view.pitch
-            readonly property real finish: open || !story.length ? last : (story[story.length - 1].step + 0.5) * view.pitch
-            objectName: "lane" + index
+            readonly property string section: modelData.project
+            readonly property bool first: view.tasks[index - 1]?.project !== section
+            readonly property int lead: first ? 26 : 0
             width: lanes.contentWidth
-            height: 62
-            Accessible.role: Accessible.ListItem
-            Accessible.name: modelData.summary + ". " + story.map(s => s.text).join(", ")
-            Accessible.selected: current
-            Rectangle {
+            height: lead + lane.height
+            Copy {
+                objectName: "heading"
+                readonly property string section: slot.section
+                visible: slot.first
                 x: lanes.contentX
-                width: lanes.width
-                height: parent.height - 4
-                radius: 14
-                color: lane.current ? theme.panel : hot.hovered ? theme.floor : "transparent"
-                border.width: lane.current && lanes.activeFocus ? 2 : 1
-                border.color: lane.current ? (lanes.activeFocus ? theme.focusRing : theme.line) : "transparent"
-            }
-            HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor }
-            TapHandler {
-                onTapped: {
-                    view.choose(lane.index, -1)
-                    lanes.forceActiveFocus()
-                }
+                height: slot.lead
+                leftPadding: 10
+                text: section + "   " + view.tasks.filter(task => task.project === section).length
+                font.weight: Font.DemiBold
+                font.pixelSize: 12
+                color: theme.quiet
             }
             Item {
-                x: lanes.contentX + view.margin
-                width: lanes.width - view.margin - 2
-                height: parent.height - 4
-                clip: true
-                Item {
-                    x: -lanes.contentX
-                    height: parent.height
-                    Repeater {
-                        model: lane.counted
-                        Rectangle {
-                            id: stretch
-                            required property int index
-                            required property var modelData
-                            readonly property real from: (modelData.step + 0.5) * view.pitch
-                            readonly property real to: index + 1 < lane.counted.length ? (lane.counted[index + 1].step + 0.5) * view.pitch : lane.open ? lane.last : from
-                            readonly property bool waiting: modelData.tone === 0 && modelData.outcome === 0
-                            objectName: "stretch" + modelData.step
-                            x: from
-                            width: to - from
-                            height: waiting ? 14 : 8
-                            radius: height / 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: Qt.alpha(theme.shells[modelData.tone], waiting ? 0.75 : 0.42)
-                        }
-                    }
-                    Row {
-                        visible: !lane.open && lane.counted.length > 0 && lane.story.length > lane.counted.length && lane.finish > x + 8
-                        x: lane.counted.length ? (lane.counted[lane.counted.length - 1].step + 0.5) * view.pitch + 16 : 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 5
-                        Repeater {
-                            model: Math.max(0, Math.floor((lane.finish - parent.x - 12) / 8))
-                            Rectangle { width: 3; height: 3; radius: 1.5; color: theme.line }
-                        }
-                    }
-                    Repeater {
-                        model: lane.story
-                        Rectangle {
-                            id: node
-                            required property var modelData
-                            readonly property bool counted: modelData.counted
-                            readonly property bool marked: view.marked === modelData.step
-                            readonly property int tone: modelData.outcome === 1 ? 5 : modelData.tone
-                            objectName: "event" + modelData.step
-                            x: (modelData.step + 0.5) * view.pitch - width / 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: counted ? 26 : 16
-                            height: width
-                            radius: width / 2
-                            color: counted ? theme.shells[tone] : lane.current ? theme.panel : theme.page
-                            border.width: marked ? 3 : 2
-                            border.color: marked ? theme.focusRing : counted ? (lane.current ? theme.panel : theme.page) : theme.quiet
-                            Accessible.role: Accessible.Button
-                            Accessible.name: (modelData.step + 1) + ". " + modelData.text
-                            Accessible.onPressAction: view.choose(lane.index, modelData.step)
-                            Shape {
-                                visible: node.counted
-                                anchors.centerIn: parent
-                                width: 20
-                                height: 20
-                                preferredRendererType: Shape.CurveRenderer
-                                ShapePath {
-                                    strokeColor: "#1c2028"
-                                    fillColor: "transparent"
-                                    strokeWidth: 1.9
-                                    capStyle: ShapePath.RoundCap
-                                    joinStyle: ShapePath.RoundJoin
-                                    PathSvg { path: view.marks[node.tone === 5 ? 5 : node.modelData.kind] }
-                                }
-                            }
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            TapHandler {
-                                gesturePolicy: TapHandler.WithinBounds
-                                onTapped: {
-                                    view.choose(lane.index, node.modelData.step)
-                                    lanes.forceActiveFocus()
-                                }
-                            }
-                        }
-                    }
-                    Copy {
-                        objectName: "ending"
-                        x: lane.finish + (lane.open ? 12 : 22)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: lane.story.length ? view.endings[lane.modelData.tone] : "Nothing recorded yet"
-                        font.pixelSize: 13
-                        font.weight: lane.modelData.tone === 0 || lane.modelData.tone === 3 ? Font.Medium : Font.Normal
-                        color: lane.modelData.tone === 0 ? theme.attention : lane.modelData.tone === 3 ? theme.danger : theme.quiet
+                id: lane
+                readonly property int index: slot.index
+                readonly property var modelData: slot.modelData
+                y: slot.lead
+                readonly property bool current: view.current === index
+                readonly property var story: view.stories[index] ?? []
+                readonly property var counted: story.filter(s => s.counted)
+                readonly property bool open: modelData.tone < 2
+                readonly property real last: view.moments.length * view.pitch
+                readonly property real finish: open || !story.length ? last : (story[story.length - 1].step + 0.5) * view.pitch
+                objectName: "lane" + index
+                width: lanes.contentWidth
+                height: 62
+                Accessible.role: Accessible.ListItem
+                Accessible.name: modelData.summary + ". " + story.map(s => s.text).join(", ")
+                Accessible.selected: current
+                Rectangle {
+                    x: lanes.contentX
+                    width: lanes.width
+                    height: parent.height - 4
+                    radius: 14
+                    color: lane.current ? theme.panel : hot.hovered ? theme.floor : "transparent"
+                    border.width: lane.current && lanes.activeFocus ? 2 : 1
+                    border.color: lane.current ? (lanes.activeFocus ? theme.focusRing : theme.line) : "transparent"
+                }
+                HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    onTapped: {
+                        view.choose(lane.index, -1)
+                        lanes.forceActiveFocus()
                     }
                 }
+                Item {
+                    x: lanes.contentX + view.margin
+                    width: lanes.width - view.margin - 2
+                    height: parent.height - 4
+                    clip: true
+                    Item {
+                        x: -lanes.contentX
+                        height: parent.height
+                        Repeater {
+                            model: lane.counted
+                            Rectangle {
+                                id: stretch
+                                required property int index
+                                required property var modelData
+                                readonly property real from: (modelData.step + 0.5) * view.pitch
+                                readonly property real to: index + 1 < lane.counted.length ? (lane.counted[index + 1].step + 0.5) * view.pitch : lane.open ? lane.last : from
+                                readonly property bool waiting: modelData.tone === 0 && modelData.outcome === 0
+                                objectName: "stretch" + modelData.step
+                                x: from
+                                width: to - from
+                                height: waiting ? 14 : 8
+                                radius: height / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Qt.alpha(theme.shells[modelData.tone], waiting ? 0.75 : 0.42)
+                            }
+                        }
+                        Row {
+                            visible: !lane.open && lane.counted.length > 0 && lane.story.length > lane.counted.length && lane.finish > x + 8
+                            x: lane.counted.length ? (lane.counted[lane.counted.length - 1].step + 0.5) * view.pitch + 16 : 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
+                            Repeater {
+                                model: Math.max(0, Math.floor((lane.finish - parent.x - 12) / 8))
+                                Rectangle { width: 3; height: 3; radius: 1.5; color: theme.line }
+                            }
+                        }
+                        Repeater {
+                            model: lane.story
+                            Rectangle {
+                                id: node
+                                required property var modelData
+                                readonly property bool counted: modelData.counted
+                                readonly property bool marked: view.marked === modelData.step
+                                readonly property int tone: modelData.outcome === 1 ? 5 : modelData.tone
+                                objectName: "event" + modelData.step
+                                x: (modelData.step + 0.5) * view.pitch - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: counted ? 26 : 16
+                                height: width
+                                radius: width / 2
+                                color: counted ? theme.shells[tone] : lane.current ? theme.panel : theme.page
+                                border.width: marked ? 3 : 2
+                                border.color: marked ? theme.focusRing : counted ? (lane.current ? theme.panel : theme.page) : theme.quiet
+                                Accessible.role: Accessible.Button
+                                Accessible.name: (modelData.step + 1) + ". " + modelData.text
+                                Accessible.onPressAction: view.choose(lane.index, modelData.step)
+                                Shape {
+                                    visible: node.counted
+                                    anchors.centerIn: parent
+                                    width: 20
+                                    height: 20
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: "#1c2028"
+                                        fillColor: "transparent"
+                                        strokeWidth: 1.9
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        PathSvg { path: view.marks[node.tone === 5 ? 5 : node.modelData.kind] }
+                                    }
+                                }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                TapHandler {
+                                    gesturePolicy: TapHandler.WithinBounds
+                                    onTapped: {
+                                        view.choose(lane.index, node.modelData.step)
+                                        lanes.forceActiveFocus()
+                                    }
+                                }
+                            }
+                        }
+                        Copy {
+                            objectName: "ending"
+                            x: lane.finish + (lane.open ? 12 : 22)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: lane.story.length ? view.endings[lane.modelData.tone] : "Nothing recorded yet"
+                            font.pixelSize: 13
+                            font.weight: lane.modelData.tone === 0 || lane.modelData.tone === 3 ? Font.Medium : Font.Normal
+                            color: lane.modelData.tone === 0 ? theme.attention : lane.modelData.tone === 3 ? theme.danger : theme.quiet
+                        }
+                    }
+                }
+                Image { x: lanes.contentX + 6; y: 7; width: 44; height: 44; mipmap: true; source: "art/studio/" + lane.modelData.tone + ".png" }
+                Copy { x: lanes.contentX + 58; y: 10; width: view.margin - 70; elide: Text.ElideRight; text: lane.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
+                Copy { x: lanes.contentX + 58; y: 31; width: view.margin - 70; elide: Text.ElideRight; objectName: "caption"; text: lane.modelData.agent + (view.scrolls ? ", " + lane.modelData.status.toLowerCase() : ""); font.pixelSize: 13; color: view.scrolls && lane.modelData.tone === 0 ? theme.attention : theme.quiet }
             }
-            Image { x: lanes.contentX + 6; y: 7; width: 44; height: 44; mipmap: true; source: "art/studio/" + lane.modelData.tone + ".png" }
-            Copy { x: lanes.contentX + 58; y: 10; width: view.margin - 70; elide: Text.ElideRight; text: lane.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
-            Copy { x: lanes.contentX + 58; y: 31; width: view.margin - 70; elide: Text.ElideRight; objectName: "caption"; text: lane.modelData.agent + (view.scrolls ? ", " + lane.modelData.status.toLowerCase() : ""); font.pixelSize: 13; color: view.scrolls && lane.modelData.tone === 0 ? theme.attention : theme.quiet }
         }
     }
     Rectangle {

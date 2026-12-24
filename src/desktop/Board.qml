@@ -56,6 +56,8 @@ Item {
         required property int index
         required property int identity
         required property string provider
+        required property var model
+        readonly property bool decisions: model.decisions ?? false
         readonly property int tone: connected ? phase : 5
         readonly property string agent: provider + " #" + identity
         readonly property string project: root.projects[agent] || "Unassigned"
@@ -71,8 +73,19 @@ Item {
                 found.push(states.objectAt(i))
         members = found
     }
+    readonly property var shown: plain ? finder.shown : tasks
+    readonly property var inspected: shown.includes(selected) ? selected : null
+    function pick(at: int) {
+        if (shown.length)
+            current = tasks.indexOf(shown[Math.max(0, Math.min(shown.length - 1, at))])
+    }
     function step(by: int) {
-        current = Math.max(0, Math.min(tasks.length - 1, current + by))
+        pick(shown.indexOf(selected) + by)
+    }
+    function seek() {
+        const from = shown.indexOf(selected)
+        const next = shown.findIndex((task, i) => i > from && task.tone === 0)
+        pick(next >= 0 ? next : shown.findIndex(task => task.tone === 0))
     }
     component Record: QtObject {
         required property string provider
@@ -234,73 +247,121 @@ Item {
             Copy { color: theme.quiet; font.pixelSize: 12; text: "No checks recorded" }
         }
     }
+    Finder {
+        id: finder
+        objectName: "finder"
+        visible: root.plain
+        x: 38
+        y: 176
+        width: parent.width - 78
+        tasks: root.tasks
+        onChanged: if (!shown.includes(root.selected)) root.pick(0)
+        onDismissed: list.forceActiveFocus()
+    }
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: root.visible && root.plain
+        onActivated: finder.search()
+    }
     ListView {
         id: list
         visible: !root.timeline
         objectName: "roster"
         property int pointed: -1
         x: root.office ? 16 : 28
-        y: root.office ? 106 : 182
-        width: root.office ? rail.width - 8 : Math.round(parent.width * 0.56)
+        y: root.office ? 106 : 226
+        width: root.office ? rail.width - 8 : Math.round(parent.width * 0.58)
         height: root.office ? rail.height - 54 : root.height - y - 92
-        model: root.tasks
-        section.property: "project"
-        section.delegate: Copy {
-            required property string section
-            height: root.slim ? 13 : 24
-            width: list.width
-            leftPadding: 10
-            text: root.slim ? "" : section + "   " + root.tasks.filter(task => task.project === section).length
-            font.weight: Font.DemiBold
-            font.pixelSize: 12
-            color: theme.quiet
-            elide: Text.ElideRight
-            Rectangle { visible: root.slim && parent.y > 0; anchors.centerIn: parent; width: 22; height: 1; color: theme.line }
-        }
-        currentIndex: root.current
+        model: root.shown
+        currentIndex: root.shown.indexOf(root.selected)
         keyNavigationEnabled: false
         Keys.onUpPressed: root.step(-1)
         Keys.onDownPressed: root.step(1)
+        Keys.onLeftPressed: finder.cycle(-1)
+        Keys.onRightPressed: finder.cycle(1)
+        Keys.onEscapePressed: finder.clear()
+        Keys.onPressed: event => {
+            if (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier))
+                return
+            if (event.key === Qt.Key_Home)
+                root.pick(0)
+            else if (event.key === Qt.Key_End)
+                root.pick(root.shown.length - 1)
+            else if (event.key === Qt.Key_N)
+                root.seek()
+            else if (event.key === Qt.Key_Slash)
+                finder.search()
+            else
+                return
+            event.accepted = true
+        }
         focus: root.plain
         activeFocusOnTab: root.plain
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        delegate: Rectangle {
-            id: entry
+        delegate: Item {
+            id: slot
             required property int index
             required property var modelData
-            readonly property int tone: modelData.tone
-            readonly property bool current: root.current === index
+            readonly property string section: modelData.project
+            readonly property bool first: root.shown[index - 1]?.project !== section
+            readonly property int lead: !first ? 0 : root.slim ? 13 : 24
             width: list.width
-            height: root.slim ? 50 : root.office ? 56 : 66
-            radius: 14
-            color: current ? (root.office ? theme.picked : theme.panel) : hot.hovered ? theme.floor : "transparent"
-            border.width: current && list.activeFocus ? 2 : 1
-            border.color: current && !root.office ? (list.activeFocus ? theme.focusRing : theme.line) : "transparent"
-            Accessible.role: Accessible.ListItem
-            Accessible.name: modelData.summary
-            Accessible.selected: current
-            Image { x: 4; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; mipmap: true; source: "art/studio/" + entry.tone + ".png" }
-            Rectangle { visible: root.slim && entry.tone === 0; x: 36; y: 6; width: 11; height: 11; radius: 5.5; color: "#f0a13a"; border.width: 2; border.color: theme.panel }
-            Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.bottom: parent.verticalCenter; text: entry.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
-            Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : entry.modelData.agent; font.pixelSize: 13; color: theme.quiet }
-            Rectangle {
-                anchors.right: parent.right
-                visible: !root.office
-                anchors.rightMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                width: status.implicitWidth + 24
-                height: 28
-                radius: 14
-                color: entry.tone === 0 ? theme.attentionTint : "transparent"
-                Copy { id: status; anchors.centerIn: parent; text: entry.modelData.status; font.pixelSize: 13; font.weight: entry.tone === 0 || entry.tone === 3 ? Font.Medium : Font.Normal; color: entry.tone === 0 ? theme.attention : entry.tone === 3 ? theme.danger : theme.quiet }
+            height: lead + entry.height
+            Copy {
+                objectName: "heading"
+                readonly property string section: slot.section
+                visible: slot.first && !root.slim
+                height: slot.lead
+                width: parent.width
+                leftPadding: 10
+                text: section + "   " + root.shown.filter(task => task.project === section).length
+                font.weight: Font.DemiBold
+                font.pixelSize: 12
+                color: theme.quiet
+                elide: Text.ElideRight
             }
-            HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor; onHoveredChanged: if (hovered) list.pointed = entry.index; else if (list.pointed === entry.index) list.pointed = -1 }
-            TapHandler { onTapped: { root.current = entry.index; if (root.office) room.forceActiveFocus(); else list.forceActiveFocus() } }
+            Rectangle { visible: slot.first && root.slim && slot.index > 0; x: (parent.width - width) / 2; y: 6; width: 22; height: 1; color: theme.line }
+            Rectangle {
+                id: entry
+                readonly property int index: slot.index
+                readonly property var modelData: slot.modelData
+                y: slot.lead
+                readonly property int tone: modelData.tone
+                readonly property bool current: root.selected === modelData
+                width: list.width
+                height: root.slim ? 50 : root.office ? 56 : 66
+                radius: 14
+                color: current ? (root.office ? theme.picked : theme.panel) : hot.hovered ? theme.floor : "transparent"
+                border.width: current && list.activeFocus ? 2 : 1
+                border.color: current && !root.office ? (list.activeFocus ? theme.focusRing : theme.line) : "transparent"
+                Accessible.role: Accessible.ListItem
+                Accessible.name: modelData.summary
+                Accessible.selected: current
+                Image { x: 4; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; mipmap: true; source: "art/studio/" + entry.tone + ".png" }
+                Rectangle { visible: root.slim && entry.tone === 0; x: 36; y: 6; width: 11; height: 11; radius: 5.5; color: "#f0a13a"; border.width: 2; border.color: theme.panel }
+                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.bottom: parent.verticalCenter; text: entry.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
+                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : entry.modelData.agent; font.pixelSize: 13; color: theme.quiet }
+                Rectangle {
+                    anchors.right: parent.right
+                    visible: !root.office
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: status.implicitWidth + 24
+                    height: 28
+                    radius: 14
+                    color: entry.tone === 0 ? theme.attentionTint : "transparent"
+                    Copy { id: status; anchors.centerIn: parent; text: entry.modelData.status; font.pixelSize: 13; font.weight: entry.tone === 0 || entry.tone === 3 ? Font.Medium : Font.Normal; color: entry.tone === 0 ? theme.attention : entry.tone === 3 ? theme.danger : theme.quiet }
+                }
+                HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor; onHoveredChanged: if (hovered) list.pointed = entry.index; else if (list.pointed === entry.index) list.pointed = -1 }
+                TapHandler { onTapped: { root.pick(entry.index); if (root.office) room.forceActiveFocus(); else list.forceActiveFocus() } }
+            }
         }
     }
     Rectangle {
         id: details
+        objectName: "details"
+        readonly property bool compact: height < 400
         visible: root.plain
         anchors.left: list.right
         anchors.leftMargin: 28
@@ -315,26 +376,46 @@ Item {
         Image {
             id: figure
             objectName: "figure"
-            readonly property bool raised: root.selected?.tone === 0
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 18
-            height: Math.max(96, details.height * 0.42)
+            readonly property bool raised: root.inspected?.tone === 0
+            visible: root.inspected !== null
+            x: details.compact ? 18 : (parent.width - width) / 2
+            y: details.compact ? 10 : 14
+            height: details.compact ? 54 : details.height * 0.34
             width: height
             mipmap: true
-            source: "art/studio/" + (root.selected?.tone ?? 4) + ".png"
+            source: "art/studio/" + (root.inspected?.tone ?? 4) + ".png"
         }
         Column {
+            visible: root.inspected !== null
             x: 26
-            anchors.top: figure.bottom
-            anchors.topMargin: 18
+            y: details.compact ? 24 : figure.y + figure.height + 10
             width: parent.width - 52
-            spacing: 6
-            Copy { width: parent.width; title: true; text: root.selected?.job ?? root.notice; elide: Text.ElideRight }
-            Copy { width: parent.width; visible: root.selected !== null; text: root.selected ? root.selected.agent + ", " + root.selected.status.toLowerCase() : ""; elide: Text.ElideRight; font.weight: Font.Medium }
-            Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: root.selected ? root.reasons[root.selected.tone] : "" }
+            spacing: details.compact ? 1 : 5
+            Copy { x: details.compact ? 54 : 0; width: parent.width - x; bottomPadding: details.compact ? 14 : 0; title: true; font.pixelSize: details.compact ? 18 : 23; text: root.inspected?.job ?? ""; elide: Text.ElideRight }
+            Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: details.compact ? 13 : 14; color: theme.quiet; text: root.inspected ? root.reasons[root.inspected.tone] : "" }
+            Item { width: 1; height: 5 }
+            Repeater {
+                model: root.inspected ? [["Status", root.inspected.status], ["Project", root.inspected.project], ["Agent", root.inspected.provider], ["Session", "#" + root.inspected.identity], ["Approvals", root.inspected.decisions ? "Supported, off in this sample" : "Not supported"], ["Checks", "None recorded"]] : []
+                Item {
+                    id: fact
+                    required property var modelData
+                    width: parent.width
+                    height: 21
+                    Copy { width: 84; text: fact.modelData[0]; font.pixelSize: 13; color: theme.quiet }
+                    Copy { objectName: "fact " + fact.modelData[0]; x: 88; width: parent.width - x; elide: Text.ElideRight; text: fact.modelData[1]; font.pixelSize: 13; font.weight: Font.Medium }
+                }
+            }
         }
-        Copy { x: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 20; text: "No checks recorded"; font.weight: Font.Medium }
+        Column {
+            objectName: "nothing"
+            visible: root.inspected === null
+            anchors.centerIn: parent
+            width: parent.width - 52
+            spacing: 14
+            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.tasks.length === 0 ? root.notice : root.shown.length === 0 ? "No sessions match these filters." : "Choose a session to see its details." }
+            Pill { objectName: "reset"; anchors.horizontalCenter: parent.horizontalCenter; visible: finder.narrowed; text: "Clear filters"; onClicked: { finder.clear(); list.forceActiveFocus() } }
+        }
     }
-    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : "↑ ↓ to choose, Tab to move"; font.pixelSize: 13; color: theme.quiet }
+    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
     Copy { visible: !root.office; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
 }

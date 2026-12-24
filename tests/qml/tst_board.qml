@@ -40,12 +40,15 @@ Item {
             list.forceActiveFocus()
             tryCompare(list,"currentIndex",0)
             compare(board.selected.provider,"<b>Orbit</b>")
-            let plain = false
-            for (const item of list.currentItem.children) {
-                if (item.text && item.text.indexOf("<b>Orbit</b>") === 0)
-                    plain = item.textFormat === Text.PlainText
+            const named = []
+            const look = item => {
+                if (item.text && item.text.includes("<b>Orbit</b>"))
+                    named.push(item)
+                item.children.forEach(look)
             }
-            verify(plain)
+            look(board)
+            verify(named.length > 1)
+            verify(named.every(item => item.textFormat === Text.PlainText))
             keyClick(Qt.Key_Down)
             compare(board.selected.provider,"Relay")
             keyClick(Qt.Key_Up)

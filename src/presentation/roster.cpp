@@ -18,6 +18,8 @@ QVariant Roster::data(const QModelIndex &index, int role) const {
         return int(s.state);
     case Connected:
         return s.online;
+    case Decisions:
+        return s.caps.decisions;
     default:
         return {};
     }

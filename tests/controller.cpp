@@ -15,6 +15,8 @@ class ControllerTest final : public QObject {
         QTRY_VERIFY(!controller.busy());
         auto model = controller.sessions();
         QCOMPARE(model->rowCount(), 6);
+        QCOMPARE(model->index(0, 0).data(Roster::Decisions), QVariant(true));
+        QCOMPARE(model->index(1, 0).data(Roster::Decisions), QVariant(false));
         QAbstractItemModelTester tester(model, QAbstractItemModelTester::FailureReportingMode::QtTest);
         const auto &meta = *controller.metaObject();
         for (auto name : {"activate(QString)", "dispatch(QString)", "open(QString)",
