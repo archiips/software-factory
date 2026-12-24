@@ -15,6 +15,14 @@ class Store final {
     explicit Store(const QString &path);
     ~Store();
     Q_DISABLE_COPY_MOVE(Store)
+    policy::Profile pin(const QString &run, const QString &provider);
+    bool claim(const QString &run, const QString &key, bool grant);
+    void unguided(const QString &run);
+    void delivered(const QString &run);
+    void pending(const QString &run, const QString &key);
+    void report(const QString &run, const QString &status, std::optional<bool> match = {});
+    void confirm(const QString &run);
+    QString lastReport() const;
     Rows rows() const;
     Rows replace(const std::vector<Event> &trace);
     int revision(const QString &) const;

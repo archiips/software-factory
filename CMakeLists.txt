@@ -45,7 +45,8 @@ set_target_properties(Factory PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER "dev.archi
 target_link_libraries(Factory PRIVATE application Qt6::Quick)
 set_source_files_properties(src/desktop/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
 set_source_files_properties(src/desktop/Board.qml PROPERTIES QT_RESOURCE_ALIAS Board.qml)
-qt_add_qml_module(Factory URI Factory QML_FILES src/desktop/Main.qml src/desktop/Board.qml)
+set_source_files_properties(src/desktop/Live.qml PROPERTIES QT_RESOURCE_ALIAS Live.qml)
+qt_add_qml_module(Factory URI Factory QML_FILES src/desktop/Live.qml src/desktop/Main.qml src/desktop/Board.qml)
 install(TARGETS Factory BUNDLE DESTINATION .)
 qt_generate_deploy_qml_app_script(TARGET Factory OUTPUT_SCRIPT deploy_script)
 install(SCRIPT ${deploy_script})
@@ -60,7 +61,28 @@ file(GLOB_RECURSE first_party CONFIGURE_DEPENDS src/*.cpp src/*.hpp tests/*.cpp)
 add_custom_target(format_check COMMAND xcrun clang-format --dry-run --Werror ${first_party} VERBATIM)
 add_custom_target(tidy_check COMMAND bash "${CMAKE_SOURCE_DIR}/tools/tidy.sh" "${CMAKE_BINARY_DIR}" VERBATIM)
 add_custom_target(package_local
-  COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}" --prefix "${CMAKE_SOURCE_DIR}/out/phase01"
-  COMMAND codesign --force --deep -s - "${CMAKE_SOURCE_DIR}/out/phase01/Factory.app"
-  COMMAND codesign --verify --deep --strict "${CMAKE_SOURCE_DIR}/out/phase01/Factory.app"
+  COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}" --prefix "${CMAKE_SOURCE_DIR}/out/phase02"
+  COMMAND codesign --force --deep -s - "${CMAKE_SOURCE_DIR}/out/phase02/Factory.app"
+  COMMAND codesign --verify --deep --strict "${CMAKE_SOURCE_DIR}/out/phase02/Factory.app"
   DEPENDS Factory VERBATIM)
+add_library(adapters STATIC src/adapters/protocol.cpp src/adapters/transport.cpp)
+target_include_directories(adapters PUBLIC src/adapters)
+target_link_libraries(adapters PUBLIC Qt6::Core)
+add_executable(fake_provider tests/fake_provider.cpp)
+qt_add_executable(test_live tests/live.cpp)
+target_link_libraries(test_live PRIVATE adapters storage Qt6::Test)
+add_dependencies(test_live fake_provider)
+add_test(NAME live_contract COMMAND test_live)
+add_library(trials STATIC src/application/trial.cpp src/application/live.cpp)
+target_link_libraries(Factory PRIVATE trials)
+target_link_libraries(test_live PRIVATE trials)
+target_include_directories(trials PUBLIC src/application)
+target_link_libraries(trials PUBLIC storage adapters)
+qt_add_executable(provider_probe tests/probe.cpp)
+target_link_libraries(provider_probe PRIVATE trials)
+add_executable(fake_agent tests/fake_agent.cpp)
+qt_add_executable(test_trial tests/trial.cpp)
+target_link_libraries(test_trial PRIVATE trials Qt6::Test)
+add_dependencies(test_trial fake_agent)
+add_test(NAME trial_flow COMMAND test_trial)
+set_tests_properties(trial_flow PROPERTIES TIMEOUT 60)

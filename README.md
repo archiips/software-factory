@@ -1,11 +1,11 @@
 # Software Factory
-A C++23 and Qt 6 desktop workspace for supervising coding agents on Mac. Phase 01 is an offline session monitor. It replays synthetic events and restores the last projection from SQLite. Live Codex and Claude Code support is planned for Phase 02.
+A C++23 and Qt 6 desktop workspace for supervising coding agents on Mac. The session monitor replays synthetic events and restores the last projection from SQLite. The Live checks screen runs one harmless task through a signed-in Codex or Claude Code CLI. Phase 02 stays open until the Codex live runs are recorded.
 
-[Build and run](docs/BUILD.md) · [Verification evidence](docs/evidence/PHASE01.md) · [Roadmap](docs/PLAN.md)
+[Build and run](docs/BUILD.md) · Evidence for [Phase 01](docs/evidence/PHASE01.md) and [Phase 02](docs/evidence/PHASE02.md) · [Roadmap](docs/PLAN.md)
 
 ![Offline monitor displaying six synthetic sessions](docs/evidence/offline-replay.png)
 
-Use the arrow keys to inspect a session. Tab to Replay sample and press Return to run the fixture again. No provider credentials are needed.
+Use the arrow keys to inspect a session. Tab to Replay sample and press Return to run the fixture again. Replay needs no provider credentials. Live checks use your CLI sign-in and count toward provider usage.
 
 | If you want to… | Read |
 |---|---|
@@ -14,6 +14,7 @@ Use the arrow keys to inspect a session. Tab to Replay sample and press Return t
 | Check the proposed verdict rules offline | [C++23 verdict tests](tests/verdict.cpp) |
 | Develop Software Factory itself | [Engineering standard](docs/ENGINEERING.md) |
 | Review the first milestone | [01 · Foundation](docs/phases/01.md) |
+| Check supported CLI versions | [Provider conformance](docs/PROVIDERS.md) |
 | Follow all seven phases | [Plan and dependencies](docs/PLAN.md) |
 | Trace an event, approval or crash | [Architecture and four diagrams](docs/ARCHITECTURE.md) |
 | Evaluate the working product | [Acceptance scenarios](docs/ACCEPTANCE.md) |

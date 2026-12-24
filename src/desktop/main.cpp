@@ -1,4 +1,5 @@
 #include "controller.hpp"
+#include "live.hpp"
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -19,6 +20,7 @@ int main(int argc, char *argv[]) {
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
+    std::unique_ptr<live::Panel> panel;
     QQmlApplicationEngine engine;
     if (empty) {
         blank = std::make_unique<QQuickWindow>();
@@ -30,7 +32,10 @@ int main(int argc, char *argv[]) {
         if (dir.isEmpty() || !QDir().mkpath(dir))
             return 1;
         controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
-        engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())}});
+        panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
+        engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
+                                     {"panel", QVariant::fromValue(panel.get())},
+                                     {"showLive", app.arguments().contains("--show-live")}});
         engine.loadFromModule("Factory", "Main");
         if (engine.rootObjects().isEmpty())
             return 2;
@@ -45,7 +50,8 @@ int main(int argc, char *argv[]) {
         QTimer::singleShot(1800, &app, [&] {
             if (!empty) {
                 qInfo() << controller->notice() << controller->sessions()->rowCount();
-                if (!window->grabWindow().save("phase01.png") ||
+                if (!window->grabWindow().save(
+                        app.arguments().contains("--show-live") ? "phase02.png" : "phase01.png") ||
                     controller->sessions()->rowCount() != 6) {
                     app.exit(4);
                     return;

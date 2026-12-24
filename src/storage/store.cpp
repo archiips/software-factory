@@ -45,7 +45,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 2);
+            require(v >= 0 && v <= 5);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -62,6 +62,25 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER permanent BEFORE DELETE ON policies BEGIN SELECT "
                     "RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=2");
+            }
+            if (v < 3) {
+                sql("CREATE TABLE trials(run TEXT PRIMARY KEY,provider TEXT NOT NULL,project TEXT NOT "
+                    "NULL,rev INTEGER NOT NULL,status TEXT NOT NULL,decision TEXT,granted "
+                    "INTEGER,FOREIGN KEY(project,rev) REFERENCES policies(project,rev))");
+                sql("PRAGMA user_version=3");
+            }
+            if (v < 4) {
+                sql("ALTER TABLE trials ADD COLUMN delivered INTEGER NOT NULL DEFAULT 0");
+                sql("ALTER TABLE trials ADD COLUMN exactMatch INTEGER");
+                sql("ALTER TABLE trials ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0");
+                sql("PRAGMA user_version=4");
+            }
+            if (v < 5) {
+                sql("ALTER TABLE trials ADD COLUMN guidance TEXT NOT NULL DEFAULT 'pending'");
+                sql("ALTER TABLE trials ADD COLUMN ended INTEGER NOT NULL DEFAULT 0");
+                sql("UPDATE trials SET ended=1");
+                sql("UPDATE trials SET guidance='delivered' WHERE delivered=1");
+                sql("PRAGMA user_version=5");
             }
         });
     } catch (...) {
@@ -149,5 +168,63 @@ bool Store::activate(const QString &project, int expected, const policy::Draft &
         ok = true;
     });
     return ok;
+}
+
+policy::Profile Store::pin(const QString &run, const QString &provider) {
+    const QString project = "Disposable";
+    if (!revision(project))
+        require(activate(project, 0, {}));
+    policy::Profile pinned{};
+    transaction([&] {
+        int rev = revision(project);
+        pinned = snapshot(project, rev);
+        sql("INSERT INTO trials(run,provider,project,rev,status) VALUES(?,?,?,?,'Outcome unknown')",
+            {run, provider, project, rev});
+    });
+    return pinned;
+}
+void Store::unguided(const QString &run) {
+    require(sql("UPDATE trials SET guidance='acknowledged' WHERE run=? AND guidance='pending' AND "
+                "ended=0",
+                {run})
+                .numRowsAffected() == 1);
+}
+void Store::delivered(const QString &run) {
+    require(sql("UPDATE trials SET delivered=1,guidance=CASE guidance WHEN 'pending' THEN 'delivered' "
+                "ELSE guidance END WHERE run=? AND delivered=0 AND ended=0",
+                {run})
+                .numRowsAffected() == 1);
+}
+void Store::pending(const QString &run, const QString &key) {
+    require(sql("UPDATE trials SET decision=? WHERE run=? AND decision IS NULL AND delivered=1 AND "
+                "ended=0",
+                {key, run})
+                .numRowsAffected() == 1);
+}
+bool Store::claim(const QString &run, const QString &key, bool grant) {
+    return sql("UPDATE trials SET granted=? WHERE run=? AND decision=? AND granted IS NULL AND "
+               "ended=0",
+               {int(grant), run, key})
+               .numRowsAffected() == 1;
+}
+void Store::report(const QString &run, const QString &status, std::optional<bool> match) {
+    require(sql("UPDATE trials SET status=?,exactMatch=?,ended=1 WHERE run=? AND ended=0",
+                {status, match ? QVariant(int(*match)) : QVariant(), run})
+                .numRowsAffected() == 1);
+}
+void Store::confirm(const QString &run) {
+    require(sql("UPDATE trials SET reviewed=1,status='Verified · exact match + manual review' WHERE "
+                "run=? AND delivered=1 AND exactMatch=1 AND rowid=(SELECT MAX(rowid) FROM trials) AND "
+                "status='Finished · exact match' AND rev=(SELECT rev FROM active WHERE "
+                "project=trials.project)",
+                {run})
+                .numRowsAffected() == 1);
+}
+QString Store::lastReport() const {
+    auto q = sql("SELECT provider,status,guidance FROM trials ORDER BY rowid DESC LIMIT 1");
+    if (!q.next())
+        return {};
+    return q.value(0).toString() + (q.value(2) == "acknowledged" ? " without guidance · " : " · ") +
+           q.value(1).toString();
 }
 }

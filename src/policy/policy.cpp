@@ -65,6 +65,23 @@ bool applies(Id id, Scope scope) {
         return true;
     return scope == Scope::code || scope == Scope::bug;
 }
+std::string brief(const Profile &profile, Scope scope) {
+    constexpr std::array rules{
+        "[minimal-comments] Prefer clear names and executable constraints over comments.",
+        "[root-cause-fixes] Reproduce the bug, name the failed assumption and add a regression case.",
+        "[behavioral-tests] Changes need a passing behavior check approved for this project.",
+        "[architecture-boundaries] Keep to the configured dependency direction.",
+        "[evidence-before-completion] Meet each stated acceptance criterion. Your own summary is not "
+        "evidence.",
+        "[mutation-testing] Selected modules must pass the configured mutation check.",
+        "[formal-verification] State the exact property and scope that was checked.",
+        "[independent-review] A reviewer who did not contribute must accept the change."};
+    std::string text;
+    for (size_t i = 0; i < rules.size(); ++i)
+        if (profile[i].mode != Mode::off && applies(static_cast<Id>(i), scope))
+            text += (text.empty() ? "" : " ") + std::string(rules[i]);
+    return text;
+}
 bool acyclic(const Graph &graph) {
     std::set<int> done, visiting;
     auto visit = [&](auto &&self, int id) -> bool {

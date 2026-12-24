@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 namespace policy {
 enum class Mode { off, guide, warn, require };
@@ -34,6 +35,7 @@ using Draft = std::map<Id, Setting>;
 using Profile = std::array<Setting, 8>;
 std::optional<Profile> resolve(const Draft &);
 bool applies(Id, Scope);
+std::string brief(const Profile &, Scope);
 using Graph = std::map<int, std::vector<int>>;
 bool acyclic(const Graph &);
 class Attempts {

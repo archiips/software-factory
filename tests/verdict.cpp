@@ -61,5 +61,13 @@ int main() {
                                    "blocked invariant");
                             ++count;
                         }
+    const auto text = brief(*resolve({}), Scope::code);
+    expect(text.contains("[behavioral-tests]") && text.contains("[evidence-before-completion]"),
+           "active rules missing from brief");
+    expect(!text.contains("[mutation-testing]"), "disabled rule in brief");
+    expect(!brief(*resolve({}), Scope::readOnly).contains("[behavioral-tests]"),
+           "out of scope rule in brief");
+    const Draft relaxed{{Id::evidence, {off, Check::none}}};
+    expect(brief(*resolve(relaxed), Scope::readOnly).empty(), "empty brief");
     std::cout << "7 examples and " << count << " two-rule combinations passed\n";
 }

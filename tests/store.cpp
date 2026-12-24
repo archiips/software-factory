@@ -49,6 +49,30 @@ class StorageTests : public QObject {
         QCOMPARE(db.rows().size(), 1u);
         QVERIFY(db.activate("Amber", 0, {}));
     }
+    void trialMigration() {
+        QTemporaryDir temp;
+        auto path = temp.filePath("trials.sqlite");
+        {
+            Store db(path);
+            db.pin("old", "Codex");
+            db.delivered("old");
+            db.pending("old", "key");
+        }
+        {
+            auto legacy = QSqlDatabase::addDatabase("QSQLITE", "v4");
+            legacy.setDatabaseName(path);
+            QVERIFY(legacy.open());
+            QSqlQuery q(legacy);
+            QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
+            QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
+            QVERIFY(q.exec("PRAGMA user_version=4"));
+        }
+        QSqlDatabase::removeDatabase("v4");
+        Store db(path);
+        QCOMPARE(db.lastReport(), QStringLiteral("Codex · Outcome unknown"));
+        QVERIFY(!db.claim("old", "key", true));
+        QCOMPARE(db.pin("new", "Codex"), policy::resolve({}).value());
+    }
     void rollback() {
         QTemporaryDir temp;
         auto path = temp.filePath("test.sqlite");
