@@ -48,6 +48,21 @@ void enrollSamples(Store &db) {
                 "Still a prototype, so there are no tests yet");
     enroll("help", "Help center");
 }
+QString practiceProject() {
+    return "sample-practice";
+}
+void enrollPractice(Store &db) {
+    const auto id = practiceProject();
+    const QByteArray files =
+        R"({"behavior":{"kind":"sample","target":"files","label":"Practice file check"}})";
+    const policy::Setting off{Mode::off, Check::none};
+    const auto known = db.projects();
+    if (std::ranges::find(known, id, &Project::id) == known.end())
+        db.enroll({id, "Practice", "sample:practice", false});
+    db.activate(id, 0, {{Id::boundaries, off}}, "Practice files don't depend on each other", files);
+    db.activate(id, 1, {{Id::boundaries, off}, {Id::comments, {Mode::require, Check::independent}}},
+                "Another bot now checks the comments", files);
+}
 void assignSamples(Store &db, const Rows &rows) {
     const std::map<Key, QString> homes{
         {{"Orbit", 7}, "sample-storefront"}, {{"Relay", 7}, "sample-storefront"},

@@ -2,7 +2,7 @@
 
 # Engineering policy engine
 
-**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Nothing enforces them on live agents yet. Checking rules automatically is the next step, [5.10](phases/05.md). [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
+**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Practice jobs are checked against them [automatically](ARCHITECTURE.md#rules-that-check-themselves). Nothing enforces them on live agents yet. [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
 
 ## First project setup
 
@@ -68,9 +68,9 @@ Switch the agents between projects and these outcomes must remain the same for e
 
 **Attempt order.** Allocate a monotonic attempt number before execution, scoped to the assessment and obligation. Starting a retry immediately makes the prior result historical. A late event from an older attempt cannot replace the latest result. Deduplicate identical receipts. Conflicting terminal receipts for the same attempt produce an error and require investigation. Keep all prior failures visible. A failing test is a failure. A runner crash is an error. Both prevent verification of a requirement.
 
-**Evidence origin.** Accept machine results only from registered check invocations. Agent summaries, arbitrary logs and delivery receipts cannot serve as trusted results. Capture the evaluator version, configuration, baseline and candidate fingerprints. Recheck before publishing. If an agent edits its own acceptance checks, require operator review of the changed definition and a fresh assessment. A changed checkout cannot inherit a prior green badge.
+**Evidence origin.** Accept machine results only from registered check invocations. A reviewing bot's answer counts only for a rule set to use one, and is read as untrusted data. Agent summaries, arbitrary logs and delivery receipts cannot serve as trusted results. Capture the evaluator version, configuration, baseline and candidate fingerprints. Recheck before publishing. If an agent edits its own acceptance checks, require operator review of the changed definition and a fresh assessment. A changed checkout cannot inherit a prior green badge.
 
-**Review identity.** Record owners and contributors throughout the task. A renamed bot, a new session or a different model does not prove independence. Check the reviewer's stable identity against the contributor history at assessment time. Unresolved identity keeps review Pending. Explicit rejection blocks it. A solo operator may choose a different policy for future work, but cannot self-certify independent review of their own contribution.
+**Review identity.** Record owners and contributors throughout the task. A renamed bot, a new session or a different model does not prove independence. Check the reviewer's stable identity against the contributor history at assessment time. Unresolved identity keeps review Pending. Reviewers may answer that they are unsure, which also stays Pending until the operator decides. Explicit rejection blocks it. A solo operator may choose a different policy for future work, but cannot self-certify independent review of their own contribution.
 
 ## Verdict order
 

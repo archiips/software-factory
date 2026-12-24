@@ -1,0 +1,344 @@
+#include "crew.hpp"
+#include "verdicts.hpp"
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QStringDecoder>
+#include <algorithm>
+namespace live {
+using office::Ending;
+using office::Finding;
+using office::Phase;
+using office::practiceProject;
+using office::Work;
+using policy::Check;
+using policy::Id;
+using policy::Mode;
+using policy::Result;
+Result inspect(const Space &space, const QStringList &files) {
+    if (files.isEmpty())
+        return Result::missing;
+    for (const auto &name : files) {
+        QFile file(space.tree + "/" + name);
+        if (QFileInfo(file.fileName()).isSymLink() || file.size() > (1 << 20) ||
+            !file.open(QIODevice::ReadOnly))
+            return Result::fail;
+        const auto bytes = file.readAll();
+        QStringDecoder decoder(QStringDecoder::Utf8);
+        const QString text = decoder(bytes);
+        if (decoder.hasError() || text.trimmed().isEmpty() || text.contains("<<<<<<<"))
+            return Result::fail;
+    }
+    return Result::pass;
+}
+namespace {
+Finding finding(const Work &w, Id rule, int part, Result result, const QString &who,
+                const QString &note = {}, const QStringList &places = {}) {
+    return {0, w.id, rule, part, result, who, note, places, w.fingerprint};
+}
+bool judged(Check check) {
+    return check == Check::independent || check == Check::criteria;
+}
+}
+const Crew::Rulebook &Crew::book(int revision) const {
+    if (const auto known = books.find(revision); known != books.end())
+        return known->second;
+    Rulebook fresh{store.snapshot(practiceProject(), revision), {}};
+    for (const auto &r : store.revisions(practiceProject()))
+        if (r.number == revision)
+            for (const auto &entry : QJsonDocument::fromJson(r.bindings).object()["manual"].toArray())
+                fresh.steps.push_back(
+                    {entry.toObject()["action"].toString(), entry.toObject()["expected"].toString()});
+    return books.emplace(revision, std::move(fresh)).first->second;
+}
+policy::Scope Crew::scope(const Work &w) {
+    return w.bug ? policy::Scope::bug : policy::Scope::code;
+}
+QStringList Crew::parts(const Work &w, Id id) const {
+    const auto &rules = book(w.revision);
+    const auto check = rules.profile[static_cast<size_t>(id)].check;
+    if (check == Check::criteria)
+        return !w.expects.isEmpty() ? w.expects : QStringList{w.goal.isEmpty() ? w.title : w.goal};
+    if (check != Check::manual)
+        return {QString::fromStdString(policy::question(id))};
+    QStringList steps;
+    for (const auto &step : rules.steps)
+        steps.append(step.action);
+    return steps;
+}
+const Finding *Crew::latest(const Work &w, Id id, int part) const {
+    const auto known = findings.find(w.id);
+    if (known == findings.end())
+        return nullptr;
+    const auto &all = known->second;
+    const auto last = std::find_if(all.rbegin(), all.rend(),
+                                   [&](const Finding &f) { return f.rule == id && f.part == part; });
+    return last == all.rend() ? nullptr : &*last;
+}
+Result Crew::outcome(const Work &w, Id id, int part) const {
+    const auto check = book(w.revision).profile[static_cast<size_t>(id)].check;
+    if (check != Check::behavior && check != Check::manual && !judged(check))
+        return Result::unsupported;
+    const auto *last = latest(w, id, part);
+    if (!last)
+        return Result::missing;
+    return !w.fingerprint.isEmpty() && last->fingerprint == w.fingerprint ? last->result : Result::stale;
+}
+Result Crew::outcome(const Work &w, Id id) const {
+    std::vector<Result> all;
+    const auto expected = parts(w, id).size();
+    for (int part = 0; part < expected; ++part)
+        all.push_back(outcome(w, id, part));
+    if (std::ranges::find(all, Result::unsure) != all.end() &&
+        std::ranges::find(all, Result::fail) == all.end())
+        return Result::unsure;
+    return policy::coverage(static_cast<size_t>(expected), all, true);
+}
+void Crew::judge(std::vector<Finding> round) {
+    if (round.empty())
+        return;
+    store.judge(round);
+    for (const auto &f : round)
+        findings[f.work].push_back(f);
+}
+QString Crew::reviewer(const Work &w) const {
+    const auto jobs = board();
+    const auto job = std::ranges::find(jobs, w.id, &office::Job::id);
+    QStringList fresh;
+    for (const auto &name : people())
+        if (office::independent(*job, name.toStdString()))
+            fresh.append(name);
+    return fresh.isEmpty() ? QString() : fresh[w.id % fresh.size()];
+}
+void Crew::examine(Work &w) {
+    reviews.erase(w.id);
+    w.fingerprint.clear();
+    const auto space = spaces.find(w.space);
+    const bool saved = space && spaces.commit(*space, w.title) == Refusal::none;
+    const auto files = saved ? spaces.changed(*space) : std::nullopt;
+    if (files) {
+        w.fingerprint = spaces.fingerprint(*space);
+        notice(w, *files);
+    }
+    store.save(w);
+    const auto &rules = book(w.revision).profile;
+    const auto change = files ? spaces.added(*space, *files) : std::vector<Added>{};
+    const auto who = reviewer(w);
+    const QString hurdle = w.fingerprint.isEmpty() ? "The files couldn't be read."
+                           : files->isEmpty()      ? "Nothing was changed."
+                           : !readable(change)     ? "This change is too big for a reviewer."
+                           : who.isEmpty() ? "Every bot has worked on this, so none can review it."
+                                           : "";
+    const auto held = w.fingerprint.isEmpty() ? Result::error
+                      : files->isEmpty()      ? Result::missing
+                                              : Result::unsure;
+    std::vector<Finding> round;
+    std::vector<Question> questions;
+    for (const auto id : policy::checked(rules, scope(w))) {
+        const auto check = rules[static_cast<size_t>(id)].check;
+        if (check == Check::behavior)
+            round.push_back(finding(
+                w, id, 0, w.fingerprint.isEmpty() ? Result::error : inspect(*space, *files), "The app"));
+        if (!judged(check))
+            continue;
+        const auto asked = parts(w, id);
+        for (int part = 0; part < asked.size(); ++part) {
+            if (hurdle.isEmpty())
+                questions.push_back({id, part, asked[part]});
+            round.push_back(finding(w, id, part, hurdle.isEmpty() ? Result::running : held,
+                                    hurdle.isEmpty() ? who : "The app", hurdle));
+        }
+    }
+    judge(round);
+    if (questions.empty())
+        return;
+    auto &review = reviews[w.id];
+    review.turn = ++turns;
+    review.who = who;
+    review.questions = questions;
+    review.change = change;
+    review.errand = std::make_unique<Errand>(agent, reviewTask(questions, change));
+    connect(review.errand.get(), &Errand::finished, this,
+            [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
+}
+void Crew::reviewed(int id, int turn, bool ok) {
+    const auto found = reviews.find(id);
+    auto *w = find(id);
+    if (!w || found == reviews.end() || found->second.turn != turn)
+        return;
+    auto review = std::move(found->second);
+    reviews.erase(found);
+    const auto space = spaces.find(w->space);
+    const bool same = space && spaces.fingerprint(*space) == w->fingerprint;
+    std::vector<Finding> round;
+    for (const auto &q : review.questions) {
+        const auto answer = same
+                                ? readAnswer(q, review.change, review.errand->answers(), ok)
+                                : Answer{Result::stale, "The files changed while they were being read."};
+        round.push_back(
+            finding(*w, q.rule, q.part, answer.result, review.who, answer.note, answer.places));
+    }
+    review.errand.release()->deleteLater();
+    judge(round);
+    store.note(id, review.who, ok && same ? "checked" : "could not check");
+    publish();
+}
+bool Crew::open(const Work &w) const {
+    return w.phase == Phase::ended && w.ending == Ending::finished && !reviews.contains(w.id);
+}
+bool Crew::unchanged(Work &w) {
+    const auto space = spaces.find(w.space);
+    if (space && !w.fingerprint.isEmpty() && spaces.fingerprint(*space) == w.fingerprint)
+        return true;
+    trouble = "The files changed after they were checked, so they're being checked again.";
+    examine(w);
+    return false;
+}
+void Crew::answered(Work &w) {
+    store.note(w.id, "You", "answered");
+    if (!ready(w) && merged["jobs"].toList().contains(w.id))
+        forget();
+}
+void Crew::check(int id) {
+    auto *w = find(id);
+    if (!w || !open(*w))
+        return;
+    trouble.clear();
+    examine(*w);
+    if (merged["jobs"].toList().contains(id))
+        forget();
+    publish();
+}
+void Crew::settle(int id, int rule, int part, bool met) {
+    auto *w = find(id);
+    if (!w || !open(*w) || rule < 0 || rule > int(Id::review))
+        return;
+    const auto asked = policy::checked(book(w->revision).profile, scope(*w));
+    if (std::ranges::find(asked, Id(rule)) == asked.end() ||
+        !judged(book(w->revision).profile[static_cast<size_t>(rule)].check) || part < 0 ||
+        part >= parts(*w, Id(rule)).size())
+        return;
+    trouble.clear();
+    if (unchanged(*w)) {
+        judge({finding(*w, Id(rule), part, met ? Result::pass : Result::fail, "You")});
+        answered(*w);
+    }
+    publish();
+}
+void Crew::tick(int id, int step, bool worked) {
+    auto *w = find(id);
+    if (!w || !open(*w) || step < 0 || step >= int(book(w->revision).steps.size()))
+        return;
+    const auto &rules = book(w->revision);
+    trouble.clear();
+    if (unchanged(*w)) {
+        std::vector<Finding> round;
+        for (const auto rule : policy::checked(rules.profile, scope(*w)))
+            if (rules.profile[static_cast<size_t>(rule)].check == Check::manual)
+                round.push_back(
+                    finding(*w, rule, step, worked ? Result::pass : Result::fail, "You",
+                            worked ? rules.steps[static_cast<size_t>(step)].expected : QString()));
+        if (!round.empty()) {
+            judge(round);
+            answered(*w);
+        }
+    }
+    publish();
+}
+policy::Decision Crew::verdict(const Work &w) const {
+    if (!w.revision)
+        return {policy::Verdict::unverified, false};
+    const auto run = w.phase == Phase::running     ? policy::Run::running
+                     : w.ending == Ending::failed  ? policy::Run::failed
+                     : w.ending == Ending::stopped ? policy::Run::cancelled
+                     : w.ending == Ending::finished || w.ending == Ending::accepted
+                         ? policy::Run::succeeded
+                         : policy::Run::unknown;
+    const auto &rules = book(w.revision).profile;
+    policy::Findings all;
+    for (const auto id : policy::checked(rules, scope(w)))
+        all[id] = outcome(w, id);
+    return policy::judge(rules, scope(w), run, all);
+}
+bool Crew::ready(const Work &w) const {
+    return open(w) && !strays.contains(w.id) && verdict(w).verdict == policy::Verdict::verified;
+}
+QString Crew::standing(const Work &w) const {
+    if (w.phase == Phase::queued)
+        return "waiting";
+    if (w.phase == Phase::running)
+        return "working";
+    if (w.phase == Phase::paused)
+        return w.ending == Ending::stopped ? "paused" : "lost";
+    if (w.ending != Ending::finished)
+        return w.ending == Ending::accepted  ? "kept"
+               : w.ending == Ending::dropped ? "left out"
+                                             : "failed";
+    if (reviews.contains(w.id))
+        return "checking";
+    if (strays.contains(w.id))
+        return "strayed";
+    if (ready(w))
+        return verdict(w).warning ? "warned" : "done";
+    QString worst = "unchecked";
+    const auto &rules = book(w.revision).profile;
+    for (const auto id : policy::checked(rules, scope(w))) {
+        const auto &setting = rules[static_cast<size_t>(id)];
+        if (setting.mode != Mode::require)
+            continue;
+        const auto result = outcome(w, id);
+        if (result == Result::fail)
+            return "broken";
+        if (result == Result::unsure)
+            worst = "asking";
+        else if (setting.check == Check::manual && result != Result::pass && worst == "unchecked")
+            worst = "ticking";
+    }
+    return worst;
+}
+QVariantList Crew::proof(const Work &w) const {
+    QVariantList all;
+    if (!w.revision)
+        return all;
+    const auto &rules = book(w.revision);
+    for (const auto id : policy::checked(rules.profile, scope(w))) {
+        const auto &setting = rules.profile[static_cast<size_t>(id)];
+        const auto names = parts(w, id);
+        QVariantList lines;
+        for (int part = 0; part < names.size(); ++part) {
+            const auto result = outcome(w, id, part);
+            const auto *last = result == Result::missing || result == Result::unsupported
+                                   ? nullptr
+                                   : latest(w, id, part);
+            QString over;
+            if (last && last->who == "You" && judged(setting.check)) {
+                const auto &past = findings.at(w.id);
+                const auto before = std::find_if(past.rbegin(), past.rend(), [&](const Finding &f) {
+                    return f.rule == id && f.part == part && f.who != "You" &&
+                           f.fingerprint == w.fingerprint;
+                });
+                if (before != past.rend() && before->result != last->result &&
+                    (before->result == Result::pass || before->result == Result::fail))
+                    over = before->who;
+            }
+            lines.append(QVariantMap{{"text", names[part]},
+                                     {"expected", setting.check == Check::manual
+                                                      ? rules.steps[static_cast<size_t>(part)].expected
+                                                      : QString()},
+                                     {"result", int(result)},
+                                     {"who", last ? last->who : QString()},
+                                     {"note", last ? last->note : QString()},
+                                     {"places", last ? last->places : QStringList()},
+                                     {"over", over}});
+        }
+        all.append(QVariantMap{{"rule", int(id)},
+                               {"mode", int(setting.mode)},
+                               {"check", int(setting.check)},
+                               {"judged", judged(setting.check)},
+                               {"result", int(outcome(w, id))},
+                               {"parts", lines}});
+    }
+    return all;
+}
+}

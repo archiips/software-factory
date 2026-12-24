@@ -30,7 +30,7 @@ class Jobs final : public QObject {
     }
     Q_INVOKABLE void open();
     Q_INVOKABLE void addPractice();
-    Q_INVOKABLE void add(QString title, QString goal, QString owner, QStringList paths);
+    Q_INVOKABLE void add(QVariantMap job);
     Q_INVOKABLE void start();
     Q_INVOKABLE void allow(int together);
     Q_INVOKABLE void pause(int id);
@@ -38,8 +38,17 @@ class Jobs final : public QObject {
     Q_INVOKABLE void hand(int id, QString owner);
     Q_INVOKABLE void widen(int id);
     Q_INVOKABLE void drop(int id);
+    Q_INVOKABLE void check(int id);
+    Q_INVOKABLE void settle(int id, int rule, int part, bool met);
+    Q_INVOKABLE void tick(int id, int step, bool worked);
+    Q_INVOKABLE void redo(int id);
     Q_INVOKABLE void combine();
     Q_INVOKABLE void accept();
+    Q_INVOKABLE void propose(QString goal, QStringList limits);
+    Q_INVOKABLE void amend(QVariantList jobs, QStringList limits);
+    Q_INVOKABLE void approve(QVariantList jobs, QStringList limits);
+    Q_INVOKABLE void dismiss();
+    Q_INVOKABLE void report();
   signals:
     void changed();
 };

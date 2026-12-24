@@ -90,6 +90,25 @@ int main() {
     CHECK((preview(base, Scope::docs, Run::succeeded, proof) == Decision{Verdict::verified, false}));
     proof.erase(Check::dependency);
     CHECK(preview(base, Scope::code, Run::succeeded, proof).warning);
+    const auto shy = *resolve({{Id::comments, {Mode::require, Check::independent}},
+                               {Id::rootCause, {Mode::require, Check::independent}},
+                               {Id::review, {Mode::require, Check::independent}}});
+    Findings each{{Id::comments, Result::pass},
+                  {Id::tests, Result::pass},
+                  {Id::boundaries, Result::pass},
+                  {Id::evidence, Result::pass},
+                  {Id::review, Result::unsure}};
+    CHECK((judge(shy, Scope::code, Run::succeeded, each) == Decision{Verdict::pending, false}));
+    each[Id::review] = Result::pass;
+    CHECK((judge(shy, Scope::code, Run::succeeded, each) == Decision{Verdict::verified, false}));
+    CHECK((judge(shy, Scope::bug, Run::succeeded, each) == Decision{Verdict::pending, false}));
+    each[Id::comments] = Result::fail;
+    CHECK((judge(shy, Scope::code, Run::succeeded, each) == Decision{Verdict::blocked, false}));
+    CHECK((checked(shy, Scope::code) ==
+           std::vector{Id::comments, Id::tests, Id::boundaries, Id::evidence, Id::review}));
+    CHECK(checked(shy, Scope::bug).size() == 6);
+    for (auto id : {Id::comments, Id::rootCause, Id::review})
+        CHECK(!question(id).empty());
     CHECK(checklist({}) == Result::missing);
     std::vector<Step> steps{{"Open the page", "It loads", "It loaded", "Sam", Result::pass}};
     CHECK(checklist(steps) == Result::pass);

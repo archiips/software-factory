@@ -144,7 +144,7 @@ Window {
             { title: "Welcome to your office.", body: "Every bot is an agent working on a task. Want a quick look around? It takes under a minute.", view: "office", pose: 0, go: "Show me around" },
             { title: "Hand up? It needs you.", body: "Orange bots are waiting for an answer. This card says what they're doing and where to answer. Press N to jump to the next one.", view: "office", pose: 0, seek: true, marks: () => [board.brief] },
             { title: "Two more ways to look.", body: "List puts whoever needs you at the top. Timeline shows what happened, in order.", view: "list", pose: 1, marks: () => [places.itemAt(1), places.itemAt(2)] },
-            { title: "Put bots to work.", body: "In Jobs, practice bots share small jobs in a safe folder. You decide what gets kept.", view: "jobs", pose: 5, marks: () => [places.itemAt(3)] },
+            { title: "Put bots to work.", body: "In Jobs, tell Chief what you want or add jobs yourself. Another bot checks the work, and you decide what to keep.", view: "jobs", pose: 5, marks: () => [places.itemAt(3)] },
             { title: "You set the rules.", body: "Rules decides what a bot has to prove before its work counts as done.", view: "rules", pose: 4, marks: () => [places.itemAt(4)] },
             { title: "That's the tour.", body: "The office is showing sample bots, so click anything you like. Only Live checks uses your real AI accounts. The ? up top brings this back.", view: "office", pose: 2, go: "Try practice jobs" }
         ]

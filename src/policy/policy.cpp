@@ -61,7 +61,7 @@ std::vector<Check> options(Id id) {
     switch (id) {
     case Id::comments:
     case Id::rootCause:
-        return {manual};
+        return {independent, manual};
     case Id::tests:
         return {behavior, manual};
     case Id::boundaries:
@@ -98,14 +98,40 @@ std::vector<Id> unbound(const Profile &profile, const Checks &available) {
     return ids;
 }
 Decision preview(const Profile &profile, Scope scope, Run run, const Evidence &evidence) {
+    Findings findings;
+    for (size_t i = 0; i < profile.size(); ++i)
+        if (const auto found = evidence.find(profile[i].check); found != evidence.end())
+            findings[static_cast<Id>(i)] = found->second;
+    return judge(profile, scope, run, findings);
+}
+Decision judge(const Profile &profile, Scope scope, Run run, const Findings &findings) {
     std::vector<Rule> rules;
     for (size_t i = 0; i < profile.size(); ++i) {
         if (!applies(static_cast<Id>(i), scope))
             continue;
-        const auto found = evidence.find(profile[i].check);
-        rules.push_back({profile[i].mode, found == evidence.end() ? Result::missing : found->second});
+        const auto found = findings.find(static_cast<Id>(i));
+        rules.push_back({profile[i].mode, found == findings.end() ? Result::missing : found->second});
     }
     return evaluate(run, true, rules);
+}
+std::vector<Id> checked(const Profile &profile, Scope scope) {
+    std::vector<Id> ids;
+    for (size_t i = 0; i < profile.size(); ++i)
+        if (profile[i].mode >= Mode::warn && applies(static_cast<Id>(i), scope))
+            ids.push_back(static_cast<Id>(i));
+    return ids;
+}
+std::string question(Id id) {
+    switch (id) {
+    case Id::comments:
+        return "Is every added comment needed to understand the code? Judge need, never the number.";
+    case Id::rootCause:
+        return "Does this fix what was really wrong, with a test that fails without the fix?";
+    case Id::review:
+        return "Is this change right, clear and safe to keep?";
+    default:
+        return {};
+    }
 }
 Result checklist(std::span<const Step> steps) {
     auto blank = [](const std::string &text) {
@@ -126,21 +152,27 @@ bool applies(Id id, Scope scope) {
         return true;
     return scope == Scope::code || scope == Scope::bug;
 }
+std::string name(Id id) {
+    constexpr std::array names{"minimal-comments",           "root-cause-fixes",
+                               "behavioral-tests",           "architecture-boundaries",
+                               "evidence-before-completion", "mutation-testing",
+                               "formal-verification",        "independent-review"};
+    return names[static_cast<size_t>(id)];
+}
 std::string brief(const Profile &profile, Scope scope) {
     constexpr std::array rules{
-        "[minimal-comments] Prefer clear names and executable constraints over comments.",
-        "[root-cause-fixes] Reproduce the bug, name the failed assumption and add a regression case.",
-        "[behavioral-tests] Changes need a passing behavior check approved for this project.",
-        "[architecture-boundaries] Keep to the configured dependency direction.",
-        "[evidence-before-completion] Meet each stated acceptance criterion. Your own summary is not "
-        "evidence.",
-        "[mutation-testing] Selected modules must pass the configured mutation check.",
-        "[formal-verification] State the exact property and scope that was checked.",
-        "[independent-review] A reviewer who did not contribute must accept the change."};
+        "Prefer clear names and executable constraints over comments.",
+        "Reproduce the bug, name the failed assumption and add a regression case.",
+        "Changes need a passing behavior check approved for this project.",
+        "Keep to the configured dependency direction.",
+        "Meet each stated acceptance criterion. Your own summary is not evidence.",
+        "Selected modules must pass the configured mutation check.",
+        "State the exact property and scope that was checked.",
+        "A reviewer who did not contribute must accept the change."};
     std::string text;
     for (size_t i = 0; i < rules.size(); ++i)
-        if (profile[i].mode != Mode::off && applies(static_cast<Id>(i), scope))
-            text += (text.empty() ? "" : " ") + std::string(rules[i]);
+        if (const auto id = static_cast<Id>(i); profile[i].mode != Mode::off && applies(id, scope))
+            text += (text.empty() ? "[" : " [") + name(id) + "] " + rules[i];
     return text;
 }
 bool acyclic(const Graph &graph) {

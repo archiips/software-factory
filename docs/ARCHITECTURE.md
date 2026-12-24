@@ -170,6 +170,37 @@ Releasing a workspace refuses if anything is uncommitted, ignored by git or left
 
 `Transport` starts every agent in its own process group. Stopping it signals the whole group, first politely and then for certain after one second, so helper programs end with their agent. A helper that starts its own group can still escape.
 
-`Crew` joins these for the Jobs screen. It saves each job in `jobs.sqlite`, starts what `dispatch` allows, and marks a job checked only for the exact fingerprint it read back. The check confirms that changed files are readable, not empty and not half merged. It does not judge the writing. A job that changes files it was not given cannot be combined until the operator allows them. This is found after the job ends. The folder is separate, but nothing stops a program from writing elsewhere on the Mac.
+`Crew` joins these for the Jobs screen. It saves each job in `jobs.sqlite`, starts what `dispatch` allows, and marks a job checked only for the exact fingerprint it read back. The file check confirms that changed files are readable, not empty and not half merged. The next section covers the other rules. A job that changes files it was not given cannot be combined until the operator allows them. This is found after the job ends. The folder is separate, but nothing stops a program from writing elsewhere on the Mac.
 
 Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. Only the built-in practice agent uses `Crew`. It contacts no provider.
+
+## Rules that check themselves
+
+When a practice job finishes, `Crew::examine` saves the work, takes its fingerprint and goes through every Warn or Require rule that applies. Only bug fixes get "Fix the cause".
+
+| Who checks | How |
+|---|---|
+| The app | The file check runs at once. |
+| A different bot | `Errand` starts an agent in an empty folder and sends it the questions and the added lines, with their numbers. It is not told where the work is, and it does not see removed lines yet. |
+| You | Your checklist, one step at a time. Ticks count only for the files as they were when you ticked. |
+| Nobody | Dependency, mutation and proof checks have no tool yet, so they never pass. |
+
+"Proof before done" asks one question per "done when" line. A job without any uses its goal.
+
+`readAnswer` treats a reviewer's reply as untrusted. No answer, two different answers, an unknown word or a crash never counts as a pass. For "Few comments", saying no only counts with a line that is really in the change. Other rules need a line or a reason. If the files change while they are read, the answers are out of date.
+
+A reviewer must never have owned or worked on the job. If every bot has, the question goes to you. You can overrule a bot, but not the file check. Every answer is a new row in `findings`, which cannot be edited or deleted. The newest row counts, and only when its fingerprint matches the work.
+
+Sending work back starts the same agent with the rule and the places that failed. The reviewer's own words are not passed on. Checks cut off when the app closes are marked as unfinished, and you choose when to run them again. Combined work gets the file check again, but bots do not read it a second time.
+
+The Practice rules live in `jobs.sqlite` with the jobs. Rules opens that file next to its own, so they can be edited like any other project.
+
+## Chief
+
+Chief is an `Errand` too. It gets your words, the files you allowed and the names of the bots, and works in an empty folder. `readPlan` keeps only names, goals, agents, files, "done when" lines and the bug flag. Anything else in the reply is ignored, so Chief cannot name a rule, a version or a wider limit.
+
+The suggestion is a draft in the `plan` setting. It survives closing the app, and adding the jobs clears it in the same transaction. `flaw` checks each draft when it is shown and again when you add it. One bad job stops the whole list. Files outside the ones you allowed are refused, and only you can change that limit. Suggested jobs then run like any others, with the project's rules and the same checks.
+
+Chief restates the outcome only when there is more than one job.
+
+For an update, Chief gets the status of each open job and must return the job, the status it claims and any finding behind it. `readUpdate` drops a claim that names an unknown job, a different status or someone else's finding, and the screen says how many were dropped. Claims disappear once the job moves on.

@@ -18,8 +18,7 @@ Column {
         edited(lines.filter((_, i) => i !== at))
     }
     Theme { id: theme }
-    Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Write what to do and what you should see. \"Looks good\" isn't enough." }
-    Copy { objectName: "pending"; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: "You can write steps now, but ticking them off isn't built yet. If you require this, work will keep waiting." }
+    Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Write what to do and what you should see. You go through the steps on each finished job." }
     Repeater {
         model: list.lines.length
         Item {

@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 9);
+            require(v >= 0 && v <= 10);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -153,6 +153,21 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER retold BEFORE DELETE ON lineage BEGIN SELECT "
                     "RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=9");
+            }
+            if (v < 10) {
+                sql("ALTER TABLE works ADD COLUMN expects TEXT NOT NULL DEFAULT ''");
+                sql("ALTER TABLE works ADD COLUMN bug INTEGER NOT NULL DEFAULT 0");
+                sql("CREATE TRIGGER agreed BEFORE UPDATE OF expects,bug ON works BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TABLE findings(id INTEGER PRIMARY KEY AUTOINCREMENT,work INTEGER NOT NULL "
+                    "REFERENCES works(id),rule INTEGER NOT NULL,part INTEGER NOT NULL,result INTEGER "
+                    "NOT NULL,who TEXT NOT NULL,note TEXT NOT NULL,places TEXT NOT NULL,fingerprint "
+                    "TEXT NOT NULL,created TEXT NOT NULL)");
+                sql("CREATE TRIGGER judged BEFORE UPDATE ON findings BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER rejudged BEFORE DELETE ON findings BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=10");
             }
         });
     } catch (...) {
@@ -318,32 +333,32 @@ std::vector<Receipt> Store::receipts() const {
 }
 int Store::add(const Work &w) {
     require(!w.title.trimmed().isEmpty() && !w.owner.isEmpty() && w.phase == Phase::queued);
+    const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
     return sql("INSERT INTO works(project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,"
-               "result) VALUES(?,?,?,?,?,?,0,0,'','',?)",
-               {w.project, w.title, w.goal.isNull() ? QString("") : w.goal, w.owner,
-                w.paths.isEmpty() ? QString("") : w.paths.join('\n'), int(w.phase),
-                int(policy::Result::missing)})
+               "result,expects,bug) VALUES(?,?,?,?,?,?,0,0,'','',?,?,?)",
+               {w.project, w.title, text(w.goal), w.owner, text(w.paths.join('\n')), int(w.phase),
+                int(policy::Result::missing), text(w.expects.join('\n')), int(w.bug)})
         .lastInsertId()
         .toInt();
 }
 void Store::save(const Work &w) {
     const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
-    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=?,result=? "
+    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=? "
                 "WHERE id=?",
                 {w.owner, text(w.paths.join('\n')), int(w.phase), int(w.ending), w.revision,
-                 text(w.space), text(w.fingerprint), int(w.check), w.id})
+                 text(w.space), text(w.fingerprint), w.id})
                 .numRowsAffected() == 1);
 }
 std::vector<Work> Store::works() const {
     std::vector<Work> result;
-    auto q = sql("SELECT id,project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,result "
-                 "FROM works ORDER BY id");
+    auto q =
+        sql("SELECT id,project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,expects,bug "
+            "FROM works ORDER BY id");
     while (q.next()) {
         const auto phase = q.value(6).toInt();
         const auto ending = q.value(7).toInt();
-        const auto check = q.value(11).toInt();
         require(phase >= 0 && phase <= int(Phase::ended) && ending >= 0 &&
-                ending <= int(Ending::dropped) && check >= 0 && check <= int(policy::Result::skipped));
+                ending <= int(Ending::dropped));
         Work w{q.value(0).toInt(),
                q.value(1).toString(),
                q.value(2).toString(),
@@ -355,8 +370,9 @@ std::vector<Work> Store::works() const {
                q.value(8).toInt(),
                q.value(9).toString(),
                q.value(10).toString(),
-               policy::Result(check),
-               {}};
+               {},
+               q.value(11).toString().split('\n', Qt::SkipEmptyParts),
+               q.value(12).toBool()};
         for (const auto &n : notes(w.id))
             if (n.event == "worked" && !w.contributors.contains(n.who))
                 w.contributors.append(n.who);
@@ -372,6 +388,36 @@ std::vector<Note> Store::notes(int work) const {
     auto q = sql("SELECT who,event FROM lineage WHERE work=? ORDER BY id", {work});
     while (q.next())
         result.push_back({q.value(0).toString(), q.value(1).toString()});
+    return result;
+}
+void Store::judge(std::vector<Finding> &round) {
+    const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
+    transaction([&] {
+        for (auto &f : round) {
+            require(f.rule >= policy::Id::comments && f.rule <= policy::Id::review && f.part >= 0 &&
+                    f.result >= policy::Result::pass && f.result <= policy::Result::unsure);
+            f.id = sql("INSERT INTO findings(work,rule,part,result,who,note,places,fingerprint,created) "
+                       "VALUES(?,?,?,?,?,?,?,?,datetime('now'))",
+                       {f.work, int(f.rule), f.part, int(f.result), text(f.who), text(f.note),
+                        text(f.places.join('\n')), text(f.fingerprint)})
+                       .lastInsertId()
+                       .toInt();
+        }
+    });
+}
+std::vector<Finding> Store::findings() const {
+    std::vector<Finding> result;
+    auto q =
+        sql("SELECT id,work,rule,part,result,who,note,places,fingerprint FROM findings ORDER BY id");
+    while (q.next()) {
+        const auto rule = q.value(2).toInt();
+        const auto outcome = q.value(4).toInt();
+        require(rule >= 0 && rule <= int(policy::Id::review) && outcome >= 0 &&
+                outcome <= int(policy::Result::unsure));
+        result.push_back({q.value(0).toInt(), q.value(1).toInt(), policy::Id(rule), q.value(3).toInt(),
+                          policy::Result(outcome), q.value(5).toString(), q.value(6).toString(),
+                          q.value(7).toString().split('\n', Qt::SkipEmptyParts), q.value(8).toString()});
+    }
     return result;
 }
 bool Store::activate(const QString &project, int expected, const policy::Draft &overrides,

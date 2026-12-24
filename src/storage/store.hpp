@@ -47,8 +47,9 @@ struct Work {
     int revision = 0;
     QString space;
     QString fingerprint;
-    policy::Result check = policy::Result::missing;
     QStringList contributors;
+    QStringList expects;
+    bool bug = false;
     bool operator==(const Work &) const = default;
 };
 struct Note {
@@ -56,15 +57,27 @@ struct Note {
     QString event;
     bool operator==(const Note &) const = default;
 };
+struct Finding {
+    int id = 0;
+    int work = 0;
+    policy::Id rule = policy::Id::comments;
+    int part = 0;
+    policy::Result result = policy::Result::missing;
+    QString who;
+    QString note;
+    QStringList places;
+    QString fingerprint;
+    bool operator==(const Finding &) const = default;
+};
 class Store final {
     QSqlDatabase db;
     QSqlQuery sql(const QString &, QVariantList args = {}) const;
-    void transaction(const std::function<void()> &);
 
   public:
     explicit Store(const QString &path);
     ~Store();
     Q_DISABLE_COPY_MOVE(Store)
+    void transaction(const std::function<void()> &);
     policy::Profile pin(const QString &run, const QString &provider);
     bool claim(const QString &run, const QString &key, bool grant);
     void unguided(const QString &run);
@@ -95,5 +108,7 @@ class Store final {
     std::vector<Work> works() const;
     void note(int work, const QString &who, const QString &event);
     std::vector<Note> notes(int work) const;
+    void judge(std::vector<Finding> &);
+    std::vector<Finding> findings() const;
 };
 }

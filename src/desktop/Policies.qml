@@ -38,16 +38,16 @@ FocusScope {
         ["Every goal has proof", "A goal isn't met", "A goal has no proof yet"],
         ["The tests catch every mistake", "The tests miss a mistake", "It hasn't been tried yet"],
         ["The proof holds", "The proof fails", "The proof hasn't run yet"],
-        ["The reviewer agrees", "The reviewer finds a problem", "Nobody has reviewed it yet"]
+        ["The bot says it's met", "The bot finds a problem", "The bot isn't sure"]
     ]
-    readonly property var helpers: ["", "Steps you write and check yourself", "Uses your project's own tests", "Looks for code using parts it shouldn't", "Makes sure every goal has proof", "Breaks the code to see if tests notice", "Proves one exact property", "Someone fresh looks it over"]
+    readonly property var helpers: ["", "Steps you write and check yourself", "Uses your project's own tests", "Looks for code using parts it shouldn't", "Makes sure every goal has proof", "Breaks the code to see if tests notice", "Proves one exact property", "A bot that didn't do the work reads it"]
     readonly property var outcomes: {
         const mode = entry?.mode ?? 0, check = entry?.check ?? 0
         if (mode < 2)
             return []
         if (check === 0 || !entry.ready)
             return [mode === 3 ? [0, "It isn't set up yet", "Choose or set up a check below before you save"] : [0, "Nothing can check this yet", "You see a warning every time"]]
-        const after = mode === 3 ? ["This rule is met", "Work stops until it's fixed", "Work waits"] : ["This rule is met", "You see a warning, work carries on", "You see a warning, work carries on"]
+        const after = mode === 3 ? ["This rule is met", "Work stops until it's fixed", check === 7 ? "You decide" : "Work waits"] : ["This rule is met", "You see a warning, work carries on", "You see a warning, work carries on"]
         return signs[check].map((sign, i) => [[2, 3, 0][i], sign, after[i]])
     }
     readonly property var shifts: (state.examples ?? []).map((example, i) => {
@@ -323,6 +323,7 @@ FocusScope {
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
+                        Copy { objectName: "practiceOnly"; width: parent.width; visible: [4, 7].includes(page.entry?.check ?? 0) && !page.project?.practice; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Only practice jobs get this check so far." }
                         Copy { width: parent.width; visible: [3, 5, 6].includes(page.entry?.check ?? 0) && !page.entry?.ready; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "The app can't run this tool yet. You can use Warn or Guide for now." }
                         Column {
                             width: parent.width
@@ -375,7 +376,7 @@ FocusScope {
             }
         }
         Copy { x: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: page.width < 1000 ? "← → strictness" : "↑ ↓ choose, ← → strictness, ⌫ default"; font.pixelSize: 13; color: theme.quiet }
-        Copy { anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; width: page.width * 0.25; horizontalAlignment: Text.AlignRight; elide: Text.ElideMiddle; font.pixelSize: 13; color: theme.quiet; text: page.project?.sample ? "Sample project" : page.project?.folder ?? "" }
+        Copy { anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; width: page.width * 0.25; horizontalAlignment: Text.AlignRight; elide: Text.ElideMiddle; font.pixelSize: 13; color: theme.quiet; text: page.project?.practice ? "Used in Jobs" : page.project?.sample ? "Sample project" : page.project?.folder ?? "" }
     }
     component Outcomes: Column {
         id: outcomes

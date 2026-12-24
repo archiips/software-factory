@@ -180,6 +180,33 @@ class RulesTest final : public QObject {
         again.select(rules.state()["project"].toString());
         QCOMPARE(again.state()["runner"], QVariant("ctest --preset dev"));
     }
+    void practiceKeepsItsOwnRules() {
+        const auto db = file();
+        const auto jobs = file();
+        Rules rules(db, jobs);
+        QCOMPARE(rules.state()["projects"].toList().last().toMap()["id"], QVariant("sample-practice"));
+        rules.select("sample-practice");
+        QCOMPARE(rules.state()["revision"], QVariant(2));
+        QCOMPARE(rule(rules, Id::comments)["check"], QVariant(int(Check::independent)));
+        rules.set(int(Id::review), int(Mode::warn));
+        rules.save("Try it");
+        QCOMPARE(Store(jobs).revision("sample-practice"), 3);
+        QCOMPARE(Store(db).revision("sample-practice"), 0);
+        Rules again(db, jobs);
+        again.select("sample-practice");
+        QCOMPARE(again.state()["revision"], QVariant(3));
+        again.restore(1);
+        again.save("Back");
+        QCOMPARE(rule(again, Id::comments)["mode"], QVariant(int(Mode::guide)));
+    }
+    void aReviewerCanCheckComments() {
+        Rules rules(file());
+        rules.set(int(Id::comments), int(Mode::warn));
+        QCOMPARE(rule(rules, Id::comments)["check"], QVariant(int(Check::independent)));
+        QVERIFY(rule(rules, Id::comments)["ready"].toBool());
+        rules.check(int(Id::comments), int(Check::manual));
+        QCOMPARE(rule(rules, Id::comments)["check"], QVariant(int(Check::manual)));
+    }
     void unreadableStore() {
         Rules rules(dir.path());
         QVERIFY(!rules.state()["trouble"].toString().isEmpty());

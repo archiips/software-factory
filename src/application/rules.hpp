@@ -7,6 +7,7 @@
 #include <QVariantMap>
 #include <map>
 namespace office {
+struct Project;
 class Rules final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
@@ -17,6 +18,7 @@ class Rules final : public QObject {
         bool operator==(const Edit &) const = default;
     };
     QString path;
+    QString practice;
     QString current;
     QString trouble;
     bool conflict = false;
@@ -24,13 +26,15 @@ class Rules final : public QObject {
     std::vector<Candidate> candidates;
     QVariantMap view;
     Edit saved(const QString &project) const;
+    const QString &home(const QString &project) const;
+    std::vector<Project> projects() const;
     void open();
     void publish();
     void attempt(const std::function<void()> &);
     static policy::Checks available(const QJsonObject &bindings);
 
   public:
-    explicit Rules(QString database);
+    explicit Rules(QString database, QString jobs = {});
     QVariantMap state() const {
         return view;
     }

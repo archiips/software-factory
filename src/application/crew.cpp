@@ -1,8 +1,8 @@
 #include "crew.hpp"
+#include "verdicts.hpp"
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QStringDecoder>
 #include <algorithm>
 namespace live {
 namespace {
@@ -10,11 +10,8 @@ using office::Ending;
 using office::Hold;
 using office::Phase;
 using office::Work;
-using policy::Check;
-using policy::Id;
-using policy::Mode;
 using policy::Result;
-const QString project = "sample-practice";
+const QString project = office::practiceProject();
 constexpr int most = 4;
 QString explain(Refusal refusal) {
     switch (refusal) {
@@ -30,31 +27,6 @@ QString explain(Refusal refusal) {
         return "Git could not finish that. Nothing was deleted.";
     }
 }
-Result inspect(const Space &space, const QStringList &files) {
-    if (files.isEmpty())
-        return Result::missing;
-    for (const auto &name : files) {
-        QFile file(space.tree + "/" + name);
-        if (QFileInfo(file.fileName()).isSymLink() || file.size() > (1 << 20) ||
-            !file.open(QIODevice::ReadOnly))
-            return Result::fail;
-        const auto bytes = file.readAll();
-        QStringDecoder decoder(QStringDecoder::Utf8);
-        const QString text = decoder(bytes);
-        if (decoder.hasError() || text.trimmed().isEmpty() || text.contains("<<<<<<<"))
-            return Result::fail;
-    }
-    return Result::pass;
-}
-bool covered(const QString &file, const QStringList &paths) {
-    return std::ranges::any_of(paths, [&](const QString &path) {
-        const auto clean = office::tidyPath(path.toStdString());
-        if (!clean)
-            return false;
-        const auto root = QString::fromStdString(*clean);
-        return root.isEmpty() || file == root || file.startsWith(root + "/");
-    });
-}
 }
 const QStringList &Crew::people() {
     static const QStringList names{"Ada", "Bo", "Cleo"};
@@ -65,12 +37,7 @@ Crew::Crew(const QString &database, const QString &root, Runtime program)
     if (!Workspaces::sample(folder, "README.md", "# Practice\n\nA safe place to try jobs.\n"))
         trouble = "The practice project could not be created.";
     folder = QFileInfo(folder).canonicalFilePath();
-    const auto known = store.projects();
-    if (std::ranges::find(known, project, &office::Project::id) == known.end())
-        store.enroll({project, "Practice", "sample:practice", false});
-    store.activate(project, 0, {{Id::boundaries, {Mode::off, Check::none}}},
-                   "Practice files don't depend on each other",
-                   R"({"behavior":{"kind":"sample","target":"files","label":"Practice file check"}})");
+    office::enrollPractice(store);
     if (const int saved = store.setting("limit").toInt(); saved >= 1 && saved <= most)
         limit = saved;
     works = store.works();
@@ -81,14 +48,29 @@ Crew::Crew(const QString &database, const QString &root, Runtime program)
             store.save(w);
             store.note(w.id, w.owner, "interrupted");
         }
+    for (const auto &finding : store.findings())
+        findings[finding.work].push_back(finding);
+    std::vector<office::Finding> cut;
+    for (const auto &w : works)
+        for (const auto &[key, last] : [&] {
+                 std::map<std::pair<policy::Id, int>, office::Finding> newest;
+                 for (const auto &finding : findings[w.id])
+                     newest.insert_or_assign({finding.rule, finding.part}, finding);
+                 return newest;
+             }())
+            if (last.result == Result::running) {
+                cut.push_back(last);
+                cut.back().result = Result::error;
+                cut.back().note = "The check was cut off when the app closed.";
+            }
+    judge(cut);
+    recall();
     merged = QJsonDocument::fromJson(store.setting("combined").toUtf8()).object().toVariantMap();
     for (const auto &w : works)
         if (const auto space = spaces.find(w.space);
             space && w.phase == Phase::ended && w.ending == Ending::finished)
             if (const auto files = spaces.changed(*space))
-                for (const auto &file : *files)
-                    if (!covered(file, w.paths))
-                        strays[w.id].append(file);
+                notice(w, *files);
 }
 Crew::~Crew() {
     halt();
@@ -111,32 +93,37 @@ std::vector<office::Job> Crew::board(int resumed) const {
     }
     return jobs;
 }
-void Crew::add(const QString &title, const QString &goal, const QString &owner,
-               const QStringList &paths) {
-    trouble.clear();
-    QStringList clean;
-    for (const auto &path : paths) {
-        const auto tidy = office::tidyPath(path.trimmed().toStdString());
-        if (!tidy || tidy->empty() || QString::fromStdString(*tidy).startsWith(".git") ||
-            path.contains('\n')) {
-            trouble = "Use file names inside the project, like notes/plan.md.";
-            return publish();
+bool Crew::enlist(const std::vector<Draft> &drafts, bool suggested) {
+    std::vector<Work> fresh;
+    store.transaction([&] {
+        for (const auto &draft : drafts) {
+            bool ok = false;
+            Work w;
+            w.project = project;
+            w.title = draft.title;
+            w.goal = draft.goal;
+            w.owner = draft.owner;
+            w.paths = tidyPaths(draft.paths, ok);
+            w.expects = draft.expects;
+            w.bug = draft.bug;
+            w.id = store.add(w);
+            if (suggested)
+                store.note(w.id, "Chief", "suggested");
+            store.note(w.id, "You", "created");
+            fresh.push_back(w);
         }
-        clean.append(QString::fromStdString(*tidy));
-    }
-    if (title.trimmed().isEmpty() || clean.isEmpty() || !people().contains(owner)) {
-        trouble = "A job needs a name, an agent and at least one file.";
+        if (suggested)
+            store.setting("plan", "");
+    });
+    works.insert(works.end(), fresh.begin(), fresh.end());
+    return !fresh.empty();
+}
+void Crew::add(const QVariantMap &job) {
+    const auto draft = readDraft(job);
+    trouble = flaw(draft, people(), {});
+    if (!trouble.isEmpty())
         return publish();
-    }
-    Work w;
-    w.project = project;
-    w.title = title.trimmed().left(80);
-    w.goal = goal.trimmed().left(1000);
-    w.owner = owner;
-    w.paths = clean;
-    w.id = store.add(w);
-    store.note(w.id, "You", "created");
-    works.push_back(w);
+    enlist({draft}, false);
     pump();
 }
 void Crew::addPractice() {
@@ -144,11 +131,34 @@ void Crew::addPractice() {
         works, [](const Work &w) { return w.phase != Phase::ended || w.ending == Ending::finished; });
     if (busy)
         return;
-    add("Write the welcome note", "Greet new people in one friendly paragraph.", "Ada", {"welcome.md"});
-    add("List the opening hours", "Write down when the shop is open, and tidy up nearby files.", "Bo",
-        {"hours.md"});
-    add("Reword the welcome note", "Make the greeting shorter.", "Cleo", {"welcome.md"});
-    add("Draft the first post", "Announce the new shop.", "Cleo", {"posts/first.md"});
+    trouble.clear();
+    enlist({{"Write the welcome note",
+             "Greet new people in one friendly paragraph.",
+             "Ada",
+             {"welcome.md"},
+             {"It greets new people"}},
+            {"List the opening hours",
+             "Write down when the shop is open, and tidy up nearby files.",
+             "Bo",
+             {"hours.md"},
+             {"It says when the shop is open"}},
+            {"Reword the welcome note",
+             "Make the greeting shorter.",
+             "Cleo",
+             {"welcome.md"},
+             {"It's shorter"}},
+            {"Draft the first post",
+             "Announce the new shop.",
+             "Cleo",
+             {"posts/first.md"},
+             {"It announces the shop", "It feels exciting to read"}},
+            {"Add up the prices",
+             "Work out the total of a basket.",
+             "Ada",
+             {"prices.py"},
+             {"It adds up a list of prices"}}},
+           false);
+    pump();
 }
 void Crew::start() {
     trouble.clear();
@@ -194,8 +204,8 @@ bool Crew::launch(int id) {
         w->revision = store.revision(project);
     w->phase = Phase::running;
     w->ending = Ending::none;
-    w->check = Result::missing;
     w->fingerprint.clear();
+    const auto fixes = repairs(*w);
     store.save(*w);
     store.note(id, w->owner, "worked");
     if (!w->contributors.contains(w->owner))
@@ -205,12 +215,10 @@ bool Crew::launch(int id) {
     auto &run = runs[id];
     run.pipe = std::make_unique<Transport>();
     auto *pipe = run.pipe.get();
-    const auto rules = QString::fromStdString(
-        policy::brief(store.snapshot(w->project, w->revision), policy::Scope::code));
-    const QJsonObject task{{"title", w->title},
-                           {"goal", w->goal},
-                           {"rules", rules},
-                           {"paths", QJsonArray::fromStringList(w->paths)}};
+    const auto rules = QString::fromStdString(policy::brief(book(w->revision).profile, scope(*w)));
+    const QJsonObject task{{"title", w->title}, {"goal", w->goal},
+                           {"rules", rules},    {"expects", QJsonArray::fromStringList(w->expects)},
+                           {"fixes", fixes},    {"paths", QJsonArray::fromStringList(w->paths)}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
@@ -254,49 +262,31 @@ void Crew::ended(int id, bool clean) {
     } else {
         w->phase = Phase::ended;
         w->ending = finished ? Ending::finished : Ending::failed;
-        if (finished)
-            judge(*w);
     }
     store.save(*w);
     store.note(id, w->owner, stopping ? "stopped" : finished ? "finished" : failed ? "failed" : "lost");
+    if (w->ending == Ending::finished)
+        examine(*w);
     pump();
 }
-void Crew::judge(Work &w) {
+QJsonArray Crew::repairs(const Work &w) const {
+    QJsonArray fixes;
+    for (const auto id : policy::checked(book(w.revision).profile, scope(w)))
+        for (int part = 0; part < parts(w, id).size(); ++part) {
+            const auto *last = latest(w, id, part);
+            if (!last || last->result != Result::fail)
+                continue;
+            fixes.append(QJsonObject{{"rule", QString::fromStdString(policy::name(id))},
+                                     {"what", parts(w, id)[part]},
+                                     {"places", QJsonArray::fromStringList(last->places)}});
+        }
+    return fixes;
+}
+void Crew::notice(const Work &w, const QStringList &files) {
     strays.erase(w.id);
-    w.check = Result::error;
-    w.fingerprint.clear();
-    const auto space = spaces.find(w.space);
-    if (!space || spaces.commit(*space, w.title) != Refusal::none)
-        return;
-    const auto before = spaces.fingerprint(*space);
-    const auto files = spaces.changed(*space);
-    if (!files || before.isEmpty())
-        return;
-    for (const auto &file : *files)
+    for (const auto &file : files)
         if (!covered(file, w.paths))
             strays[w.id].append(file);
-    const auto result = inspect(*space, *files);
-    if (spaces.fingerprint(*space) != before)
-        return;
-    w.check = result;
-    w.fingerprint = before;
-}
-policy::Decision Crew::verdict(const Work &w) const {
-    if (!w.revision)
-        return {policy::Verdict::unverified, false};
-    const auto run = w.phase == Phase::running     ? policy::Run::running
-                     : w.ending == Ending::failed  ? policy::Run::failed
-                     : w.ending == Ending::stopped ? policy::Run::cancelled
-                     : w.ending == Ending::finished || w.ending == Ending::accepted
-                         ? policy::Run::succeeded
-                         : policy::Run::unknown;
-    const auto criteria = w.check == Result::pass ? Result::pass : Result::missing;
-    return policy::preview(store.snapshot(w.project, w.revision), policy::Scope::code, run,
-                           {{Check::behavior, w.check}, {Check::criteria, criteria}});
-}
-bool Crew::ready(const Work &w) const {
-    return w.phase == Phase::ended && w.ending == Ending::finished && !strays.contains(w.id) &&
-           verdict(w).verdict == policy::Verdict::verified;
 }
 void Crew::pause(int id) {
     const auto run = runs.find(id);
@@ -345,9 +335,12 @@ void Crew::widen(int id) {
             return publish();
         }
     w->paths += strays[id];
-    store.note(id, "You", "allowed more files");
-    judge(*w);
+    strays.erase(id);
     store.save(*w);
+    store.note(id, "You", "allowed more files");
+    if (const auto space = spaces.find(w->space);
+        !space || w->fingerprint.isEmpty() || spaces.fingerprint(*space) != w->fingerprint)
+        examine(*w);
     publish();
 }
 void Crew::drop(int id) {
@@ -356,6 +349,14 @@ void Crew::drop(int id) {
         return;
     trouble.clear();
     clash.clear();
+    if (const auto reading = reviews.find(id); reading != reviews.end()) {
+        std::vector<office::Finding> skipped;
+        for (const auto &q : reading->second.questions)
+            skipped.push_back(
+                {0, id, q.rule, q.part, Result::skipped, reading->second.who, {}, {}, w->fingerprint});
+        reviews.erase(reading);
+        judge(skipped);
+    }
     w->phase = Phase::ended;
     w->ending = Ending::dropped;
     store.save(*w);
@@ -364,6 +365,25 @@ void Crew::drop(int id) {
         forget();
     }
     pump();
+}
+void Crew::redo(int id) {
+    auto *w = find(id);
+    if (!w || !open(*w) || repairs(*w).isEmpty())
+        return;
+    trouble.clear();
+    clash.clear();
+    const auto before = *w;
+    w->phase = Phase::paused;
+    if (!launch(id)) {
+        *w = before;
+        if (trouble.isEmpty())
+            trouble = "There's no free spot, or another job needs those files first.";
+        return publish();
+    }
+    store.note(id, "You", "sent back");
+    if (merged["jobs"].toList().contains(id))
+        forget();
+    publish();
 }
 void Crew::remember() {
     store.setting("combined",
@@ -385,12 +405,8 @@ void Crew::combine() {
             continue;
         const auto space = spaces.find(w.space);
         if (!space || spaces.fingerprint(*space) != w.fingerprint) {
-            if (space)
-                judge(w);
-            else
-                w.check = Result::stale;
-            store.save(w);
-            trouble = "\"" + w.title + "\" changed after it was checked. Look at it again first.";
+            examine(w);
+            trouble = "\"" + w.title + "\" changed after it was checked, so it's being checked again.";
             return publish();
         }
         parts.push_back(*space);
@@ -455,6 +471,8 @@ void Crew::accept() {
 }
 void Crew::halt() {
     flowing = false;
+    reviews.clear();
+    chief.errand.reset();
     for (auto &[id, run] : runs) {
         run.pipe.reset();
         if (auto *w = find(id)) {
@@ -477,6 +495,7 @@ QVariantMap Crew::state() const {
     for (const auto &w : works) {
         const auto wait = std::ranges::find(waits, w.id, &office::Wait::job);
         const auto run = runs.find(w.id);
+        const auto reading = reviews.find(w.id);
         QString behind;
         if (wait != waits.end() && wait->hold == Hold::overlap)
             behind = std::ranges::find(works, wait->behind, &Work::id)->title;
@@ -500,7 +519,11 @@ QVariantMap Crew::state() const {
                                 {"behind", behind},
                                 {"steps", log == logs.end() ? QStringList{} : log->second},
                                 {"strays", stray == strays.end() ? QStringList{} : stray->second},
-                                {"check", int(w.check)},
+                                {"expects", w.expects},
+                                {"bug", w.bug},
+                                {"standing", standing(w)},
+                                {"reviewer", reading == reviews.end() ? QString() : reading->second.who},
+                                {"proof", proof(w)},
                                 {"verdict", int(verdict(w).verdict)},
                                 {"ready", ready(w)},
                                 {"revision", w.revision},
@@ -518,6 +541,9 @@ QVariantMap Crew::state() const {
             {"most", most},
             {"waiting", waiting},
             {"complete", complete},
+            {"checking", int(reviews.size())},
+            {"plan", proposal()},
+            {"update", report()},
             {"running", int(runs.size())}};
 }
 }

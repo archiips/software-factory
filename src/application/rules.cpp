@@ -39,10 +39,25 @@ QVariantMap verdict(const policy::Profile &profile, const policy::Checks &availa
     return {{"verdict", int(d.verdict)}, {"warning", d.warning}};
 }
 }
-Rules::Rules(QString database) : path(std::move(database)) {
+const QString &Rules::home(const QString &project) const {
+    return !practice.isEmpty() && project == practiceProject() ? practice : path;
+}
+std::vector<Project> Rules::projects() const {
+    auto all = Store(path).projects();
+    if (!practice.isEmpty())
+        for (const auto &p : Store(practice).projects())
+            if (p.id == practiceProject())
+                all.push_back(p);
+    return all;
+}
+Rules::Rules(QString database, QString jobs) : path(std::move(database)), practice(std::move(jobs)) {
     attempt([&] {
         Store db(path);
         enrollSamples(db);
+        if (!practice.isEmpty()) {
+            Store other(practice);
+            enrollPractice(other);
+        }
         current = db.projects().front().id;
         open();
     });
@@ -70,18 +85,16 @@ policy::Checks Rules::available(const QJsonObject &bindings) {
     return checks;
 }
 Rules::Edit Rules::saved(const QString &project) const {
-    const Store db(path);
-    const auto past = db.revisions(project);
+    const auto past = Store(home(project)).revisions(project);
     if (past.empty())
         return {};
     return {past.front().number, past.front().overrides.value_or(policy::Draft{}),
             unpack(past.front().bindings)};
 }
 void Rules::open() {
-    const Store db(path);
-    const auto projects = db.projects();
-    const auto found = std::ranges::find(projects, current, &Project::id);
-    if (found == projects.end())
+    const auto all = projects();
+    const auto found = std::ranges::find(all, current, &Project::id);
+    if (found == all.end())
         return;
     if (!edits.contains(current))
         edits[current] = saved(current);
@@ -90,8 +103,8 @@ void Rules::open() {
 }
 void Rules::select(QString project) {
     attempt([&] {
-        const auto projects = Store(path).projects();
-        if (std::ranges::find(projects, project, &Project::id) == projects.end())
+        const auto all = projects();
+        if (std::ranges::find(all, project, &Project::id) == all.end())
             return;
         current = project;
         open();
@@ -202,7 +215,7 @@ void Rules::restore(int revision) {
     attempt([&] {
         if (!edits.contains(current))
             return;
-        for (const auto &r : Store(path).revisions(current))
+        for (const auto &r : Store(home(current)).revisions(current))
             if (r.number == revision && r.overrides) {
                 edits[current].overrides = *r.overrides;
                 edits[current].bindings = unpack(r.bindings);
@@ -219,7 +232,7 @@ void Rules::catchUp() {
 }
 void Rules::keepReadOnly() {
     attempt([&] {
-        Store db(path);
+        Store db(home(current));
         if (db.revision(current) == 0)
             db.readOnly(current, true);
     });
@@ -234,7 +247,7 @@ void Rules::save(QString reason) {
     }
     bool stale = false;
     attempt([&] {
-        Store db(path);
+        Store db(home(current));
         const auto &edit = edits[current];
         if (!db.activate(current, edit.base, edit.overrides, reason.trimmed().left(400),
                          pack(edit.bindings))) {
@@ -255,23 +268,23 @@ void Rules::save(QString reason) {
 void Rules::publish() {
     QVariantMap out{{"trouble", trouble}, {"conflict", conflict}, {"project", current}};
     try {
-        const Store db(path);
-        QVariantList projects;
+        const Store db(home(current));
+        QVariantList listed;
         bool readOnly = false;
-        for (const auto &p : db.projects()) {
+        for (const auto &p : projects()) {
             const bool sample = p.folder.startsWith("sample:");
             const auto dirty = edits.contains(p.id) && !(edits.at(p.id) == saved(p.id));
-            projects.append(QVariantMap{{"id", p.id},
-                                        {"name", p.name},
-                                        {"folder", sample ? QString() : p.folder},
-                                        {"sample", sample},
-                                        {"readOnly", p.readOnly},
-                                        {"revision", db.revision(p.id)},
-                                        {"dirty", dirty}});
+            listed.append(QVariantMap{{"id", p.id},
+                                      {"name", p.name},
+                                      {"folder", sample ? QString() : p.folder},
+                                      {"sample", sample},
+                                      {"readOnly", p.readOnly},
+                                      {"practice", p.id == practiceProject()},
+                                      {"dirty", dirty}});
             if (p.id == current)
                 readOnly = p.readOnly;
         }
-        out["projects"] = projects;
+        out["projects"] = listed;
         if (edits.contains(current)) {
             const auto &edit = edits.at(current);
             const auto past = db.revisions(current);

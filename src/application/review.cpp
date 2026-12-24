@@ -1,0 +1,82 @@
+#include "review.hpp"
+#include <QJsonArray>
+#include <algorithm>
+namespace live {
+namespace {
+using policy::Id;
+using policy::Result;
+constexpr qsizetype most = 200000;
+constexpr size_t files = 200;
+QString key(const Question &q) {
+    return QString::fromStdString(policy::name(q.rule)) + "/" + QString::number(q.part);
+}
+QStringList located(const QJsonArray &places, const std::vector<Added> &change) {
+    QStringList known;
+    for (const auto &value : places) {
+        const auto place = value.toObject();
+        const auto file = std::ranges::find(change, place["file"].toString(), &Added::file);
+        const int line = place["line"].toInt();
+        if (file == change.end() ||
+            std::ranges::find(file->lines, line, &std::pair<int, QString>::first) == file->lines.end())
+            continue;
+        const auto name = file->file + ":" + QString::number(line);
+        if (!known.contains(name) && known.size() < 5)
+            known.append(name);
+    }
+    return known;
+}
+}
+QString plain(const QString &text, qsizetype longest) {
+    QString clean;
+    for (const auto letter : text)
+        if (letter.isPrint() || letter.isSurrogate() || letter.isSpace())
+            clean.append(letter);
+    return clean.simplified().left(longest).trimmed();
+}
+bool readable(const std::vector<Added> &change) {
+    qsizetype size = 0;
+    for (const auto &file : change)
+        for (const auto &line : file.lines)
+            size += line.second.size() + 12;
+    return change.size() <= files && size <= most;
+}
+QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change) {
+    QJsonArray asked;
+    for (const auto &q : questions)
+        asked.append(QJsonObject{
+            {"key", key(q)}, {"rule", QString::fromStdString(policy::name(q.rule))}, {"text", q.text}});
+    QJsonArray read;
+    for (const auto &file : change) {
+        QJsonArray lines;
+        for (const auto &[number, text] : file.lines)
+            lines.append(QJsonObject{{"line", number}, {"text", text}});
+        read.append(QJsonObject{{"file", file.file}, {"added", lines}});
+    }
+    return {{"ask", "review"}, {"questions", asked}, {"change", read}};
+}
+Answer readAnswer(const Question &question, const std::vector<Added> &change,
+                  const std::vector<QJsonObject> &heard, bool ok) {
+    if (!ok)
+        return {Result::error, "The reviewer stopped before it finished."};
+    std::vector<QJsonObject> said;
+    for (const auto &frame : heard)
+        if (frame["type"].toString() == "finding" && frame["key"].toString() == key(question))
+            said.push_back(frame);
+    if (said.empty())
+        return {Result::missing, "The reviewer didn't answer this."};
+    const auto verdict = said.front()["answer"].toString();
+    if (std::ranges::any_of(said, [&](const auto &f) { return f["answer"].toString() != verdict; }))
+        return {Result::unsure, "The reviewer gave two different answers."};
+    const auto note = plain(said.front()["note"].toString(), 200);
+    const auto places = located(said.front()["places"].toArray(), change);
+    if (verdict == "met")
+        return {Result::pass, note, places};
+    if (verdict == "unsure")
+        return {Result::unsure, note, places};
+    if (verdict != "not met")
+        return {Result::unsure, "The reviewer's answer wasn't clear."};
+    if (places.isEmpty() && (question.rule == Id::comments || note.isEmpty()))
+        return {Result::unsure, "The reviewer said no, but didn't point at a line."};
+    return {Result::fail, note, places};
+}
+}

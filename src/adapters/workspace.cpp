@@ -145,6 +145,26 @@ std::optional<QStringList> Workspaces::changed(const Space &space) const {
     names.removeDuplicates();
     return names;
 }
+std::vector<Added> Workspaces::added(const Space &space, const QStringList &files) const {
+    static const QRegularExpression hunk("\\A@@ -\\S+ \\+(\\d+)");
+    std::vector<Added> all;
+    for (const auto &file : files) {
+        Added entry{file, {}};
+        const auto diff =
+            git(space.tree, {"--literal-pathspecs", "diff", "--unified=0", "--no-color", "--no-renames",
+                             "--no-ext-diff", "--no-textconv", space.base, "--", file});
+        int at = 0;
+        for (const auto &raw : diff.text.split('\n')) {
+            const auto text = QString::fromUtf8(raw);
+            if (const auto start = hunk.match(text); start.hasMatch())
+                at = start.captured(1).toInt();
+            else if (at && text.startsWith('+'))
+                entry.lines.emplace_back(at++, text.mid(1));
+        }
+        all.push_back(std::move(entry));
+    }
+    return all;
+}
 QString Workspaces::fingerprint(const Space &space) const {
     const auto names = changed(space);
     if (!names)

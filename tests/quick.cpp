@@ -22,6 +22,12 @@ class Workshop final : public QObject {
         ++number;
         return open<office::Rules>();
     }
+    Q_INVOKABLE QObject *practiceRules() {
+        auto *made = new office::Rules(folder.filePath("rules" + QString::number(number) + ".sqlite"),
+                                       folder.filePath(QString::number(number) + ".sqlite"));
+        QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
+        return made;
+    }
     Q_INVOKABLE QObject *freshOffice() {
         ++number;
         return open<office::Controller>();

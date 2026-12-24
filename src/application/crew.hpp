@@ -1,4 +1,7 @@
 #pragma once
+#include "chief.hpp"
+#include "errand.hpp"
+#include "review.hpp"
 #include "store.hpp"
 #include "transport.hpp"
 #include "trial.hpp"
@@ -16,17 +19,47 @@ class Crew final : public QObject {
         bool failed = false;
         bool stopping = false;
     };
+    struct Review {
+        std::unique_ptr<Errand> errand;
+        int turn = 0;
+        QString who;
+        std::vector<Question> questions;
+        std::vector<Added> change;
+    };
+    struct Step {
+        QString action;
+        QString expected;
+    };
+    struct Rulebook {
+        policy::Profile profile;
+        std::vector<Step> steps;
+    };
+    struct Talk {
+        std::unique_ptr<Errand> errand;
+        int turn = 0;
+        bool planning = false;
+        std::vector<Fact> facts;
+    };
     office::Store store;
     Workspaces spaces;
     QString folder;
     Runtime agent;
     std::vector<office::Work> works;
     std::map<int, Run> runs;
+    std::map<int, Review> reviews;
+    std::map<int, std::vector<office::Finding>> findings;
+    mutable std::map<int, Rulebook> books;
     std::map<int, QStringList> logs;
     std::map<int, QStringList> strays;
     QVariantMap merged;
     QStringList clash;
     QString trouble;
+    Talk chief;
+    std::optional<Plan> plan;
+    std::optional<Update> update;
+    QString hitch;
+    int turns = 0;
+    int plans = 0;
     bool flowing = false;
     int limit = 2;
     office::Work *find(int id);
@@ -34,9 +67,36 @@ class Crew final : public QObject {
     void pump();
     bool launch(int id);
     void ended(int id, bool clean);
-    void judge(office::Work &);
+    QJsonArray repairs(const office::Work &) const;
+    bool enlist(const std::vector<Draft> &, bool suggested);
+    void notice(const office::Work &, const QStringList &files);
+
+    const Rulebook &book(int revision) const;
+    static policy::Scope scope(const office::Work &);
+    QStringList parts(const office::Work &, policy::Id) const;
+    const office::Finding *latest(const office::Work &, policy::Id, int part) const;
+    policy::Result outcome(const office::Work &, policy::Id, int part) const;
+    policy::Result outcome(const office::Work &, policy::Id) const;
+    void judge(std::vector<office::Finding>);
+    void examine(office::Work &);
+    void reviewed(int id, int turn, bool ok);
+    QString reviewer(const office::Work &) const;
+    bool open(const office::Work &) const;
+    bool unchanged(office::Work &);
     policy::Decision verdict(const office::Work &) const;
     bool ready(const office::Work &) const;
+    QString standing(const office::Work &) const;
+    QVariantList proof(const office::Work &) const;
+    void answered(office::Work &);
+
+    void talk(const QJsonObject &task, bool planning);
+    void heard(int turn, bool ok);
+    void recall();
+    void keepPlan();
+    std::vector<Fact> facts() const;
+    QVariantMap proposal() const;
+    QVariantMap report() const;
+
     void remember();
     void forget();
     void publish();
@@ -47,7 +107,7 @@ class Crew final : public QObject {
     Q_DISABLE_COPY_MOVE(Crew)
     QVariantMap state() const;
     void addPractice();
-    void add(const QString &title, const QString &goal, const QString &owner, const QStringList &paths);
+    void add(const QVariantMap &job);
     void start();
     void allow(int together);
     void pause(int id);
@@ -55,11 +115,21 @@ class Crew final : public QObject {
     void hand(int id, const QString &owner);
     void widen(int id);
     void drop(int id);
+    void check(int id);
+    void settle(int id, int rule, int part, bool met);
+    void tick(int id, int step, bool worked);
+    void redo(int id);
     void combine();
     void accept();
+    void propose(const QString &goal, const QStringList &limits);
+    bool amend(const QVariantList &jobs, const QStringList &limits);
+    void approve(const QVariantList &jobs, const QStringList &limits);
+    void dismiss();
+    void ask();
     void halt();
     static const QStringList &people();
   signals:
     void changed(QVariantMap state);
 };
+policy::Result inspect(const Space &, const QStringList &files);
 }

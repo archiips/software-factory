@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
         auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (dir.isEmpty() || !QDir().mkpath(dir))
             return 1;
-        rules = std::make_unique<office::Rules>(dir + "/offline.sqlite");
+        rules = std::make_unique<office::Rules>(dir + "/offline.sqlite", dir + "/jobs.sqlite");
         controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
         QObject::connect(rules.get(), &office::Rules::activated, controller.get(),
                          &office::Controller::reassess);

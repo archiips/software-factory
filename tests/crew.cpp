@@ -1,49 +1,6 @@
-#include "jobs.hpp"
-#include <QtTest>
-using namespace live;
-using office::Ending;
-using office::Phase;
-using policy::Verdict;
-class CrewTest final : public QObject {
+#include "bench.hpp"
+class CrewTest final : public Bench {
     Q_OBJECT
-    std::unique_ptr<QTemporaryDir> dir;
-    std::unique_ptr<Crew> crew;
-    void open(const QString &pause = "0") {
-        crew.reset();
-        crew = std::make_unique<Crew>(
-            dir->filePath("jobs.sqlite"), dir->filePath("root"),
-            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {pause}});
-    }
-    QVariantMap job(int id) const {
-        for (const auto &j : crew->state()["jobs"].toList())
-            if (j.toMap()["id"].toInt() == id)
-                return j.toMap();
-        return {};
-    }
-    int phase(int id) const {
-        return job(id)["phase"].toInt();
-    }
-    int ending(int id) const {
-        return job(id)["ending"].toInt();
-    }
-    QString trouble() const {
-        return crew->state()["trouble"].toString();
-    }
-    QByteArray read(const QString &path) const {
-        QFile f(path);
-        return f.open(QFile::ReadOnly) ? f.readAll() : QByteArray("missing");
-    }
-    void write(const QString &path, const QByteArray &text) const {
-        QFile f(path);
-        QVERIFY(f.open(QFile::WriteOnly));
-        f.write(text);
-    }
-    QString home(const QString &file) const {
-        return dir->filePath("root/practice/" + file);
-    }
-    void settle() const {
-        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["running"].toInt() == 0, 8000);
-    }
   private slots:
     void init() {
         dir = std::make_unique<QTemporaryDir>();
@@ -55,7 +12,7 @@ class CrewTest final : public QObject {
     void wholeStory() {
         crew->addPractice();
         crew->addPractice();
-        QCOMPARE(crew->state()["jobs"].toList().size(), 4);
+        QCOMPARE(crew->state()["jobs"].toList().size(), 5);
         QCOMPARE(job(3)["behind"], QVariant("Write the welcome note"));
         QCOMPARE(job(4)["hold"], QVariant(int(office::Hold::limit)));
         crew->start();
@@ -63,8 +20,12 @@ class CrewTest final : public QObject {
         QCOMPARE(phase(2), int(Phase::running));
         QCOMPARE(phase(3), int(Phase::queued));
         settle();
-        for (int id : {1, 2, 3, 4})
+        for (int id : {1, 2, 3, 4, 5})
             QCOMPARE(ending(id), int(Ending::finished));
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(standing(2), QString("strayed"));
+        QCOMPARE(standing(4), QString("asking"));
+        QCOMPARE(standing(5), QString("broken"));
         QCOMPARE(job(1)["verdict"], QVariant(int(Verdict::verified)));
         QCOMPARE(job(2)["strays"].toStringList(), QStringList{"README.md"});
         QVERIFY(!job(2)["ready"].toBool());
@@ -73,6 +34,9 @@ class CrewTest final : public QObject {
         QCOMPARE(crew->state()["clash"].toStringList(), QStringList{"welcome.md"});
         QVERIFY(crew->state()["merged"].toMap().isEmpty());
         crew->drop(3);
+        crew->drop(5);
+        crew->settle(4, int(Id::evidence), 1, true);
+        QCOMPARE(standing(4), QString("done"));
         crew->widen(2);
         QVERIFY(job(2)["ready"].toBool());
         crew->combine();
@@ -97,12 +61,12 @@ class CrewTest final : public QObject {
         QVERIFY(job(1)["folder"].toString().isEmpty());
         QVERIFY(!job(3)["folder"].toString().isEmpty());
         crew->addPractice();
-        QCOMPARE(crew->state()["jobs"].toList().size(), 8);
+        QCOMPARE(crew->state()["jobs"].toList().size(), 10);
     }
     void pauseTouchesOneJob() {
         open("400");
-        crew->add("One", "Say one", "Ada", {"one.md"});
-        crew->add("Two", "Say two", "Bo", {"two.md"});
+        add("One", "Say one", "Ada", {"one.md"});
+        add("Two", "Say two", "Bo", {"two.md"});
         crew->start();
         QTRY_VERIFY(!job(1)["steps"].toStringList().isEmpty() &&
                     !job(2)["steps"].toStringList().isEmpty());
@@ -111,12 +75,12 @@ class CrewTest final : public QObject {
         crew->pause(1);
         QTRY_COMPARE(phase(1), int(Phase::paused));
         QCOMPARE(phase(2), int(Phase::running));
-        crew->add("Again", "Say one again", "Bo", {"one.md"});
+        add("Again", "Say one again", "Bo", {"one.md"});
         QCOMPARE(phase(3), int(Phase::queued));
         crew->hand(1, "Cleo");
         QCOMPARE(job(1)["owner"], QVariant("Cleo"));
         const int revision = job(1)["revision"].toInt();
-        office::Store(dir->filePath("jobs.sqlite")).activate("sample-practice", revision, {});
+        office::Store(dir->filePath("jobs.sqlite")).activate("sample-practice", 2, {});
         crew->resume(1);
         QTRY_COMPARE(ending(1), int(Ending::finished));
         QTRY_COMPARE(ending(2), int(Ending::finished));
@@ -126,7 +90,7 @@ class CrewTest final : public QObject {
     }
     void closingMidJobIsNotSuccess() {
         open("600");
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         crew->start();
         QTRY_VERIFY(!job(1)["steps"].toStringList().isEmpty());
         open();
@@ -139,7 +103,7 @@ class CrewTest final : public QObject {
         QCOMPARE(job(1)["verdict"], QVariant(int(Verdict::verified)));
     }
     void crashIsUnknown() {
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         {
             office::Store db(dir->filePath("jobs.sqlite"));
             auto w = db.works()[0];
@@ -152,7 +116,7 @@ class CrewTest final : public QObject {
         QCOMPARE(ending(1), int(Ending::unknown));
     }
     void failureIsNeverReady() {
-        crew->add("Hard one", "Try, then give up", "Ada", {"one.md"});
+        add("Hard one", "Try, then give up", "Ada", {"one.md"});
         crew->start();
         settle();
         QCOMPARE(ending(1), int(Ending::failed));
@@ -161,13 +125,16 @@ class CrewTest final : public QObject {
         QVERIFY(crew->state()["merged"].toMap().isEmpty());
     }
     void laterEditsNeedANewCheck() {
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         crew->start();
         settle();
         write(job(1)["folder"].toString() + "/one.md", "edited later\n");
         crew->combine();
         QVERIFY(trouble().contains("changed after"));
         QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        QCOMPARE(standing(1), QString("checking"));
+        settle();
+        QCOMPARE(standing(1), QString("done"));
         crew->combine();
         const auto tree =
             dir->filePath("root/jobs/" + crew->state()["merged"].toMap()["space"].toString() + "/tree");
@@ -179,18 +146,18 @@ class CrewTest final : public QObject {
         QCOMPARE(read(tree + "/one.md"), QByteArray("sneaky\n"));
     }
     void newRulesNeedANewCheck() {
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         crew->start();
         settle();
         crew->combine();
-        office::Store(dir->filePath("jobs.sqlite")).activate("sample-practice", 1, {});
+        office::Store(dir->filePath("jobs.sqlite")).activate("sample-practice", 2, {});
         crew->accept();
         QVERIFY(trouble().contains("rules changed"));
         QCOMPARE(read(home("one.md")), QByteArray("missing"));
     }
     void yourOwnEditsStopIt() {
         write(home("mine.txt"), "mine");
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         crew->start();
         QVERIFY(trouble().contains("unsaved"));
         QCOMPARE(phase(1), int(Phase::queued));
@@ -199,7 +166,7 @@ class CrewTest final : public QObject {
     void limitIsYours() {
         open("300");
         for (const auto &name : {"a", "b", "c", "d"})
-            crew->add(name, "Write", "Ada", {QString(name) + ".md"});
+            add(name, "Write", "Ada", {QString(name) + ".md"});
         for (int wrong : {0, -1, 5})
             crew->allow(wrong);
         QCOMPARE(crew->state()["limit"], QVariant(2));
@@ -215,13 +182,13 @@ class CrewTest final : public QObject {
         QCOMPARE(crew->state()["limit"], QVariant(1));
     }
     void widenWaitsForOthers() {
-        crew->add("Hours", "Write them and tidy up", "Ada", {"hours.md"});
+        add("Hours", "Write them and tidy up", "Ada", {"hours.md"});
         crew->start();
         settle();
         QCOMPARE(job(1)["strays"].toStringList(), QStringList{"README.md"});
         open("500");
         QCOMPARE(job(1)["strays"].toStringList(), QStringList{"README.md"});
-        crew->add("Readme", "Rewrite it", "Bo", {"readme.md"});
+        add("Readme", "Rewrite it", "Bo", {"readme.md"});
         crew->start();
         QCOMPARE(phase(2), int(Phase::running));
         crew->widen(1);
@@ -236,13 +203,14 @@ class CrewTest final : public QObject {
         QVERIFY(job(1)["ready"].toBool());
     }
     void badJobs() {
-        for (const auto &path : {"../out", "/etc/hosts", ".git/config", "", " ", "a/../../b"}) {
-            crew->add("Bad", "", "Ada", {path});
+        for (const auto &path : {"../out", "/etc/hosts", ".git/config", ".GIT/config", "a/.git/config",
+                                 "", " ", "a/../../b"}) {
+            add("Bad", "", "Ada", {path});
             QVERIFY(!trouble().isEmpty());
         }
-        crew->add(" ", "", "Ada", {"a.md"});
-        crew->add("Bad", "", "Mallory", {"a.md"});
-        crew->add("Bad", "", "Ada", {});
+        add(" ", "", "Ada", {"a.md"});
+        add("Bad", "", "Mallory", {"a.md"});
+        add("Bad", "", "Ada", {});
         QVERIFY(crew->state()["jobs"].toList().isEmpty());
         for (int id : {0, -1, 99}) {
             crew->pause(id);
@@ -250,13 +218,17 @@ class CrewTest final : public QObject {
             crew->hand(id, "Bo");
             crew->widen(id);
             crew->drop(id);
+            crew->check(id);
+            crew->settle(id, 0, 0, true);
+            crew->tick(id, 0, true);
+            crew->redo(id);
         }
         crew->accept();
     }
     void missingAgent() {
         crew = std::make_unique<Crew>(dir->filePath("jobs.sqlite"), dir->filePath("root"),
                                       Runtime{"/nowhere/agent"});
-        crew->add("One", "Say one", "Ada", {"one.md"});
+        add("One", "Say one", "Ada", {"one.md"});
         crew->start();
         settle();
         QCOMPARE(phase(1), int(Phase::paused));

@@ -24,14 +24,17 @@ Item {
             for (let item = pill; item && item !== page; item = item.parent)
                 if (isPolishScheduled(item))
                     waitForItemPolished(item)
+            for (let item = pill.parent; item && item !== page; item = item.parent)
+                if (item.reveal)
+                    item.reveal(pill)
             mouseClick(pill)
         }
-        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && !page.jobs.busy, 20000) }
+        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && page.state.checking === 0 && !page.jobs.busy, 20000) }
         function test_wholeStory() {
             open("0")
             verify(!part("begin").visible)
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 4)
+            tryCompare(part("jobs"), "count", 5)
             verify(!part("try").visible)
             compare(part("begin").text, "Start jobs")
             press("limit")
@@ -49,16 +52,29 @@ Item {
             page.chosen = 3
             press("drop")
             tryVerify(() => page.job.ending === 6)
-            compare(page.rows[3].id, 3)
+            compare(page.rows[4].id, 3)
+            page.chosen = 4
+            compare(part("status").text, "Needs your answer")
+            press("yes4.1")
+            tryCompare(part("status"), "text", "Done and checked")
+            page.chosen = 5
+            compare(part("status").text, "Broke a rule")
+            compare(part("result0").text, "Not met")
+            verify(part("said0.0").text.includes("prices.py, line 1"))
+            press("redo")
+            settle()
+            compare(part("status").text, "Done and checked")
+            verify(!part("redo").visible)
             page.chosen = 2
             press("widen")
             tryVerify(() => page.job.ready)
             press("combine")
             tryVerify(() => part("news").text.startsWith("Put together and checked: README.md"))
             verify(part("news").text.includes("Based on commit " + page.merged.base + ". Your"))
-            page.jobs.add("Later", "", "Ada", ["later.md"])
+            page.jobs.add({ title: "Later", owner: "Ada", paths: ["later.md"] })
             tryVerify(() => part("news").text.includes("1 job isn't included."))
-            page.chosen = 5
+            page.chosen = 6
+            settle()
             press("drop")
             tryVerify(() => page.outside === 0)
             page.chosen = 2
@@ -70,13 +86,13 @@ Item {
         function test_oneButtonRunsEverything() {
             open("0")
             press("try")
-            tryCompare(part("jobs"), "count", 4)
+            tryCompare(part("jobs"), "count", 5)
             settle()
             verify(page.rows.every(job => job.ending === 1))
         }
         function test_pauseAndHandOver() {
             open("700")
-            page.jobs.add("One", "", "Ada", ["one.md"])
+            page.jobs.add({ title: "One", owner: "Ada", paths: ["one.md"] })
             tryCompare(part("jobs"), "count", 1)
             press("begin")
             press("pause")
@@ -102,10 +118,14 @@ Item {
             verify(page.adding)
             compare(part("name").text, "Plan")
             part("files").text = "a.md, b/c.md"
+            part("expects").text = "It opens\n\nIt reads well"
+            mouseClick(part("bug"))
             press("addJob")
             tryVerify(() => !page.adding)
             compare(page.job.paths, ["a.md", "b/c.md"])
             compare(page.job.owner, "Cleo")
+            compare(page.job.expects, ["It opens", "It reads well"])
+            verify(page.job.bug)
             compare(part("news").text, "Finished jobs can be put together here.")
             compare(page.few(["a", "b", "c", "d"]), "a, b, c, d")
             compare(page.few(["a", "b", "c", "d", "e", "f"]), "a, b, c, d and 2 more")
@@ -113,7 +133,7 @@ Item {
         function test_keyboard() {
             open("0")
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 4)
+            tryCompare(part("jobs"), "count", 5)
             part("jobs").forceActiveFocus()
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Down)
@@ -130,7 +150,7 @@ Item {
         function test_nothingOverlaps() {
             open("0")
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 4)
+            tryCompare(part("jobs"), "count", 5)
             press("begin")
             settle()
             press("combine")

@@ -95,7 +95,6 @@ Item {
             compare(page.sheet, "")
             press("check1")
             tryVerify(() => part("action0") !== null)
-            verify(part("pending").visible)
             part("action0").forceActiveFocus()
             type("search")
             keyClick(Qt.Key_Tab)

@@ -2,6 +2,7 @@
 #include <QString>
 #include <QStringList>
 #include <optional>
+#include <utility>
 #include <vector>
 namespace live {
 struct Space {
@@ -13,6 +14,10 @@ struct Space {
     QString base;
     int port = 0;
     bool operator==(const Space &) const = default;
+};
+struct Added {
+    QString file;
+    std::vector<std::pair<int, QString>> lines;
 };
 enum class Refusal {
     none,
@@ -36,6 +41,7 @@ class Workspaces {
     Refusal prepare(const QString &source, const QString &id, Space &made) const;
     std::optional<Space> find(const QString &id) const;
     std::optional<QStringList> changed(const Space &) const;
+    std::vector<Added> added(const Space &, const QStringList &files) const;
     QString fingerprint(const Space &) const;
     Refusal release(const Space &) const;
     Refusal commit(const Space &, const QString &message) const;

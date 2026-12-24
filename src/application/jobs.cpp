@@ -65,8 +65,8 @@ void Jobs::ask(std::function<void(Crew &)> body) {
 void Jobs::addPractice() {
     ask([](Crew &c) { c.addPractice(); });
 }
-void Jobs::add(QString title, QString goal, QString owner, QStringList paths) {
-    ask([=](Crew &c) { c.add(title, goal, owner, paths); });
+void Jobs::add(QVariantMap job) {
+    ask([=](Crew &c) { c.add(job); });
 }
 void Jobs::start() {
     ask([](Crew &c) { c.start(); });
@@ -89,10 +89,37 @@ void Jobs::widen(int id) {
 void Jobs::drop(int id) {
     ask([id](Crew &c) { c.drop(id); });
 }
+void Jobs::check(int id) {
+    ask([id](Crew &c) { c.check(id); });
+}
+void Jobs::settle(int id, int rule, int part, bool met) {
+    ask([=](Crew &c) { c.settle(id, rule, part, met); });
+}
+void Jobs::tick(int id, int step, bool worked) {
+    ask([=](Crew &c) { c.tick(id, step, worked); });
+}
+void Jobs::redo(int id) {
+    ask([id](Crew &c) { c.redo(id); });
+}
 void Jobs::combine() {
     ask([](Crew &c) { c.combine(); });
 }
 void Jobs::accept() {
     ask([](Crew &c) { c.accept(); });
+}
+void Jobs::propose(QString goal, QStringList limits) {
+    ask([=](Crew &c) { c.propose(goal, limits); });
+}
+void Jobs::amend(QVariantList jobs, QStringList limits) {
+    ask([=](Crew &c) { c.amend(jobs, limits); });
+}
+void Jobs::approve(QVariantList jobs, QStringList limits) {
+    ask([=](Crew &c) { c.approve(jobs, limits); });
+}
+void Jobs::dismiss() {
+    ask([](Crew &c) { c.dismiss(); });
+}
+void Jobs::report() {
+    ask([](Crew &c) { c.ask(); });
 }
 }

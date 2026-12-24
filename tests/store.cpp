@@ -66,8 +66,8 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
-            for (auto table : {"lineage", "works", "receipts", "tasks", "rounds", "comparisons",
-                               "settings", "revisions", "projects"})
+            for (auto table : {"findings", "lineage", "works", "receipts", "tasks", "rounds",
+                               "comparisons", "settings", "revisions", "projects"})
                 QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }
@@ -156,6 +156,78 @@ class StorageTests : public QObject {
         QCOMPARE(db.receipts().size(), size_t(2));
         db.adopt({{other, "a", 2}}, {});
         QVERIFY(db.receipts().empty());
+    }
+    void jobsFromBeforeTheChecks() {
+        QTemporaryDir temp;
+        const auto path = temp.filePath("jobs.sqlite");
+        Work old;
+        old.project = "a";
+        old.title = "Old job";
+        old.owner = "Ada";
+        old.paths = QStringList{"a.md"};
+        {
+            Store db(path);
+            db.enroll({"a", "Amber", "/work/amber", false});
+            old.id = db.add(old);
+        }
+        {
+            auto legacy = QSqlDatabase::addDatabase("QSQLITE", "v9");
+            legacy.setDatabaseName(path);
+            QVERIFY(legacy.open());
+            QSqlQuery q(legacy);
+            for (auto step :
+                 {"DROP TABLE findings", "DROP TRIGGER agreed", "ALTER TABLE works DROP COLUMN expects",
+                  "ALTER TABLE works DROP COLUMN bug", "PRAGMA user_version=9"})
+                QVERIFY2(q.exec(step), step);
+        }
+        QSqlDatabase::removeDatabase("v9");
+        Store db(path);
+        QCOMPARE(db.works(), std::vector<Work>{old});
+        QVERIFY(db.findings().empty());
+    }
+    void findingsAreKept() {
+        QTemporaryDir temp;
+        const auto path = temp.filePath("jobs.sqlite");
+        Store db(path);
+        db.enroll({"a", "Amber", "/work/amber", false});
+        Work w;
+        w.project = "a";
+        w.title = "Prices";
+        w.owner = "Ada";
+        w.expects = QStringList{"It adds up", "It's short"};
+        w.bug = true;
+        w.id = db.add(w);
+        QCOMPARE(db.works(), std::vector<Work>{w});
+        std::vector<Finding> round{
+            {0,
+             w.id,
+             policy::Id::comments,
+             0,
+             policy::Result::fail,
+             "Bo",
+             "Not needed",
+             {"a.py:3", "a.py:9"},
+             "print"},
+            {0, w.id, policy::Id::evidence, 1, policy::Result::unsure, "Bo", {}, {}, "print"}};
+        db.judge(round);
+        QVERIFY(round[0].id > 0 && round[1].id > round[0].id);
+        QCOMPARE(Store(path).findings().size(), size_t(2));
+        QCOMPARE(Store(path).findings()[0], round[0]);
+        std::vector<Finding> half{round[0], round[1]};
+        half[1].work = 99;
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.judge(half));
+        QCOMPARE(db.findings().size(), size_t(2));
+        auto other = QSqlDatabase::addDatabase("QSQLITE", "tamper");
+        other.setDatabaseName(path);
+        QVERIFY(other.open());
+        {
+            QSqlQuery q(other);
+            QVERIFY(!q.exec("UPDATE findings SET result=0"));
+            QVERIFY(!q.exec("DELETE FROM findings"));
+            QVERIFY(!q.exec("UPDATE works SET expects=''"));
+        }
+        other = {};
+        QSqlDatabase::removeDatabase("tamper");
     }
     void rollback() {
         QTemporaryDir temp;
