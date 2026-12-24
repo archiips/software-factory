@@ -66,7 +66,8 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
-            for (auto table : {"rounds", "comparisons", "settings", "revisions", "projects"})
+            for (auto table :
+                 {"receipts", "tasks", "rounds", "comparisons", "settings", "revisions", "projects"})
                 QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }
@@ -124,6 +125,37 @@ class StorageTests : public QObject {
         QVERIFY(db.revisions("b").empty());
         db.pin("run", "Codex");
         QVERIFY(db.revisions("Disposable")[0].overrides->empty());
+    }
+    void receipts() {
+        QTemporaryDir temp;
+        Store db(temp.filePath("tasks.sqlite"));
+        const Key one{"Orbit", 1};
+        const Key other{"Relay", 1};
+        db.enroll({"a", "Amber", "/work/amber", false});
+        QVERIFY(db.activate("a", 0, {}));
+        const std::vector<Task> tasks{{one, "a", 1}};
+        const Receipt failed{one, policy::Check::behavior, 1, policy::Result::fail, "run"};
+        db.adopt(tasks, {failed});
+        QVERIFY(db.activate("a", 1, {}));
+        QVERIFY(db.tasks() == tasks);
+        auto retry = failed;
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.record(retry));
+        retry.attempt = 3;
+        retry.result = policy::Result::pass;
+        db.record(retry);
+        auto late = failed;
+        late.attempt = 2;
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.record(late));
+        auto stray = retry;
+        stray.key = other;
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.record(stray));
+        QVERIFY((db.receipts() == std::vector<Receipt>{failed, retry}));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.adopt({{other, "a", 9}}, {}));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.adopt({{other, "b", 1}}, {}));
+        QVERIFY(db.tasks() == tasks);
+        QCOMPARE(db.receipts().size(), size_t(2));
+        db.adopt({{other, "a", 2}}, {});
+        QVERIFY(db.receipts().empty());
     }
     void rollback() {
         QTemporaryDir temp;

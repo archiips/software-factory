@@ -11,6 +11,20 @@ QtObject {
     readonly property var seats: [[0, 0], [1, 0], [0, -1], [1, -1], [2, 0], [2, -1], [0, -2], [1, -2], [2, -2], [3, 0]]
     readonly property var headings: [104, -74, -70, 102, 76, -106, 74, -102, 100, -78]
     readonly property var ledger: ({})
+    property var saved: ({})
+    signal seated(var seats)
+    onChairsChanged: Qt.callLater(publish)
+    function publish() {
+        if (!tasks.length)
+            return
+        const places = {}
+        for (const project of Object.keys(ledger)) {
+            places[project] = {}
+            for (const [name, seat] of ledger[project])
+                places[project][name] = seat
+        }
+        seated(places)
+    }
     readonly property var chairs: {
         const present = new Map()
         tasks.forEach((task, id) => {
@@ -26,9 +40,14 @@ QtObject {
                 delete ledger[project]
         for (const [project, crew] of present) {
             const limit = Math.ceil(crew.size / budget) * budget
-            const kept = [...ledger[project] ?? []].filter(([name, seat]) => crew.has(name) && seat < limit)
-            const seated = new Map(kept)
-            const taken = new Set(seated.values())
+            const seated = new Map()
+            const taken = new Set()
+            for (const [name, seat] of [...ledger[project] ?? [], ...Object.entries(saved[project] ?? {})]) {
+                if (!crew.has(name) || seated.has(name) || taken.has(seat) || !Number.isInteger(seat) || seat < 0 || seat >= limit)
+                    continue
+                seated.set(name, seat)
+                taken.add(seat)
+            }
             let free = 0
             for (const [name, id] of crew) {
                 if (!seated.has(name)) {

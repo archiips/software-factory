@@ -61,7 +61,7 @@ Item {
             verify(rules.state.dirty)
             press("review")
             tryVerify(() => part("reason")?.activeFocus)
-            compare(part("affects").text, "Applies to new tasks in Storefront only. 2 running tasks keep version 2.")
+            compare(part("affects").text, "Applies to new tasks in Storefront only. 2 running tasks keep the rules they started with.")
             keyClick(Qt.Key_Escape)
             compare(page.sheet, "")
             compare(version(), 2)

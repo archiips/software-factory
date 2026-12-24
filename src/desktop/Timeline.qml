@@ -9,6 +9,7 @@ FocusScope {
     property var moments: []
     property int marked: -1
     signal chosen(int index)
+    signal opened
     readonly property int margin: width < 1100 ? 232 : 272
     readonly property int tail: 176
     readonly property real pitch: Math.max(34, Math.min(64, (lanes.width - margin - tail) / Math.max(1, moments.length)))
@@ -220,7 +221,7 @@ FocusScope {
                             objectName: "ending"
                             x: lane.finish + (lane.open ? 12 : 22)
                             anchors.verticalCenter: parent.verticalCenter
-                            text: lane.story.length ? view.endings[lane.modelData.tone] : "Nothing recorded yet"
+                            text: lane.story.length ? lane.modelData.tone === 2 && lane.modelData.proof ? lane.modelData.proof.verdict === 0 ? "Finished, verified" : "Finished, not proven" : view.endings[lane.modelData.tone] : "Nothing recorded yet"
                             font.pixelSize: 13
                             font.weight: lane.modelData.tone === 0 || lane.modelData.tone === 3 ? Font.Medium : Font.Normal
                             color: lane.modelData.tone === 0 ? theme.attention : lane.modelData.tone === 3 ? theme.danger : theme.quiet
@@ -272,6 +273,6 @@ FocusScope {
             }
         }
         Rectangle { x: 18; width: parent.width - 36; height: 1; anchors.bottom: scope.top; anchors.bottomMargin: 10; color: theme.line }
-        Facts { id: scope; x: 22; width: parent.width - 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 14; full: false; task: view.tasks[view.current] ?? null }
+        Facts { id: scope; x: 22; width: parent.width - 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 14; full: false; task: view.tasks[view.current] ?? null; onOpened: view.opened() }
     }
 }

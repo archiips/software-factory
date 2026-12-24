@@ -20,6 +20,20 @@ struct Revision {
     std::optional<policy::Draft> overrides;
     QByteArray bindings;
 };
+struct Task {
+    Key key;
+    QString project;
+    int revision;
+    bool operator==(const Task &) const = default;
+};
+struct Receipt {
+    Key key;
+    policy::Check check;
+    int attempt;
+    policy::Result result;
+    QString source;
+    bool operator==(const Receipt &) const = default;
+};
 class Store final {
     QSqlDatabase db;
     QSqlQuery sql(const QString &, QVariantList args = {}) const;
@@ -54,5 +68,9 @@ class Store final {
     void enroll(const Project &);
     void readOnly(const QString &project, bool);
     std::vector<Revision> revisions(const QString &project) const;
+    void adopt(const std::vector<Task> &, const std::vector<Receipt> &);
+    void record(const Receipt &);
+    std::vector<Task> tasks() const;
+    std::vector<Receipt> receipts() const;
 };
 }

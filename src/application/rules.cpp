@@ -1,5 +1,6 @@
 #include "rules.hpp"
 #include "store.hpp"
+#include "verdicts.hpp"
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -17,20 +18,6 @@ QByteArray pack(const QJsonObject &bindings) {
 }
 QJsonObject unpack(const QByteArray &bytes) {
     return QJsonDocument::fromJson(bytes).object();
-}
-void seed(Store &db) {
-    if (!db.projects().empty())
-        return;
-    const QJsonObject runner{
-        {"behavior", QJsonObject{{"kind", "sample"}, {"target", "test"}, {"label", "Sample test run"}}}};
-    db.enroll({"sample-storefront", "Storefront", "sample:storefront", false});
-    db.activate("sample-storefront", 0, {}, "Started with the defaults", pack(runner));
-    db.activate("sample-storefront", 1, {{Id::review, {Mode::require, Check::independent}}},
-                "Checkout changes need a second opinion", pack(runner));
-    db.enroll({"sample-design", "Design system", "sample:design", false});
-    db.activate("sample-design", 0, {{Id::tests, {Mode::warn, Check::none}}},
-                "Still a prototype, so there are no tests yet");
-    db.enroll({"sample-help", "Help center", "sample:help", false});
 }
 Result outcome(const policy::Checks &available, Check check, int example) {
     if (!available.contains(check))
@@ -55,7 +42,7 @@ QVariantMap verdict(const policy::Profile &profile, const policy::Checks &availa
 Rules::Rules(QString database) : path(std::move(database)) {
     attempt([&] {
         Store db(path);
-        seed(db);
+        enrollSamples(db);
         current = db.projects().front().id;
         open();
     });
@@ -258,6 +245,8 @@ void Rules::save(QString reason) {
         edits[current] = saved(current);
         conflict = false;
     });
+    if (!stale && trouble.isEmpty())
+        emit activated();
     if (stale) {
         conflict = true;
         publish();

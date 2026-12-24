@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 7);
+            require(v >= 0 && v <= 8);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -120,6 +120,20 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER kept BEFORE DELETE ON revisions BEGIN SELECT "
                     "RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=7");
+            }
+            if (v < 8) {
+                sql("CREATE TABLE tasks(provider TEXT,native INTEGER,project TEXT NOT NULL REFERENCES "
+                    "projects(id),rev INTEGER NOT NULL,PRIMARY KEY(provider,native),FOREIGN "
+                    "KEY(project,rev) REFERENCES policies(project,rev))");
+                sql("CREATE TABLE receipts(provider TEXT,native INTEGER,kind INTEGER,attempt "
+                    "INTEGER,result INTEGER NOT NULL,source TEXT NOT NULL,PRIMARY "
+                    "KEY(provider,native,kind,attempt),FOREIGN KEY(provider,native) REFERENCES "
+                    "tasks(provider,native) ON DELETE CASCADE)");
+                sql("CREATE TRIGGER pinned BEFORE UPDATE ON tasks BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER received BEFORE UPDATE ON receipts BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=8");
             }
         });
     } catch (...) {
@@ -270,6 +284,51 @@ std::vector<Revision> Store::revisions(const QString &project) const {
             overrides = decode(q.value(3).toByteArray());
         result.push_back({q.value(0).toInt(), q.value(1).toString(), q.value(2).toString(), overrides,
                           q.value(4).toByteArray()});
+    }
+    return result;
+}
+void Store::adopt(const std::vector<Task> &tasks, const std::vector<Receipt> &receipts) {
+    transaction([&] {
+        sql("DELETE FROM tasks");
+        for (const auto &t : tasks)
+            sql("INSERT INTO tasks VALUES(?,?,?,?)",
+                {QString::fromStdString(t.key.provider), t.key.native, t.project, t.revision});
+        for (const auto &r : receipts)
+            record(r);
+    });
+}
+void Store::record(const Receipt &r) {
+    const auto provider = QString::fromStdString(r.key.provider);
+    require(r.attempt > 0 && r.check > policy::Check::none && r.check <= policy::Check::independent &&
+            r.result >= policy::Result::pass && r.result <= policy::Result::skipped);
+    require(sql("INSERT INTO receipts SELECT ?,?,?,?,?,? WHERE ? > (SELECT COALESCE(MAX(attempt),0) "
+                "FROM receipts WHERE provider=? AND native=? AND kind=?)",
+                {provider, r.key.native, int(r.check), r.attempt, int(r.result), r.source, r.attempt,
+                 provider, r.key.native, int(r.check)})
+                .numRowsAffected() == 1);
+}
+std::vector<Task> Store::tasks() const {
+    std::vector<Task> result;
+    auto q = sql("SELECT provider,native,project,rev FROM tasks ORDER BY rowid");
+    while (q.next())
+        result.push_back({{q.value(0).toString().toStdString(), q.value(1).toInt()},
+                          q.value(2).toString(),
+                          q.value(3).toInt()});
+    return result;
+}
+std::vector<Receipt> Store::receipts() const {
+    std::vector<Receipt> result;
+    auto q = sql("SELECT provider,native,kind,attempt,result,source FROM receipts ORDER BY attempt");
+    while (q.next()) {
+        const auto check = q.value(2).toInt();
+        const auto outcome = q.value(4).toInt();
+        require(check > 0 && check <= int(policy::Check::independent) && outcome >= 0 &&
+                outcome <= int(policy::Result::skipped));
+        result.push_back({{q.value(0).toString().toStdString(), q.value(1).toInt()},
+                          policy::Check(check),
+                          q.value(3).toInt(),
+                          policy::Result(outcome),
+                          q.value(5).toString()});
     }
     return result;
 }

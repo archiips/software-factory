@@ -22,12 +22,14 @@ FocusScope {
     readonly property alias plan: layout
     readonly property alias camera: rig
     signal chosen(int index)
+    signal seated(var seats)
+    property var seats: ({})
     clip: true
     activeFocusOnTab: true
     Accessible.role: Accessible.List
     Accessible.name: "Office"
     Theme { id: theme }
-    Plan { id: layout; tasks: room.tasks; current: room.current; onPageChanged: rig.fit() }
+    Plan { id: layout; saved: room.seats; onSeated: seats => room.seated(seats); tasks: room.tasks; current: room.current; onPageChanged: rig.fit() }
     Rig {
         id: rig
         readonly property real home: room.low ? 9 : -13

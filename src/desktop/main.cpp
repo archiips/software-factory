@@ -51,11 +51,13 @@ int main(int argc, char *argv[]) {
         auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (dir.isEmpty() || !QDir().mkpath(dir))
             return 1;
+        rules = std::make_unique<office::Rules>(dir + "/offline.sqlite");
         controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
+        QObject::connect(rules.get(), &office::Rules::activated, controller.get(),
+                         &office::Controller::reassess);
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
         arena = std::make_unique<office::Arena>(dir + "/offline.sqlite",
                                                 QRandomGenerator::global()->generate());
-        rules = std::make_unique<office::Rules>(dir + "/offline.sqlite");
         if (view.isEmpty())
             view = probe || arena->home().isEmpty() ? "list" : arena->home();
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},

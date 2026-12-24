@@ -2,6 +2,7 @@
 #include "journal.hpp"
 #include "roster.hpp"
 #include <QThread>
+#include <QVariantMap>
 namespace office {
 class Loader final : public QThread {
     QString path;
@@ -11,6 +12,7 @@ class Loader final : public QThread {
   public:
     Rows result;
     std::vector<Moment> past;
+    QVariantMap verdicts;
     QString info;
     bool ok = false;
     Loader(QString database, bool replay) : path(std::move(database)), reset(replay) {}
@@ -19,6 +21,8 @@ class Controller final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString notice READ notice NOTIFY changed)
+    Q_PROPERTY(QVariantMap verdicts READ verdicts NOTIFY assessed)
+    Q_PROPERTY(QVariantMap seats READ seats CONSTANT)
     Q_PROPERTY(QAbstractItemModel *sessions READ sessions CONSTANT)
     Q_PROPERTY(QAbstractItemModel *events READ events CONSTANT)
     Roster roster;
@@ -26,6 +30,8 @@ class Controller final : public QObject {
     QString path;
     std::unique_ptr<Loader> loader;
     QString message;
+    QVariantMap outcomes;
+    QVariantMap places;
     void refresh(bool reset);
 
   public:
@@ -43,10 +49,19 @@ class Controller final : public QObject {
     QString notice() const {
         return message;
     }
+    QVariantMap verdicts() const {
+        return outcomes;
+    }
+    QVariantMap seats() const {
+        return places;
+    }
+    void reassess();
+    Q_INVOKABLE void keepSeats(const QVariantMap &seats);
     Q_INVOKABLE void replaySample() {
         refresh(true);
     }
   signals:
     void changed();
+    void assessed();
 };
 }

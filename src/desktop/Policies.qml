@@ -16,9 +16,9 @@ FocusScope {
     readonly property var blocked: entries.filter(rule => rule.blocked)
     readonly property var unchecked: entries.filter(rule => rule.mode === 2 && !rule.ready).map(rule => "\"" + names[rule.id] + "\"")
     readonly property int active: running[project?.name ?? ""] ?? 0
-    readonly property var modes: ["Off", "Guide", "Warn", "Require"]
+    readonly property var modes: words.modes
     readonly property var effects: ["New tasks ignore this rule.", "Agents are told about it. Nothing is checked.", "You get a warning when it isn't met. It never blocks work.", "Work can't be verified until this is met."]
-    readonly property var names: ["Few comments", "Fix the cause", "Tests pass", "Respect the structure", "Proof before done", "Tests catch mistakes", "Proven correct", "Second opinion"]
+    readonly property var names: words.rules
     readonly property var meanings: [
         "Clear names and tests explain the code, so comments stay rare.",
         "Bug fixes reproduce the problem, name what was wrong and add a test.",
@@ -29,11 +29,10 @@ FocusScope {
         "A proof tool confirms one exact property.",
         "Someone who didn't work on the change agrees with it."
     ]
-    readonly property var checks: ["No check", "Your checklist", "Automatic tests", "Dependency check", "Goal tracker", "Mutation run", "Proof tool", "A reviewer who didn't work on it"]
-    readonly property var verdicts: ["Verified", "Blocked", "Waiting for proof", "Not verified"]
+    readonly property var checks: words.checks
     readonly property var cases: ["Every connected check passes", "A test fails", "One goal has no proof", "Nobody else reviewed it"]
     function verdict(result: var): string {
-        return result?.verdict === undefined ? "No rules yet" : verdicts[result.verdict] + (result.warning ? ", with a warning" : "")
+        return words.verdict(result?.verdict === undefined ? null : result)
     }
     function move(by: int) {
         current = Math.max(0, Math.min(entries.length - 1, current + by))
@@ -58,6 +57,7 @@ FocusScope {
     Accessible.role: Accessible.Pane
     Accessible.name: "Project rules"
     Theme { id: theme }
+    Words { id: words }
     Shortcut {
         sequences: [StandardKey.Save]
         enabled: page.visible && page.sheet === "" && !!page.state.savable
@@ -363,34 +363,11 @@ FocusScope {
         }
         Copy { objectName: "unchecked"; visible: page.unchecked.length > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "The warning is because nothing checks " + page.unchecked.join(" or ") + " yet." }
     }
-    Rectangle {
-        id: veil
+    Sheet {
         anchors.fill: parent
-        visible: page.sheet !== ""
-        color: theme.veil
-        MouseArea { anchors.fill: parent; onClicked: page.close() }
-        Keys.onEscapePressed: page.close()
-        Rectangle {
-            id: dialog
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: -10
-            width: Math.min(560, parent.width - 80)
-            height: Math.min(parent.height - 60, (content.item as Item)?.implicitHeight + 56)
-            radius: 26
-            color: theme.panel
-            border.color: theme.line
-            MouseArea { anchors.fill: parent }
-            Loader {
-                id: content
-                x: 28
-                y: 28
-                width: parent.width - 56
-                height: parent.height - 56
-                focus: page.sheet !== ""
-                sourceComponent: page.sheet === "review" ? review : page.sheet === "history" ? history : null
-                onLoaded: (item as Item).forceActiveFocus()
-            }
-        }
+        shown: page.sheet !== ""
+        onDismissed: page.close()
+        source: page.sheet === "review" ? review : page.sheet === "history" ? history : null
     }
     Component {
         id: review
@@ -427,7 +404,7 @@ FocusScope {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: theme.quiet
-                        text: "Applies to new tasks in " + page.project?.name + " only." + (page.active ? " " + (page.active === 1 ? "1 running task keeps" : page.active + " running tasks keep") + (page.fresh ? " going without rules." : " version " + page.state.revision + ".") : "")
+                        text: "Applies to new tasks in " + page.project?.name + " only." + (page.active ? " " + (page.active === 1 ? "1 running task keeps" : page.active + " running tasks keep") + " the rules they started with." : "")
                     }
                     Examples { width: parent.width; topPadding: 4 }
                     Copy { visible: !!page.state.conflict; width: parent.width; wrapMode: Text.WordWrap; color: theme.danger; font.weight: Font.Medium; text: "These rules were changed somewhere else while you were editing. Nothing was saved. Compare your changes with the newest version first." }

@@ -15,6 +15,11 @@ FocusScope {
     property bool motion: !Qt.application.arguments.includes("--reduce-motion")
     property bool bare: false
     property var projects: ({})
+    property var verdicts: ({})
+    property var seats: ({})
+    property bool proving: false
+    signal seated(var seats)
+    signal visited(string project, int rule)
     property var duties: ({})
     property var members: []
     readonly property var tasks: {
@@ -29,6 +34,8 @@ FocusScope {
         return ordered
     }
     property var selection: null
+    onSelectedChanged: proving = false
+    onVisibleChanged: proving = false
     onCurrentChanged: selection = tasks[current] ?? null
     onTasksChanged: {
         const retained = tasks.indexOf(selection)
@@ -62,11 +69,14 @@ FocusScope {
         readonly property bool decisions: model.decisions ?? false
         readonly property int tone: connected ? phase : 5
         readonly property string agent: provider + " #" + identity
-        readonly property string project: root.projects[agent] || "Unassigned"
+        readonly property var proof: root.verdicts[agent] ?? null
+        readonly property string project: proof?.project ?? (root.projects[agent] || "Unassigned")
+        readonly property bool settled: proof?.ended ?? false
         readonly property string job: root.duties[agent] ?? root.jobs[index] ?? "Sample task"
         readonly property string status: root.labels[tone]
+        readonly property string reason: tone === 2 && proof ? proof.verdict === 0 ? "The work finished and every required check passed." : "The work finished, but it isn't proven yet." : root.reasons[tone]
         readonly property color accent: theme.shells[Math.max(0, index) % theme.shells.length]
-        readonly property string summary: job + ", " + agent + ", " + status
+        readonly property string summary: job + ", " + agent + ", " + status + (settled ? ", " + words.verdict(proof) : "")
     }
     function collect() {
         let found = []
@@ -80,6 +90,11 @@ FocusScope {
     function pick(at: int) {
         if (shown.length)
             current = tasks.indexOf(shown[Math.max(0, Math.min(shown.length - 1, at))])
+    }
+    function settle() {
+        proving = false
+        const home = office ? room : timeline ? line : list
+        home.forceActiveFocus()
     }
     function restart() {
         finder.clear()
@@ -112,7 +127,9 @@ FocusScope {
         onObjectRemoved: Qt.callLater(root.gather)
     }
     Theme { id: theme }
+    Words { id: words }
     Timeline {
+        id: line
         objectName: "timeline"
         visible: root.timeline
         focus: root.timeline
@@ -123,6 +140,7 @@ FocusScope {
         current: root.current
         moments: root.moments
         onChosen: index => root.current = index
+        onOpened: root.proving = true
     }
     Instantiator {
         id: states
@@ -146,6 +164,8 @@ FocusScope {
         tasks: root.tasks
         current: root.current
         hinted: list.pointed
+        seats: root.seats
+        onSeated: seats => root.seated(seats)
         focus: root.office
         onChosen: index => root.current = index
     }
@@ -251,8 +271,8 @@ FocusScope {
             spacing: 3
             Copy { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: root.selected?.job ?? root.notice }
             Copy { visible: root.selected !== null; width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: root.selected?.tone === 0 ? theme.attention : root.selected?.tone === 3 ? theme.danger : theme.quiet; text: root.selected ? root.selected.status + ", " + root.selected.agent : "" }
-            Copy { visible: root.selected !== null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.reasons[root.selected.tone] : "" }
-            Facts { width: parent.width; topPadding: 4; full: false; task: root.selected }
+            Copy { visible: root.selected !== null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.selected.reason : "" }
+            Facts { width: parent.width; topPadding: 4; full: false; task: root.selected; onOpened: root.proving = true }
         }
     }
     Finder {
@@ -349,7 +369,7 @@ FocusScope {
                 Image { x: 4; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; mipmap: true; source: "art/studio/" + entry.tone + ".png" }
                 Rectangle { visible: root.slim && entry.tone === 0; x: 36; y: 6; width: 11; height: 11; radius: 5.5; color: "#f0a13a"; border.width: 2; border.color: theme.panel }
                 Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.bottom: parent.verticalCenter; text: entry.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
-                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : entry.modelData.agent; font.pixelSize: 13; color: theme.quiet }
+                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : entry.modelData.agent + (entry.modelData.settled ? ", " + words.verdicts[entry.modelData.proof.verdict].toLowerCase() : ""); font.pixelSize: 13; color: theme.quiet }
                 Rectangle {
                     anchors.right: parent.right
                     visible: !root.office
@@ -400,9 +420,9 @@ FocusScope {
             width: parent.width - 52
             spacing: details.compact ? 1 : 5
             Copy { x: details.compact ? 54 : 0; width: parent.width - x; bottomPadding: details.compact ? 14 : 0; title: true; font.pixelSize: details.compact ? 18 : 23; text: root.inspected?.job ?? ""; elide: Text.ElideRight }
-            Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: details.compact ? 13 : 14; color: theme.quiet; text: root.inspected ? root.reasons[root.inspected.tone] : "" }
+            Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: details.compact ? 13 : 14; color: theme.quiet; text: root.inspected ? root.inspected.reason : "" }
             Item { width: 1; height: 5 }
-            Facts { width: parent.width; spacing: details.compact ? 1 : 5; task: root.inspected }
+            Facts { width: parent.width; spacing: details.compact ? 1 : 5; task: root.inspected; onOpened: root.proving = true }
         }
         Column {
             objectName: "nothing"
@@ -416,4 +436,15 @@ FocusScope {
     }
     Copy { x: root.office ? 24 : 40; visible: !root.bare && (!root.office || room.rendered && !room.explored); anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
     Copy { visible: !root.office && !root.bare; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
+    Sheet {
+        objectName: "proofSheet"
+        anchors.fill: parent
+        shown: root.proving && root.selected?.proof !== null
+        onDismissed: root.settle()
+        source: Proof {
+            task: root.selected
+            onClosed: root.settle()
+            onVisited: (project, rule) => { root.proving = false; root.visited(project, rule) }
+        }
+    }
 }

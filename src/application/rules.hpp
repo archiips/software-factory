@@ -49,5 +49,6 @@ class Rules final : public QObject {
     Q_INVOKABLE void keepReadOnly();
   signals:
     void changed();
+    void activated();
 };
 }

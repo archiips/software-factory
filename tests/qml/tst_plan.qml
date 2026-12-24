@@ -48,6 +48,21 @@ Item {
             const fresh = plan.stations.find(s => s.task.agent === "new")
             compare([fresh.x - home.x, fresh.z - home.z, fresh.heading].map(n => n.toFixed(2)).join(), before.b)
         }
+        function test_savedSeatsReturn() {
+            const names = ["a", "b", "c"]
+            plan.saved = {Studio: {a: 4, b: 2, gone: 0}}
+            plan.tasks = crew(names, "Studio")
+            compare(plan.chairs, [4, 2, 0])
+            plan.tasks = []
+            plan.saved = {Studio: {a: 1, b: 1, c: -3}}
+            plan.tasks = crew(names, "Studio")
+            compare(plan.chairs, [1, 0, 2])
+            plan.tasks = []
+            plan.saved = {Studio: {a: "x", b: 2.5, c: 4000}}
+            plan.tasks = crew(names, "Studio")
+            compare(plan.chairs, [0, 1, 2])
+            plan.saved = {}
+        }
         function test_reorderKeepsSeats() {
             plan.tasks = crew(["a", "b", "c"])
             const spots = () => plan.stations.map(s => s.task.agent + s.x.toFixed(2) + s.z.toFixed(2)).sort()

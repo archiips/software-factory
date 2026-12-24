@@ -1,3 +1,4 @@
+#include "controller.hpp"
 #include "rules.hpp"
 #include <QDirIterator>
 #include <QFontDatabase>
@@ -9,8 +10,8 @@ class Workshop final : public QObject {
     Q_OBJECT
     QTemporaryDir folder;
     int number = 0;
-    QObject *open() {
-        auto *made = new office::Rules(folder.filePath(QString::number(number) + ".sqlite"));
+    template <typename T> QObject *open() {
+        auto *made = new T(folder.filePath(QString::number(number) + ".sqlite"));
         QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
         return made;
     }
@@ -18,10 +19,17 @@ class Workshop final : public QObject {
   public:
     Q_INVOKABLE QObject *freshRules() {
         ++number;
-        return open();
+        return open<office::Rules>();
+    }
+    Q_INVOKABLE QObject *freshOffice() {
+        ++number;
+        return open<office::Controller>();
+    }
+    Q_INVOKABLE QObject *sameOffice() {
+        return open<office::Controller>();
     }
     Q_INVOKABLE QObject *sameRules() {
-        return open();
+        return open<office::Rules>();
     }
 };
 class Setup final : public QObject {

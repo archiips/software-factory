@@ -134,7 +134,8 @@ Rules keeps one draft per project, tagged with the revision it started from, so 
 
 `scout` reads a few known files in the top level of a chosen folder and suggests test commands. It skips symbolic links, files over 1 MB and names with unusual characters, and never runs anything. Bindings store a kind and a target, never shell text. A binding means a check is configured. It does not mean the check has run.
 
-`policy::preview` turns made-up results into a verdict. It has no access to storage, processes or providers. Tasks are not pinned to a revision yet, so the running task count in the review sheet comes from the sample sessions.
+`policy::preview` turns made-up results into a verdict. It has no access to storage, processes or providers.
+Each sample task is pinned to the revision active when it started. `assess` combines that revision with stored receipts and the session state. Changing the rules never changes an earlier verdict. Replaying the sample starts the tasks again under the current rules. Receipts are append-only, and an attempt that is not newer than the last one is refused. Real agents do not write receipts yet, and receipts are not tied to an exact file state.
 
 ### Timeline
 

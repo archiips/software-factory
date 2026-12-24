@@ -9,7 +9,10 @@ Item {
         property var events: ListModel {}
         property bool busy: false
         property string notice: ""
+        property var verdicts: ({})
+        property var seats: ({})
         function replaySample() {}
+        function keepSeats(seats) {}
     }
     QtObject {
         id: agents

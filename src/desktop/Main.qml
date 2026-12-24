@@ -31,10 +31,14 @@ Window {
         visible: ["list", "office", "timeline"].includes(shell.view)
         focus: visible
         use3D: shell.use3D
-        projects: ({
-            "Orbit #7": "Storefront", "Relay #7": "Storefront", "Relay #9": "Storefront",
-            "Orbit #8": "Design system", "Orbit #10": "Design system", "Relay #11": "Design system"
-        })
+        verdicts: shell.controller.verdicts
+        seats: shell.controller.seats
+        onSeated: seats => shell.controller.keepSeats(seats)
+        onVisited: (project, rule) => {
+            shell.rules.select(project)
+            policies.current = rule
+            shell.view = "rules"
+        }
         office: shell.view === "office"
         timeline: shell.view === "timeline"
         events: shell.controller.events
@@ -50,6 +54,7 @@ Window {
         panel: shell.panel
     }
     Policies {
+        id: policies
         objectName: "policies"
         visible: shell.view === "rules"
         focus: visible
