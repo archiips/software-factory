@@ -14,11 +14,11 @@ Column {
         return all.filter(rule => !calm(rule)).concat(all.filter(calm))
     }
     readonly property bool open: job?.ending === 1 && job?.standing !== "checking"
-    readonly property var answers: ["Met", "Not met", "Not checked", "Out of date", "Refused", "Didn't finish", "Checking", "Nothing checks this yet", "Skipped", "Your call"]
+    readonly property var answers: ["Met", "Not met", "Not checked", "Out of date", "Refused", "Didn't finish", "Checking", "No check yet", "Skipped", "Your call"]
     signal settled(int rule, int part, bool met)
     signal ticked(int step, bool worked)
     function result(value: int, mode: int): string {
-        return answers[value] + (mode === 2 && value !== 0 && value !== 6 ? ", warning only" : "")
+        return answers[value] + (mode === 2 && value !== 0 && value !== 6 ? ", warning" : "")
     }
     function place(text: string): string {
         const at = text.lastIndexOf(":")
@@ -39,16 +39,6 @@ Column {
     visible: rules.length > 0
     Theme { id: theme }
     Words { id: words }
-    component Link: AbstractButton {
-        id: link
-        height: 22
-        padding: 0
-        activeFocusOnTab: true
-        Keys.onReturnPressed: clicked()
-        background: Rectangle { radius: 6; color: "transparent"; border.width: link.visualFocus ? 2 : 0; border.color: theme.focusRing }
-        contentItem: Copy { text: link.text; font.pixelSize: 13; font.underline: true; color: link.hovered ? theme.focusRing : theme.quiet; verticalAlignment: Text.AlignVCenter }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-    }
     Copy { font.weight: Font.Medium; text: "Rules" }
     Repeater {
         model: checks.rules.length
@@ -74,7 +64,7 @@ Column {
                     height: title.height
                     Accessible.role: Accessible.StaticText
                     Accessible.name: title.text + ", " + result.text
-                    Copy { id: title; font.weight: Font.Medium; text: words.rules[rule.entry.rule] }
+                    Copy { id: title; objectName: "title" + rule.entry.rule; width: Math.min(implicitWidth, parent.width - result.width - 12); elide: Text.ElideRight; font.weight: Font.Medium; text: words.rules[rule.entry.rule] }
                     Copy { id: result; objectName: "result" + rule.entry.rule; anchors.right: parent.right; font.pixelSize: 13; font.weight: Font.Medium; text: checks.result(rule.entry.result, rule.entry.mode); color: rule.entry.result === 0 || rule.entry.result === 6 ? theme.quiet : rule.entry.mode === 3 && rule.entry.result === 1 ? theme.danger : theme.attention }
                 }
                 Repeater {

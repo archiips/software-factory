@@ -1,0 +1,181 @@
+#include "bench.hpp"
+#include <QProcess>
+class ProjectsTest final : public Bench {
+    Q_OBJECT
+    QString rulebook() const {
+        return dir->filePath("offline.sqlite");
+    }
+    QString source(const QString &name) const {
+        return QFileInfo(dir->path()).canonicalFilePath() + "/" + name;
+    }
+    void begin(const QString &pause = "0") {
+        crew.reset();
+        crew = std::make_unique<Crew>(
+            dir->filePath("jobs.sqlite"), dir->filePath("root"),
+            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {pause}}, rulebook());
+    }
+    void enroll(const QString &id, bool rules = true, const policy::Draft &draft = {}) {
+        QVERIFY(Workspaces::sample(source(id), "README.md", "Mine\n"));
+        office::Store db(rulebook());
+        db.enroll({id, id.toUpper(), source(id), false});
+        if (rules)
+            QVERIFY(
+                db.activate(id, 0, draft, "Start",
+                            R"({"behavior":{"kind":"npm","target":"test","label":"npm run test"}})"));
+    }
+    QByteArray git(const QString &name, const QStringList &args) const {
+        QProcess p;
+        p.start("/usr/bin/git", QStringList{"-C", source(name)} + args);
+        p.waitForFinished();
+        return p.readAllStandardOutput();
+    }
+    QVariantMap here() const {
+        return crew->state()["project"].toMap();
+    }
+  private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+    }
+    void cleanup() {
+        crew.reset();
+    }
+    void samplesAreNotOffered() {
+        {
+            office::Store db(rulebook());
+            db.enroll({"sample-help", "Help", "sample:help", false});
+        }
+        enroll("shop");
+        begin();
+        QCOMPARE(crew->state()["projects"].toList().size(), 2);
+        QCOMPARE(here()["real"], QVariant(false));
+        crew->choose("sample-help");
+        QCOMPARE(here()["real"], QVariant(false));
+        crew->choose("shop");
+        QCOMPARE(here()["name"], QVariant("SHOP"));
+        QVERIFY(here()["real"].toBool() && here()["ruled"].toBool());
+        crew->addPractice();
+        QVERIFY(crew->state()["jobs"].toList().isEmpty());
+        begin();
+        QCOMPARE(here()["id"], QVariant("shop"));
+    }
+    void yourFilesNeverChange() {
+        enroll("shop", true, {{Id::tests, {Mode::off, Check::none}}});
+        begin();
+        crew->choose("shop");
+        const auto head = git("shop", {"rev-parse", "HEAD"});
+        add("Write hours", "Say when", "Ada", {"hours.md"}, {"It says when"});
+        crew->start();
+        settle();
+        QCOMPARE(standing(1), QString("warned"));
+        QVERIFY(job(1)["folder"].toString().contains("/root/jobs/"));
+        crew->combine();
+        const auto merged = crew->state()["merged"].toMap();
+        QCOMPARE(merged["check"].toInt(), 0);
+        crew->accept();
+        QVERIFY(trouble().contains("pretend"));
+        QCOMPARE(crew->state()["merged"].toMap(), merged);
+        QCOMPARE(git("shop", {"rev-parse", "HEAD"}), head);
+        QVERIFY(git("shop", {"status", "--porcelain"}).isEmpty());
+        QVERIFY(!QFileInfo::exists(source("shop") + "/hours.md"));
+        crew->choose("sample-practice");
+        QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        begin();
+        crew->choose("shop");
+        QCOMPARE(crew->state()["merged"].toMap()["fingerprint"], merged["fingerprint"]);
+    }
+    void testsThatDidNotRunNeverPass() {
+        enroll("shop");
+        begin();
+        crew->choose("shop");
+        add("Write hours", "Say when", "Ada", {"hours.md"}, {"It says when"});
+        crew->start();
+        settle();
+        QCOMPARE(standing(1), QString("untested"));
+        QCOMPARE(rule(1, Id::tests)["result"].toInt(), int(Result::unsupported));
+        QCOMPARE(crew->state()["complete"].toInt(), 0);
+        crew->combine();
+        QVERIFY(crew->state()["merged"].toMap().isEmpty());
+    }
+    void projectsNeedTheirRules() {
+        enroll("shop", false);
+        enroll("blog");
+        {
+            office::Store db(rulebook());
+            db.readOnly("blog", true);
+        }
+        begin();
+        for (const auto &name : {"shop", "blog"}) {
+            crew->choose(name);
+            QVERIFY(!here()["ruled"].toBool());
+            add("Hours", "", "Ada", {"hours.md"});
+            crew->start();
+            QVERIFY(trouble().contains("rules"));
+            QCOMPARE(crew->state()["running"].toInt(), 0);
+        }
+        {
+            office::Store db(rulebook());
+            db.readOnly("blog", false);
+        }
+        crew->look();
+        QVERIFY(here()["ruled"].toBool());
+        crew->start();
+        QCOMPARE(crew->state()["running"].toInt(), 1);
+        settle();
+    }
+    void projectsKeepToThemselves() {
+        enroll("shop", true, {{Id::tests, {Mode::off, Check::none}}});
+        begin("300");
+        add("Same", "", "Ada", {"same.md"});
+        crew->propose("write a card", {});
+        QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());
+        crew->choose("shop");
+        QVERIFY(!crew->state()["plan"].toMap().contains("goal"));
+        QVERIFY(crew->state()["jobs"].toList().isEmpty());
+        add("Same", "", "Bo", {"same.md"});
+        QCOMPARE(job(2)["hold"].toInt(), 0);
+        crew->start();
+        QCOMPARE(phase(2), int(Phase::running));
+        crew->choose("sample-practice");
+        QCOMPARE(phase(1), int(Phase::queued));
+        QCOMPARE(crew->state()["running"].toInt(), 0);
+        QCOMPARE(crew->state()["elsewhere"].toInt(), 1);
+        QCOMPARE(crew->state()["plan"].toMap()["goal"], QVariant("write a card"));
+        crew->start();
+        QCOMPARE(phase(1), int(Phase::running));
+        crew->ask();
+        QTRY_VERIFY(!crew->state()["update"].toMap()["thinking"].toBool());
+        QTRY_VERIFY(crew->state()["elsewhere"].toInt() == 0);
+        settle();
+        QCOMPARE(job(1)["revision"].toInt(), 2);
+        crew->choose("shop");
+        QCOMPARE(job(2)["revision"].toInt(), 1);
+        QCOMPARE(standing(2), QString("warned"));
+        crew->combine();
+        QCOMPARE(crew->state()["merged"].toMap()["jobs"].toList(), QVariantList{2});
+    }
+    void unsavedWorkIsLeftAlone() {
+        enroll("shop");
+        write(source("shop") + "/notes.txt", "mine");
+        QVERIFY(QDir().mkpath(source("bare")));
+        {
+            office::Store db(rulebook());
+            db.enroll({"bare", "Bare", source("bare"), false});
+            QVERIFY(db.activate("bare", 0, {}, "Start", "{}"));
+        }
+        begin();
+        crew->choose("shop");
+        add("Hours", "", "Ada", {"hours.md"});
+        crew->start();
+        QVERIFY(trouble().contains("unsaved changes"));
+        QCOMPARE(phase(1), int(Phase::queued));
+        QCOMPARE(read(source("shop") + "/notes.txt"), QByteArray("mine"));
+        crew->choose("bare");
+        QVERIFY(trouble().isEmpty());
+        add("Hours", "", "Ada", {"hours.md"});
+        crew->start();
+        QVERIFY(trouble().contains("git project"));
+        QVERIFY(QDir(source("bare")).isEmpty());
+    }
+};
+QTEST_GUILESS_MAIN(ProjectsTest)
+#include "projects.moc"

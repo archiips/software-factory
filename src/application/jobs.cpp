@@ -1,8 +1,9 @@
 #include "jobs.hpp"
 #include <QTimer>
 namespace live {
-Jobs::Jobs(QString path, QString folder, Runtime agent)
-    : database(std::move(path)), root(std::move(folder)), program(std::move(agent)) {
+Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook)
+    : database(std::move(path)), root(std::move(folder)), program(std::move(agent)),
+      rules(std::move(rulebook)) {
     worker.moveToThread(&thread);
     thread.start();
 }
@@ -15,7 +16,7 @@ void Jobs::open() {
     QTimer::singleShot(0, &worker, [this] {
         QVariantMap first;
         try {
-            crew = std::make_unique<Crew>(database, root, program);
+            crew = std::make_unique<Crew>(database, root, program, rules);
             connect(
                 crew.get(), &Crew::changed, this,
                 [this](const QVariantMap &state) {
@@ -61,6 +62,15 @@ void Jobs::ask(std::function<void(Crew &)> body) {
             emit changed();
         });
     });
+}
+void Jobs::look() {
+    if (opened)
+        ask([](Crew &c) { c.look(); });
+    else
+        open();
+}
+void Jobs::choose(QString project) {
+    ask([project](Crew &c) { c.choose(project); });
 }
 void Jobs::addPractice() {
     ask([](Crew &c) { c.addPractice(); });

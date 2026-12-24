@@ -12,10 +12,16 @@ FocusScope {
     readonly property int outside: merged ? rows.filter(entry => !over(entry) && !merged.jobs.includes(entry.id)).length : 0
     property bool adding: false
     property bool asking: false
+    readonly property var project: state.project ?? ({ name: "Practice", real: false, ruled: true })
+    signal rulesWanted(string project)
+    function pick(id: string): void {
+        chosen = 0
+        jobs.choose(id)
+    }
     readonly property var needy: rows.filter(job => needs(job))
     readonly property bool settled: rows.length > 0 && !rows.some(job => !over(job) && job.ending !== 2)
-    readonly property var statuses: ({ checking: " is checking it", strayed: "Changed files it wasn't given", done: "Done and checked", warned: "Done, with a warning", asking: "Needs your answer", ticking: "Waiting for your checklist", broken: "Broke a rule", unchecked: "Done, but not checked" })
-    readonly property var reasons: ({ checking: "A bot that didn't do this work is reading the change.", done: "Every rule is met.", warned: "Everything required is met. There's a warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", broken: "Send it back to be fixed, or disagree below.", unchecked: "A check didn't finish. Check again, or decide yourself." })
+    readonly property var statuses: ({ checking: " is checking it", strayed: "Changed files it wasn't given", done: "Done and checked", warned: "Done, with a warning", asking: "Needs your answer", ticking: "Waiting for your checklist", broken: "Broke a rule", untested: "Done, tests not run", unchecked: "Done, but not checked" })
+    readonly property var reasons: ({ checking: "A bot that didn't do this work is reading the change.", done: "Every rule is met.", warned: "Everything required is met. There's a warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", broken: "Send it back to be fixed, or disagree below.", untested: "The app can't run this project's own tests yet, so this doesn't count as finished.", unchecked: "A check didn't finish. Check again, or decide yourself." })
     function over(job: var): bool {
         return job.ending >= 5
     }
@@ -42,7 +48,7 @@ FocusScope {
             return job.ending === 3 ? 4 : 5
         if (job.ending !== 1)
             return job.ending === 6 ? 4 : job.ending === 5 ? 2 : 3
-        return job.standing === "checking" ? 1 : job.ready ? 2 : ["strayed", "asking", "ticking"].includes(job.standing) ? 0 : 3
+        return job.standing === "checking" ? 1 : job.standing === "untested" ? 4 : job.ready ? 2 : ["strayed", "asking", "ticking"].includes(job.standing) ? 0 : 3
     }
     function practise(): void {
         jobs.addPractice()
@@ -74,22 +80,22 @@ FocusScope {
         const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "accepted": "added it to the project" }
         return entry.who + " " + (words[entry.event] ?? entry.event)
     }
-    onVisibleChanged: if (visible) jobs.open()
-    Component.onCompleted: if (visible) jobs.open()
+    onVisibleChanged: if (visible) jobs.look()
+    Component.onCompleted: if (visible) jobs.look()
     Theme { id: theme }
     Item {
         id: main
         anchors.fill: parent
         visible: !page.adding
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
-        Place { x: 40; y: 136; name: page.state.project?.name ?? "Practice"; about: page.width > 1000 ? "is a safe folder on this Mac. The bots are pretend, so it's free to try." : "is a safe folder on this Mac, with pretend bots." }
+        Place { x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? "Bots work in copies. They're pretend, so your files stay as they are." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 40
             y: 84
             spacing: 10
             Pill { objectName: "report"; visible: page.rows.some(job => !page.over(job)); enabled: !page.jobs.busy; text: "How's it going?"; onClicked: page.asking = true }
-            Pill { objectName: "add"; visible: page.rows.length > 0; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.adding = true }
+            Pill { objectName: "add"; visible: page.rows.length > 0 && page.project.ruled; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.adding = true }
         }
         ListView {
             id: list
@@ -135,7 +141,7 @@ FocusScope {
                     width: parent.width - 80
                     elide: Text.ElideRight
                     font.pixelSize: 13
-                    color: row.modelData.phase === 2 || (row.modelData.phase === 3 && !page.over(row.modelData) && !row.modelData.ready && row.modelData.standing !== "checking") ? theme.attention : theme.quiet
+                    color: row.modelData.phase === 2 || page.needs(row.modelData) ? theme.attention : theme.quiet
                     text: row.modelData.owner + ", " + (row.modelData.standing === "checking" ? page.status(row.modelData) : page.status(row.modelData).replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()))
                 }
                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
@@ -155,14 +161,15 @@ FocusScope {
                     Image { required property int modelData; width: 120; height: 120; mipmap: true; source: "art/studio/" + modelData + ".png" }
                 }
             }
-            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; title: true; wrapMode: Text.WordWrap; text: page.state.people !== undefined ? "Three bots, ready to work." : page.state.trouble ?? "Opening" }
-            Copy { visible: page.state.people !== undefined; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: page.state.trouble || "Say what you want done. A bot does it, another bot checks it, and you decide what to keep." }
+            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; title: true; wrapMode: Text.WordWrap; text: page.state.people !== undefined ? page.project.ruled ? "Three bots, ready to work." : "Turn on " + page.project.name + "'s rules first." : page.state.trouble ?? "Opening" }
+            Copy { visible: page.state.people !== undefined; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: page.state.trouble || (!page.project.ruled ? "Rules decide what a bot has to prove before its work counts." : "Say what you want done. A bot does it, another bot checks it, and you decide what to keep.") }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: page.state.people !== undefined
                 spacing: 10
-                Pill { objectName: "first"; primary: true; text: "Add work"; onClicked: page.adding = true }
-                Pill { objectName: "try"; enabled: !page.jobs.busy; text: "Watch five practice jobs"; onClicked: page.practise() }
+                Pill { objectName: "ruling"; visible: !page.project.ruled; primary: true; text: "Open its rules"; onClicked: page.rulesWanted(page.project.id) }
+                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: "Add work"; onClicked: page.adding = true }
+                Pill { objectName: "try"; visible: !page.project.real; enabled: !page.jobs.busy; text: "Watch five practice jobs"; onClicked: page.practise() }
             }
         }
         Rectangle {
@@ -173,8 +180,8 @@ FocusScope {
             readonly property int waiting: page.state.flowing ? 0 : page.state.waiting ?? 0
             readonly property int needy: page.needy.length
             readonly property int complete: page.state.complete ?? 0
-            readonly property string next: page.merged ? (page.merged.check === 0 ? "accept" : "again") : waiting > 0 ? "begin" : needy > 0 ? "seek" : complete > 0 ? "combine" : page.settled ? "practise" : ""
-            readonly property string tally: [page.state.running > 0 ? page.many(page.state.running, "bot") + " working." : "", page.state.checking > 0 ? page.many(page.state.checking, "job") + " being checked." : "", !waiting && page.state.waiting > 0 ? page.many(page.state.waiting, "job") + " waiting." : "", waiting ? page.many(waiting, "job") + " ready to start." : "", needy ? page.many(needy, "job") + (needy === 1 ? " needs you." : " need you.") : "", complete ? page.many(complete, "job") + " ready to put together." : ""].filter(line => line).join(" ")
+            readonly property string next: page.merged ? (page.merged.check !== 0 ? "again" : page.project.real ? "" : "accept") : waiting > 0 ? "begin" : needy > 0 ? "seek" : complete > 0 ? "combine" : page.settled && !page.project.real ? "practise" : ""
+            readonly property string tally: [page.state.running > 0 ? page.many(page.state.running, "bot") + " working." : "", page.state.checking > 0 ? page.many(page.state.checking, "job") + " being checked." : "", !waiting && page.state.waiting > 0 ? page.many(page.state.waiting, "job") + " waiting." : "", waiting ? page.many(waiting, "job") + " ready to start." : "", needy ? page.many(needy, "job") + (needy === 1 ? " needs you." : " need you.") : "", complete ? page.many(complete, "job") + " ready to put together." : "", page.state.elsewhere > 0 ? page.many(page.state.elsewhere, "job") + " running in another project." : ""].filter(line => line).join(" ")
             visible: list.count > 0
             x: 40
             width: list.width
@@ -196,8 +203,8 @@ FocusScope {
                     Accessible.role: Accessible.StaticText
                     text: together.trouble ? together.trouble :
                         together.clash.length ? "Two jobs changed " + page.few(together.clash) + " in different ways. Leave one out, then put the rest together." :
-                        page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + " Your project hasn't changed yet." :
-                        together.tally || (page.settled ? "All done. Add more work, or run the practice jobs again." : "Nothing needs you right now.")
+                        page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + (page.project.real ? " These bots are pretend, so it stays out of your project." : " Your project hasn't changed yet.") :
+                        together.tally || (page.settled ? page.project.real ? "All done. Add more work whenever you like." : "All done. Add more work, or run the practice jobs again." : "Nothing needs you right now.")
                 }
                 Flow {
                     width: parent.width
@@ -206,9 +213,9 @@ FocusScope {
                     Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: "Start " + page.many(together.waiting, "job"); onClicked: page.jobs.start() }
                     Pill { objectName: "seek"; height: 34; visible: together.needy > 0 && !page.merged && !together.waiting; primary: together.next === "seek"; text: page.needs(page.job ?? {}) && together.needy > 1 ? "Next one" : "Show me"; onClicked: page.seek() }
                     Pill { objectName: "combine"; height: 34; visible: !page.merged && together.complete > 0; primary: together.next === "combine"; enabled: !page.jobs.busy; text: "Put together"; onClicked: page.jobs.combine() }
-                    Pill { objectName: "accept"; height: 34; visible: !!page.merged; primary: true; enabled: page.merged?.check === 0 && !page.jobs.busy; text: "Add to project"; onClicked: page.jobs.accept() }
+                    Pill { objectName: "accept"; height: 34; visible: !!page.merged && !page.project.real; primary: true; enabled: page.merged?.check === 0 && !page.jobs.busy; text: "Add to project"; onClicked: page.jobs.accept() }
                     Pill { objectName: "again"; height: 34; visible: !!page.merged; enabled: !page.jobs.busy; text: "Put together again"; onClicked: page.jobs.combine() }
-                    Pill { objectName: "practise"; height: 34; visible: page.settled; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
+                    Pill { objectName: "practise"; height: 34; visible: page.settled && !page.project.real; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
                     Crowd { id: crowd; height: 34; visible: page.state.waiting > 0 || page.state.running > 0; limit: page.state.limit ?? 1; most: page.state.most ?? 1; busy: page.jobs.busy; onPicked: limit => page.jobs.allow(limit) }
                 }
             }
@@ -264,7 +271,7 @@ FocusScope {
                         onTicked: (step, worked) => page.jobs.tick(page.job.id, step, worked)
                     }
                     Repeater {
-                        model: [["Project", page.state.project?.name ?? ""], ["Task", page.job?.goal || "None written"], ["Who", page.job?.owner ?? ""], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? "Practice, version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
+                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Who", page.job?.owner ?? ""], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
                         Item {
                             id: fact
                             required property var modelData
@@ -324,6 +331,7 @@ FocusScope {
             objectName: "compose"
             jobs: page.jobs
             focus: true
+            onRulesWanted: project => { page.adding = false; page.rulesWanted(project) }
             onClosed: { page.adding = false; list.forceActiveFocus() }
         }
         onLoaded: (item as Item).forceActiveFocus()

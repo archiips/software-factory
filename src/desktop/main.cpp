@@ -62,7 +62,8 @@ int main(int argc, char *argv[]) {
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
         jobs = std::make_unique<live::Jobs>(
             dir + "/jobs.sqlite", dir + "/practice",
-            live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}});
+            live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}},
+            dir + "/offline.sqlite");
         const bool greet = app.arguments().contains("--show-tour") ||
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)

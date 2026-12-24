@@ -10,7 +10,6 @@ namespace live {
 using office::Ending;
 using office::Finding;
 using office::Phase;
-using office::practiceProject;
 using office::Work;
 using policy::Check;
 using policy::Id;
@@ -41,22 +40,27 @@ bool judged(Check check) {
     return check == Check::independent || check == Check::criteria;
 }
 }
-const Crew::Rulebook &Crew::book(int revision) const {
-    if (const auto known = books.find(revision); known != books.end())
+const Crew::Rulebook &Crew::book(const QString &where, int revision) const {
+    const std::pair key{where, revision};
+    if (const auto known = books.find(key); known != books.end())
         return known->second;
-    Rulebook fresh{store.snapshot(practiceProject(), revision), {}};
-    for (const auto &r : store.revisions(practiceProject()))
+    const auto &from = shelf(where);
+    Rulebook fresh{from.snapshot(where, revision), {}};
+    for (const auto &r : from.revisions(where))
         if (r.number == revision)
             for (const auto &entry : QJsonDocument::fromJson(r.bindings).object()["manual"].toArray())
                 fresh.steps.push_back(
                     {entry.toObject()["action"].toString(), entry.toObject()["expected"].toString()});
-    return books.emplace(revision, std::move(fresh)).first->second;
+    return books.emplace(key, std::move(fresh)).first->second;
+}
+const Crew::Rulebook &Crew::book(const Work &w) const {
+    return book(w.project, w.revision);
 }
 policy::Scope Crew::scope(const Work &w) {
     return w.bug ? policy::Scope::bug : policy::Scope::code;
 }
 QStringList Crew::parts(const Work &w, Id id) const {
-    const auto &rules = book(w.revision);
+    const auto &rules = book(w);
     const auto check = rules.profile[static_cast<size_t>(id)].check;
     if (check == Check::criteria)
         return !w.expects.isEmpty() ? w.expects : QStringList{w.goal.isEmpty() ? w.title : w.goal};
@@ -77,8 +81,8 @@ const Finding *Crew::latest(const Work &w, Id id, int part) const {
     return last == all.rend() ? nullptr : &*last;
 }
 Result Crew::outcome(const Work &w, Id id, int part) const {
-    const auto check = book(w.revision).profile[static_cast<size_t>(id)].check;
-    if (check != Check::behavior && check != Check::manual && !judged(check))
+    const auto check = book(w).profile[static_cast<size_t>(id)].check;
+    if (check != Check::manual && !judged(check) && (check != Check::behavior || !practising(w.project)))
         return Result::unsupported;
     const auto *last = latest(w, id, part);
     if (!last)
@@ -122,7 +126,7 @@ void Crew::examine(Work &w) {
         notice(w, *files);
     }
     store.save(w);
-    const auto &rules = book(w.revision).profile;
+    const auto &rules = book(w).profile;
     const auto change = files ? spaces.added(*space, *files) : std::vector<Added>{};
     const auto who = reviewer(w);
     const QString hurdle = w.fingerprint.isEmpty() ? "The files couldn't be read."
@@ -137,7 +141,7 @@ void Crew::examine(Work &w) {
     std::vector<Question> questions;
     for (const auto id : policy::checked(rules, scope(w))) {
         const auto check = rules[static_cast<size_t>(id)].check;
-        if (check == Check::behavior)
+        if (check == Check::behavior && practising(w.project))
             round.push_back(finding(
                 w, id, 0, w.fingerprint.isEmpty() ? Result::error : inspect(*space, *files), "The app"));
         if (!judged(check))
@@ -214,9 +218,9 @@ void Crew::settle(int id, int rule, int part, bool met) {
     auto *w = find(id);
     if (!w || !open(*w) || rule < 0 || rule > int(Id::review))
         return;
-    const auto asked = policy::checked(book(w->revision).profile, scope(*w));
+    const auto asked = policy::checked(book(*w).profile, scope(*w));
     if (std::ranges::find(asked, Id(rule)) == asked.end() ||
-        !judged(book(w->revision).profile[static_cast<size_t>(rule)].check) || part < 0 ||
+        !judged(book(*w).profile[static_cast<size_t>(rule)].check) || part < 0 ||
         part >= parts(*w, Id(rule)).size())
         return;
     trouble.clear();
@@ -228,9 +232,9 @@ void Crew::settle(int id, int rule, int part, bool met) {
 }
 void Crew::tick(int id, int step, bool worked) {
     auto *w = find(id);
-    if (!w || !open(*w) || step < 0 || step >= int(book(w->revision).steps.size()))
+    if (!w || !open(*w) || step < 0 || step >= int(book(*w).steps.size()))
         return;
-    const auto &rules = book(w->revision);
+    const auto &rules = book(*w);
     trouble.clear();
     if (unchanged(*w)) {
         std::vector<Finding> round;
@@ -255,7 +259,7 @@ policy::Decision Crew::verdict(const Work &w) const {
                      : w.ending == Ending::finished || w.ending == Ending::accepted
                          ? policy::Run::succeeded
                          : policy::Run::unknown;
-    const auto &rules = book(w.revision).profile;
+    const auto &rules = book(w).profile;
     policy::Findings all;
     for (const auto id : policy::checked(rules, scope(w)))
         all[id] = outcome(w, id);
@@ -281,8 +285,13 @@ QString Crew::standing(const Work &w) const {
         return "strayed";
     if (ready(w))
         return verdict(w).warning ? "warned" : "done";
-    QString worst = "unchecked";
-    const auto &rules = book(w.revision).profile;
+    const auto &rules = book(w).profile;
+    QString worst = "untested";
+    const auto raise = [&](const QString &next) {
+        static const QStringList order{"untested", "unchecked", "ticking", "asking"};
+        if (order.indexOf(next) > order.indexOf(worst))
+            worst = next;
+    };
     for (const auto id : policy::checked(rules, scope(w))) {
         const auto &setting = rules[static_cast<size_t>(id)];
         if (setting.mode != Mode::require)
@@ -291,9 +300,9 @@ QString Crew::standing(const Work &w) const {
         if (result == Result::fail)
             return "broken";
         if (result == Result::unsure)
-            worst = "asking";
-        else if (setting.check == Check::manual && result != Result::pass && worst == "unchecked")
-            worst = "ticking";
+            raise("asking");
+        else if (result != Result::pass && result != Result::unsupported)
+            raise(setting.check == Check::manual ? "ticking" : "unchecked");
     }
     return worst;
 }
@@ -301,7 +310,7 @@ QVariantList Crew::proof(const Work &w) const {
     QVariantList all;
     if (!w.revision)
         return all;
-    const auto &rules = book(w.revision);
+    const auto &rules = book(w);
     for (const auto id : policy::checked(rules.profile, scope(w))) {
         const auto &setting = rules.profile[static_cast<size_t>(id)];
         const auto names = parts(w, id);

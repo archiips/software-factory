@@ -11,6 +11,7 @@ Window {
     required property var rules
     property bool use3D: false
     required property string view
+    property bool returning: false
     property bool darkMode: Qt.application.arguments.includes("--dark")
     width: Math.max(920, Math.min(1280, Screen.desktopAvailableWidth - 64))
     height: Math.max(600, Math.min(820, Screen.desktopAvailableHeight - 82))
@@ -64,6 +65,16 @@ Window {
         rules: shell.rules
         running: board.tasks.reduce((all, task) => { if (task.tone < 2) all[task.project] = (all[task.project] ?? 0) + 1; return all }, {})
     }
+    Connections {
+        target: shell.rules
+        function onActivated() {
+            if (!shell.returning)
+                return
+            shell.returning = false
+            shell.jobs.choose(shell.rules.state.project)
+            shell.view = "jobs"
+        }
+    }
     Jobs {
         id: practice
         objectName: "practice"
@@ -71,6 +82,14 @@ Window {
         focus: visible
         anchors.fill: parent
         jobs: shell.jobs
+        onRulesWanted: project => {
+            if (project)
+                shell.rules.select(project)
+            else
+                policies.enroll()
+            shell.view = "rules"
+            shell.returning = true
+        }
     }
     Image { x: shell.view === "office" ? 22 : 38; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
     Copy { x: shell.view === "office" ? 62 : 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
@@ -124,7 +143,7 @@ Window {
                     Accessible.role: Accessible.PageTab
                     Accessible.selected: current
                     Keys.onReturnPressed: clicked()
-                    onClicked: shell.view = modelData[1]
+                    onClicked: { shell.returning = false; shell.view = modelData[1] }
                     background: Rectangle {
                         radius: 20
                         color: tab.current ? theme.ink : tab.hovered ? theme.floor : "transparent"

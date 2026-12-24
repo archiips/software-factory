@@ -21,7 +21,7 @@ Item {
         property var state: ({})
         property bool busy: false
     }
-    Main { id: main; controller: office; panel: agents; jobs: QtObject { property var state: ({}); property bool busy: false; function open() {} } rules: QtObject { property var state: ({projects: [], rules: []}) } view: "list" }
+    Main { id: main; controller: office; panel: agents; jobs: QtObject { property var state: ({}); property bool busy: false; function look() {} } rules: QtObject { property var state: ({projects: [], rules: []}) } view: "list" }
     TestCase {
         name: "Switcher"
         when: windowShown

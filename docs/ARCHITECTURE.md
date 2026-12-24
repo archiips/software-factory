@@ -185,13 +185,23 @@ There is one way in: Add work. You say what you want, then let Chief split it up
 
 Once every job has run, new jobs wait for Start again.
 
+### Real projects
+
+The project menu lists Practice and every folder added in Rules. Sample projects are left out. A project needs its rules turned on first. Opening Rules from Jobs brings you back when you save.
+
+- Bots work in a git worktree in the app's folder. Your files and current branch stay as they are, but each job adds a `factory/` branch to the project's git history.
+- The folder must be the top of a git project with a commit and no unsaved changes.
+- Bots are still pretend, so `Crew::accept` refuses to add their work to a real project.
+- Each project keeps its own jobs, draft plan, combined work and Start. The bot limit is shared by all of them.
+- Rules come from the project's own saved version. The app does not run a project's tests yet, so a job that requires them shows "Done, tests not run" and cannot be put together.
+
 ## Rules that check themselves
 
 When a practice job finishes, `Crew::examine` saves the work, takes its fingerprint and goes through every Warn or Require rule that applies. Only bug fixes get "Fix the cause".
 
 | Who checks | How |
 |---|---|
-| The app | The file check runs at once. |
+| The app | The file check runs at once, for Practice only. |
 | A different bot | `Errand` starts an agent in an empty folder and sends it the questions and the added lines, with their numbers. It is not told where the work is, and it does not see removed lines yet. |
 | You | Your checklist, one step at a time. Ticks count only for the files as they were when you ticked. |
 | Nobody | Dependency, mutation and proof checks have no tool yet, so they never pass. |

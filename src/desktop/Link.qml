@@ -5,6 +5,7 @@ AbstractButton {
     id: link
     Theme { id: theme }
     height: 26
+    padding: 0
     activeFocusOnTab: true
     opacity: enabled ? 1 : 0.4
     Keys.onReturnPressed: clicked()

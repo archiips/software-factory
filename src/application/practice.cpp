@@ -201,6 +201,7 @@ int report(const QJsonObject &task, int wait) {
         {"broken", "%1's work broke a rule. You can send it back."},
         {"strayed", "%1 changed a file it wasn't given."},
         {"ticking", "Your checklist is still open for %1's work."},
+        {"untested", "%1 finished. The project's own tests haven't run."},
         {"unchecked", "%1 finished, but the checks didn't."},
         {"lost", "%1 stopped before reporting back."},
         {"failed", "%1 couldn't do this one."},

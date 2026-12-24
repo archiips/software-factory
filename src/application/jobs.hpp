@@ -15,11 +15,12 @@ class Jobs final : public QObject {
     QString database;
     QString root;
     Runtime program;
+    QString rules;
     bool opened = false;
     void ask(std::function<void(Crew &)>);
 
   public:
-    Jobs(QString path, QString folder, Runtime agent);
+    Jobs(QString path, QString folder, Runtime agent, QString rulebook = {});
     ~Jobs() override;
     Q_DISABLE_COPY_MOVE(Jobs)
     QVariantMap state() const {
@@ -29,6 +30,8 @@ class Jobs final : public QObject {
         return pending > 0;
     }
     Q_INVOKABLE void open();
+    Q_INVOKABLE void look();
+    Q_INVOKABLE void choose(QString project);
     Q_INVOKABLE void addPractice();
     Q_INVOKABLE void add(QVariantMap job);
     Q_INVOKABLE void start();

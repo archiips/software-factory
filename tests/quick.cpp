@@ -41,6 +41,29 @@ class Workshop final : public QObject {
         QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
         return made;
     }
+    Q_INVOKABLE QObject *projectJobs(bool ruled) {
+        ++number;
+        const auto stem = folder.filePath(QString::number(number));
+        const auto home =
+            QFileInfo(folder.path()).canonicalFilePath() + "/shop" + QString::number(number);
+        live::Workspaces::sample(home, "README.md", "Mine\n");
+        office::Store db(stem + "rules.sqlite");
+        db.enroll({"shop", "Shop", home, false});
+        if (ruled)
+            db.activate("shop", 0, {}, "Start",
+                        R"({"behavior":{"kind":"npm","target":"test","label":"npm run test"}})");
+        auto *made = new live::Jobs(stem + ".sqlite", stem,
+                                    {QCoreApplication::applicationDirPath() + "/practice_agent", {"0"}},
+                                    stem + "rules.sqlite");
+        QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
+        return made;
+    }
+    Q_INVOKABLE QObject *projectRules() {
+        const auto stem = folder.filePath(QString::number(number));
+        auto *made = new office::Rules(stem + "rules.sqlite", stem + ".sqlite");
+        QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
+        return made;
+    }
     Q_INVOKABLE QObject *sameOffice() {
         return open<office::Controller>();
     }

@@ -9,6 +9,7 @@
 #include <QVariantMap>
 #include <map>
 #include <memory>
+#include <set>
 namespace live {
 class Crew final : public QObject {
     Q_OBJECT
@@ -41,6 +42,10 @@ class Crew final : public QObject {
         std::vector<Fact> facts;
     };
     office::Store store;
+    std::unique_ptr<office::Store> office;
+    QString project;
+    std::vector<office::Project> sites;
+    std::set<QString> flows;
     Workspaces spaces;
     QString folder;
     Runtime agent;
@@ -48,7 +53,7 @@ class Crew final : public QObject {
     std::map<int, Run> runs;
     std::map<int, Review> reviews;
     std::map<int, std::vector<office::Finding>> findings;
-    mutable std::map<int, Rulebook> books;
+    mutable std::map<std::pair<QString, int>, Rulebook> books;
     std::map<int, QStringList> logs;
     std::map<int, QStringList> strays;
     QVariantMap merged;
@@ -60,10 +65,16 @@ class Crew final : public QObject {
     QString hitch;
     int turns = 0;
     int plans = 0;
-    bool flowing = false;
     int limit = 2;
     office::Work *find(int id);
-    std::vector<office::Job> board(int resumed = 0) const;
+    std::vector<office::Job> board(int resumed = 0, bool strict = false) const;
+    bool practising(const QString &where) const;
+    const office::Store &shelf(const QString &where) const;
+    QString home(const QString &where) const;
+    QString slot(const QString &name) const;
+    int elsewhere() const;
+    void survey();
+    void settleIn();
     void pump();
     bool launch(int id);
     void ended(int id, bool clean);
@@ -71,7 +82,8 @@ class Crew final : public QObject {
     bool enlist(const std::vector<Draft> &, bool planned);
     void notice(const office::Work &, const QStringList &files);
 
-    const Rulebook &book(int revision) const;
+    const Rulebook &book(const QString &where, int revision) const;
+    const Rulebook &book(const office::Work &) const;
     static policy::Scope scope(const office::Work &);
     QStringList parts(const office::Work &, policy::Id) const;
     const office::Finding *latest(const office::Work &, policy::Id, int part) const;
@@ -103,10 +115,12 @@ class Crew final : public QObject {
     void publish();
 
   public:
-    Crew(const QString &database, const QString &root, Runtime program);
+    Crew(const QString &database, const QString &root, Runtime program, const QString &rules = {});
     ~Crew() override;
     Q_DISABLE_COPY_MOVE(Crew)
     QVariantMap state() const;
+    void look();
+    void choose(const QString &where);
     void addPractice();
     void add(const QVariantMap &job);
     void start();

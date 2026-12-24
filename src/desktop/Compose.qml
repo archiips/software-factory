@@ -11,7 +11,7 @@ FocusScope {
     readonly property int number: plan.number ?? 0
     readonly property bool added: sent && plan.goal === undefined
     property bool sent: false
-    property string wish: plan.goal ?? ""
+    property string wish: ""
     property string room: (plan.limits ?? []).join(", ")
     property var drafts: []
     property int chosen: 0
@@ -19,6 +19,7 @@ FocusScope {
     readonly property string example: "Write a welcome note, list the opening hours and add up the prices"
     property int fresh: 0
     signal closed
+    signal rulesWanted(string project)
     function list(text: string): var {
         return text.split(",").map(part => part.trim()).filter(part => part)
     }
@@ -56,9 +57,10 @@ FocusScope {
         sent = true
         jobs.approve(drafts, list(room), go)
     }
+    onPlanChanged: if (plan.goal) wish = plan.goal
     onNumberChanged: take()
     onAddedChanged: if (added) closed()
-    Component.onCompleted: take()
+    Component.onCompleted: { wish = plan.goal ?? ""; take() }
     Component.onDestruction: if (saver.running) save()
     Keys.onEscapePressed: closed()
     Theme { id: theme }
@@ -88,7 +90,12 @@ FocusScope {
         FocusScope {
             id: ask
             readonly property bool thinking: !!page.plan.thinking
-            readonly property bool good: goal.text.trim() !== "" && !page.jobs.busy && !thinking
+            readonly property bool good: goal.text.trim() !== "" && !page.jobs.busy && !thinking && !!page.state.project?.ruled
+            function move(id: string): void {
+                page.wish = goal.text
+                page.jobs.choose(id)
+                goal.write()
+            }
             function tell(alone: bool): void {
                 if (!good)
                     return
@@ -112,7 +119,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
                         Copy { title: true; text: ask.thinking ? "Chief is splitting it up." : "What do you want done?" }
-                        Place { name: page.state.project?.name ?? ""; about: "is where the bots will work." }
+                        Place { project: page.state.project ?? ({}); projects: page.state.projects ?? []; fixed: ask.thinking; about: page.state.project?.real ? "Bots work in copies of it." : "A safe folder for trying things."; onPicked: id => ask.move(id); onMore: page.rulesWanted("") }
                     }
                 }
                 Lines {
@@ -134,6 +141,12 @@ FocusScope {
                     Link { objectName: "narrow"; visible: !page.narrow; text: "Limit which files bots may change"; onClicked: { page.narrow = true; room.forceActiveFocus() } }
                 }
                 Field { id: room; objectName: "room"; visible: page.narrow; width: parent.width; enabled: !ask.thinking; placeholderText: "Files or folders, like posts, prices.py"; onAccepted: ask.tell(false); Component.onCompleted: text = page.room }
+                Row {
+                    visible: page.state.project?.ruled === false
+                    spacing: 10
+                    Copy { anchors.verticalCenter: parent.verticalCenter; color: theme.attention; text: "Turn on this project's rules first." }
+                    Link { objectName: "ruling"; anchors.verticalCenter: parent.verticalCenter; text: "Open its rules"; onClicked: page.rulesWanted(page.state.project.id) }
+                }
                 Copy { objectName: "hitch"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.plan.trouble ?? "" }
                 Row {
                     spacing: 10
@@ -154,7 +167,7 @@ FocusScope {
                 id: summary
                 width: Math.round((parent.width + 80) * 0.42)
                 spacing: 6
-                Place { name: page.state.project?.name ?? ""; about: page.drafts.length === 1 ? "gets this job." : "gets these jobs." }
+                Place { project: page.state.project ?? ({}); fixed: true; about: page.drafts.length === 1 ? "gets this job." : "gets these jobs." }
                 Copy { objectName: "outcome"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; title: true; font.pixelSize: 19; text: page.plan.outcome ?? "" }
                 Copy { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.plan.bounds ?? "" }
                 Copy { visible: (page.plan.left ?? 0) > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: "Chief suggested more than eight jobs, so the last " + page.plan.left + " aren't shown." }
@@ -237,7 +250,7 @@ FocusScope {
                         sourceComponent: JobForm { people: page.state.people; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
                         onTurnChanged: { active = false; active = true }
                     }
-                    Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the Practice rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + (page.plan.own ? "." : ". Chief can't change those.") }
+                    Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the " + (page.state.project?.name ?? "") + " rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + (page.plan.own ? "." : ". Chief can't change those.") }
                 }
                 Row {
                     id: tools

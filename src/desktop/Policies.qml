@@ -55,6 +55,9 @@ FocusScope {
         const say = result => same ? verdict(result) : words.verdicts[result.verdict]
         return { title: cases[i], before: example.before.verdict === undefined ? "" : say(example.before), after: say(example.after), bad: example.after.verdict === 1 }
     }).filter(shift => shift.before !== shift.after)
+    function enroll(): void {
+        picker.active = true
+    }
     function verdict(result: var): string {
         return words.verdict(result?.verdict === undefined ? null : result)
     }
@@ -143,7 +146,7 @@ FocusScope {
                         onClicked: { page.rules.select(modelData.id); list.forceActiveFocus() }
                     }
                 }
-                Chip { objectName: "add"; toggles: false; text: "+ Add project"; onClicked: picker.active = true }
+                Chip { objectName: "add"; toggles: false; text: "+ Add project"; onClicked: page.enroll() }
             }
         }
         Loader {

@@ -77,7 +77,7 @@ void Crew::heard(int turn, bool ok) {
 }
 void Crew::keepPlan() {
     if (!plan) {
-        store.setting("plan", "");
+        store.setting(slot("plan"), "");
         return;
     }
     QJsonArray jobs;
@@ -88,10 +88,10 @@ void Crew::keepPlan() {
         {"outcome", plan->outcome}, {"bounds", plan->bounds},
         {"left", plan->left},       {"jobs", jobs},
         {"own", plan->own}};
-    store.setting("plan", QJsonDocument(saved).toJson(QJsonDocument::Compact));
+    store.setting(slot("plan"), QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
 void Crew::recall() {
-    const auto saved = QJsonDocument::fromJson(store.setting("plan").toUtf8()).object();
+    const auto saved = QJsonDocument::fromJson(store.setting(slot("plan")).toUtf8()).object();
     if (saved.isEmpty())
         return;
     plan = Plan{saved["goal"].toString(),
@@ -130,7 +130,8 @@ void Crew::approve(const QVariantList &jobs, const QStringList &limits, bool go)
     trouble.clear();
     enlist(plan->jobs, true);
     plan.reset();
-    flowing = flowing || go;
+    if (go)
+        flows.insert(project);
     pump();
 }
 void Crew::dismiss() {
@@ -144,11 +145,11 @@ void Crew::dismiss() {
 std::vector<Fact> Crew::facts() const {
     std::vector<Fact> all;
     for (const auto &w : works) {
-        if (w.ending == Ending::accepted || w.ending == Ending::dropped)
+        if (w.project != project || w.ending == Ending::accepted || w.ending == Ending::dropped)
             continue;
         Fact fact{w.id, w.title, w.owner, standing(w), {}};
         if (w.revision && w.phase == Phase::ended)
-            for (const auto id : policy::checked(book(w.revision).profile, scope(w)))
+            for (const auto id : policy::checked(book(w).profile, scope(w)))
                 for (int part = 0; part < parts(w, id).size(); ++part)
                     if (const auto result = outcome(w, id, part);
                         result == Result::fail || result == Result::unsure)
@@ -189,9 +190,9 @@ QVariantMap Crew::proposal() const {
         jobs.append(job);
     }
     QVariantList rules;
-    for (const auto id :
-         policy::checked(book(store.revision(office::practiceProject())).profile, policy::Scope::code))
-        rules.append(int(id));
+    if (const int revision = shelf(project).revision(project))
+        for (const auto id : policy::checked(book(project, revision).profile, policy::Scope::code))
+            rules.append(int(id));
     return {{"number", plans},        {"goal", plan->goal},
             {"limits", plan->limits}, {"outcome", plan->outcome},
             {"bounds", plan->bounds}, {"left", plan->left},
