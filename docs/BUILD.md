@@ -87,3 +87,7 @@ bash tools/art/build.sh
 ```
 
 `office.py` builds the models, Qt's `balsam` converts them, `light.py` writes the studio lighting and `portraits.cpp` with `portraits.qml` renders the bot pictures used in the list. It draws offscreen and needs no visible window. The older GLB and PNG files directly under `src/desktop/art` are no longer used by the app.
+
+## Compiled QML
+
+The app ships its QML as bytecode, not as generated C++. With Qt 6.9.3 the generated code could loop forever when garbage collection ran while a function held a `var` argument, which froze the window. No matching Qt bug report was found. The `app` test starts the built app with collection forced on every allocation, and it hangs if the setting is removed. The other QML tests load source files and cannot catch this.
