@@ -169,6 +169,24 @@ Item {
             compare(page.entry.check, 1)
             verify(option.activeFocus, "focus was lost after choosing a check")
         }
+        function told() { return page.outcomes.map(line => line[1] + ": " + line[2]) }
+        function test_outcomesMatchTheChosenRule() {
+            compare(told(), ["The tests pass: This rule is met", "A test fails: Work stops until it's fixed", "The tests haven't run yet: Work waits"])
+            press("mode2")
+            compare(told()[1], "A test fails: You see a warning, work carries on")
+            press("mode1")
+            compare(told(), [])
+            page.current = 3
+            compare(told(), ["Nothing can check this yet: You see a warning every time"])
+            page.current = 6
+            press("mode3")
+            compare(told(), ["It isn't set up yet: Choose or set up a check below before you save"])
+        }
+        function test_reviewShowsOnlyWhatChanges() {
+            page.current = 7
+            press("mode0")
+            compare(page.shifts.map(shift => shift.title + ": " + shift.before + " → " + shift.after), ["Nobody else reviewed it: Waiting for proof → Verified"])
+        }
         function test_missingToolCannotBeRequired() {
             page.current = 6
             press("mode3")

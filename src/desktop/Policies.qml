@@ -14,10 +14,9 @@ FocusScope {
     readonly property var project: (state.projects ?? []).find(p => p.id === state.project) ?? null
     readonly property bool fresh: (state.revision ?? 0) === 0
     readonly property var blocked: entries.filter(rule => rule.blocked)
-    readonly property var unchecked: entries.filter(rule => rule.mode === 2 && !rule.ready).map(rule => "\"" + names[rule.id] + "\"")
     readonly property int active: running[project?.name ?? ""] ?? 0
     readonly property var modes: words.modes
-    readonly property var effects: ["New tasks ignore this rule.", "Agents are told about it. Nothing is checked.", "You get a warning when it isn't met. It never blocks work.", "Work can't be verified until this is met."]
+    readonly property var effects: ["Bots ignore this rule.", "Bots are told about this rule before they start. Nobody checks it.", "You get a warning if this isn't met. Work carries on.", "Work isn't done until this is met."]
     readonly property var names: words.rules
     readonly property var meanings: [
         "Clear names and tests explain the code, so comments stay rare.",
@@ -30,7 +29,32 @@ FocusScope {
         "Someone who didn't work on the change agrees with it."
     ]
     readonly property var checks: words.checks
-    readonly property var cases: ["Every connected check passes", "A test fails", "One goal has no proof", "Nobody else reviewed it"]
+    readonly property var cases: ["Every check passes", "A test fails", "One goal has no proof", "Nobody else reviewed it"]
+    readonly property var signs: [
+        [],
+        ["You tick off every step", "A step doesn't work", "You haven't gone through it yet"],
+        ["The tests pass", "A test fails", "The tests haven't run yet"],
+        ["Every part stays in its place", "Code uses a part it shouldn't", "Nobody has looked yet"],
+        ["Every goal has proof", "A goal isn't met", "A goal has no proof yet"],
+        ["The tests catch every mistake", "The tests miss a mistake", "It hasn't been tried yet"],
+        ["The proof holds", "The proof fails", "The proof hasn't run yet"],
+        ["The reviewer agrees", "The reviewer finds a problem", "Nobody has reviewed it yet"]
+    ]
+    readonly property var helpers: ["", "Steps you write, then tick off yourself", "Uses your project's own tests", "Looks for code using parts it shouldn't", "Makes sure every goal has proof", "Breaks the code to see if tests notice", "Proves one exact property", "Someone fresh looks it over"]
+    readonly property var outcomes: {
+        const mode = entry?.mode ?? 0, check = entry?.check ?? 0
+        if (mode < 2)
+            return []
+        if (check === 0 || !entry.ready)
+            return [mode === 3 ? [0, "It isn't set up yet", "Choose or set up a check below before you save"] : [0, "Nothing can check this yet", "You see a warning every time"]]
+        const after = mode === 3 ? ["This rule is met", "Work stops until it's fixed", "Work waits"] : ["This rule is met", "You see a warning, work carries on", "You see a warning, work carries on"]
+        return signs[check].map((sign, i) => [[2, 3, 0][i], sign, after[i]])
+    }
+    readonly property var shifts: (state.examples ?? []).map((example, i) => {
+        const same = example.before.verdict === example.after.verdict
+        const say = result => same ? verdict(result) : words.verdicts[result.verdict]
+        return { title: cases[i], before: example.before.verdict === undefined ? "" : say(example.before), after: say(example.after), bad: example.after.verdict === 1 }
+    }).filter(shift => shift.before !== shift.after)
     function verdict(result: var): string {
         return words.verdict(result?.verdict === undefined ? null : result)
     }
@@ -256,31 +280,13 @@ FocusScope {
                         }
                     }
                     Copy { objectName: "effect"; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: page.effects[page.entry?.mode ?? 0] }
-                    Copy {
-                        objectName: "source"
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 13
-                        color: reset.hovered || reset.visualFocus ? theme.focusRing : theme.quiet
-                        text: page.entry?.inherited ? "This is the default for every new project." : page.entry?.mode === page.entry?.usual ? "Set for this project. Follow the default instead." : "Set for this project. Go back to the default, " + page.modes[page.entry?.usual ?? 0] + "."
-                        font.underline: !page.entry?.inherited
-                        AbstractButton {
-                            id: reset
-                            objectName: "inherit"
-                            anchors.fill: parent
-                            visible: !page.entry?.inherited
-                            Accessible.name: "Use the default"
-                            Keys.onReturnPressed: clicked()
-                            onClicked: page.rules.inherit(page.current)
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        }
-                    }
+                    Outcomes { width: parent.width; bottomPadding: 6 }
                     Column {
                         width: parent.width
                         spacing: 6
                         topPadding: 6
                         visible: (page.entry?.mode ?? 0) >= 2
-                        Copy { text: "How it's checked"; font.weight: Font.DemiBold }
+                        Copy { text: "Who checks?"; font.weight: Font.DemiBold }
                         Repeater {
                             model: (page.entry?.options ?? []).length
                             AbstractButton {
@@ -290,28 +296,39 @@ FocusScope {
                                 readonly property bool on: page.entry?.check === modelData.check
                                 objectName: "check" + modelData.check
                                 width: inside.width
-                                height: 40
+                                height: 54
                                 Accessible.role: Accessible.RadioButton
-                                Accessible.name: page.checks[modelData.check]
+                                Accessible.name: page.checks[modelData.check] + ", " + page.helpers[modelData.check].toLowerCase() + ", " + (modelData.ready ? "ready" : "not set up")
                                 Accessible.checkable: true
                                 Accessible.checked: on
                                 Keys.onReturnPressed: clicked()
                                 onClicked: page.rules.check(page.current, modelData.check)
                                 background: Rectangle { radius: 12; color: option.on ? theme.picked : option.hovered ? theme.floor : "transparent"; border.width: option.visualFocus ? 2 : 1; border.color: option.visualFocus ? theme.focusRing : theme.line }
                                 contentItem: Item {
-                                    Copy { x: 12; anchors.verticalCenter: parent.verticalCenter; width: parent.width - ready.width - 34; elide: Text.ElideRight; text: page.checks[option.modelData.check]; font.pixelSize: 13; font.weight: Font.Medium }
+                                    Rectangle {
+                                        x: 14
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18
+                                        height: 18
+                                        radius: 9
+                                        color: "transparent"
+                                        border.width: 2
+                                        border.color: option.on ? theme.ink : theme.quiet
+                                        Rectangle { visible: option.on; anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: theme.ink }
+                                    }
+                                    Copy { x: 44; anchors.bottom: parent.verticalCenter; width: ready.x - x - 8; elide: Text.ElideRight; text: page.checks[option.modelData.check]; font.weight: Font.Medium }
+                                    Copy { x: 44; anchors.top: parent.verticalCenter; width: ready.x - x - 8; elide: Text.ElideRight; text: page.helpers[option.modelData.check]; font.pixelSize: 13; color: theme.quiet }
                                     Copy { id: ready; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; text: option.modelData.ready ? "Ready" : "Not set up"; color: option.on && !option.modelData.ready ? theme.danger : theme.quiet }
                                 }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
-                        Copy { width: parent.width; visible: page.entry?.check === 0; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Nothing checks this yet, so it always warns." }
                         Copy { width: parent.width; visible: [3, 5, 6].includes(page.entry?.check ?? 0) && !page.entry?.ready; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "The app can't run this tool yet. You can use Warn or Guide for now." }
                         Column {
                             width: parent.width
                             spacing: 6
                             visible: page.entry?.check === 2
-                            Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.state.runner ? "Uses " + page.state.runner + "." : (page.state.candidates ?? []).length ? "Found in this folder. Pick the one that proves a change works. Nothing runs now." : "No test command found in this folder. You can write a checklist instead." }
+                            Copy { width: parent.width; visible: !page.project?.sample || !page.state.runner; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.state.runner ? "Uses " + page.state.runner + "." : (page.state.candidates ?? []).length ? "Found in this folder. Pick the one that proves a change works. Nothing runs now." : "No test command found in this folder. You can write a checklist instead." }
                             Flow {
                                 width: parent.width
                                 spacing: 6
@@ -335,33 +352,75 @@ FocusScope {
                             sourceComponent: Checklist { steps: page.state.steps ?? []; onEdited: steps => page.rules.steps(steps) }
                         }
                     }
-                    Examples { width: parent.width; topPadding: 6 }
+                    Copy {
+                        objectName: "source"
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 13
+                        color: reset.hovered || reset.visualFocus ? theme.focusRing : theme.quiet
+                        text: page.entry?.inherited ? "This is the usual setting." : "Go back to the usual setting" + (page.entry?.mode === page.entry?.usual ? "" : ", " + page.modes[page.entry?.usual ?? 0])
+                        font.underline: !page.entry?.inherited
+                        AbstractButton {
+                            id: reset
+                            objectName: "inherit"
+                            anchors.fill: parent
+                            visible: !page.entry?.inherited
+                            Accessible.name: "Use the default"
+                            Keys.onReturnPressed: clicked()
+                            onClicked: page.rules.inherit(page.current)
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        }
+                    }
                 }
             }
         }
         Copy { x: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: page.width < 1000 ? "← → strictness" : "↑ ↓ choose, ← → strictness, ⌫ default"; font.pixelSize: 13; color: theme.quiet }
         Copy { anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; width: page.width * 0.25; horizontalAlignment: Text.AlignRight; elide: Text.ElideMiddle; font.pixelSize: 13; color: theme.quiet; text: page.project?.sample ? "Sample project" : page.project?.folder ?? "" }
     }
+    component Outcomes: Column {
+        id: outcomes
+        spacing: 4
+        Repeater {
+            model: page.outcomes.length
+            Item {
+                id: outcome
+                required property int index
+                readonly property var modelData: page.outcomes[index] ?? [4, "", ""]
+                objectName: "outcome" + index
+                width: outcomes.width
+                height: Math.max(54, told.height + 8)
+                Accessible.role: Accessible.StaticText
+                Accessible.name: modelData[1] + ". " + modelData[2]
+                Image { x: -6; anchors.verticalCenter: parent.verticalCenter; width: 52; height: 52; mipmap: true; source: "art/studio/" + outcome.modelData[0] + ".png" }
+                Column {
+                    id: told
+                    x: 54
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x
+                    Copy { width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: outcome.modelData[1] }
+                    Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: outcome.modelData[2] }
+                }
+            }
+        }
+    }
     component Examples: Column {
         id: examples
         spacing: 6
-        Copy { text: "What would happen"; font.weight: Font.DemiBold }
+        visible: !page.fresh
+        Copy { text: page.shifts.length ? "What changes when a bot finishes" : "Finished work is judged the same as before."; font.weight: page.shifts.length ? Font.DemiBold : Font.Normal }
         Repeater {
-            model: (page.state.examples ?? []).length
+            model: page.shifts.length
             Item {
                 id: example
                 required property int index
-                readonly property var modelData: page.state.examples?.[index] ?? ({before: {}, after: {}})
-                readonly property string old: page.verdict(modelData.before)
-                readonly property string now: page.verdict(modelData.after)
+                readonly property var modelData: page.shifts[index] ?? ({ title: "", before: "", after: "", bad: false })
                 objectName: "example" + index
                 width: examples.width
                 height: change.y + change.height + 4
-                Copy { width: parent.width; elide: Text.ElideRight; text: page.cases[example.index]; font.pixelSize: 13; color: theme.quiet }
-                Copy { id: change; objectName: "outcome"; y: 18; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; font.weight: Font.Medium; color: example.modelData.after.verdict === 1 ? theme.danger : theme.ink; text: example.old === example.now || page.fresh ? example.now : example.old + " → " + example.now }
+                Copy { width: parent.width; elide: Text.ElideRight; text: example.modelData.title; font.pixelSize: 13; color: theme.quiet }
+                Copy { id: change; objectName: "outcome"; y: 18; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; color: example.modelData.bad ? theme.danger : theme.ink; text: example.modelData.before + " → " + example.modelData.after }
             }
         }
-        Copy { objectName: "unchecked"; visible: page.unchecked.length > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "The warning is because nothing checks " + page.unchecked.join(" or ") + " yet." }
     }
     Sheet {
         anchors.fill: parent
