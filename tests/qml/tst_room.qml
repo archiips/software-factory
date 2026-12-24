@@ -65,6 +65,7 @@ Item {
             const x = station.x + station.width / 2, y = station.y + 2
             mouseWheel(view, x, y, 0, 120)
             tryVerify(() => view.zoom > 1)
+            fuzzyCompare(view.zoom, Math.exp(120 / 650), 0.001)
             fuzzyCompare(station.x + station.width / 2, x, 1)
             fuzzyCompare(station.y + 2 * view.zoom, y, 1)
             mouseClick(station)

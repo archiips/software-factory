@@ -26,19 +26,6 @@ Item {
         panY = constrain(panY * ratio + (y - height / 2) * (1 - ratio), height)
     }
     onPageChanged: fit()
-    WheelHandler {
-        target: null
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: event => flat.magnify(Math.exp(event.angleDelta.y / 650), event.x, event.y)
-    }
-    DragHandler {
-        target: null
-        enabled: flat.zoom > 1
-        onTranslationChanged: delta => {
-            flat.panX = flat.constrain(flat.panX + delta.x, flat.width)
-            flat.panY = flat.constrain(flat.panY + delta.y, flat.height)
-        }
-    }
     onCurrentChanged: {
         const spot = places.find(p => p.id === current)
         if (spot && zoom > 1) {
