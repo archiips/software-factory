@@ -122,7 +122,7 @@ Item {
             compare(part("fact Session").text, "#1")
             compare(part("fact Approvals").text, "Not supported")
             board.current = 0
-            compare(part("fact Approvals").text, "Supported, off in this sample")
+            compare(part("fact Approvals").text, "Supported, off here")
         }
         function headings(owner = board, name = "roster") {
             const found = []

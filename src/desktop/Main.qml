@@ -6,6 +6,7 @@ Window {
     id: shell
     required property var controller
     required property var panel
+    required property var arena
     property bool use3D: false
     required property string view
     property bool darkMode: Qt.application.arguments.includes("--dark")
@@ -25,7 +26,8 @@ Window {
         }
     }
     Board {
-        visible: shell.view !== "live"
+        visible: shell.view !== "live" && shell.view !== "contest"
+        focus: visible
         use3D: shell.use3D
         projects: ({
             "Orbit #7": "Storefront", "Relay #7": "Storefront", "Relay #9": "Storefront",
@@ -45,9 +47,35 @@ Window {
         anchors.fill: parent
         panel: shell.panel
     }
+    Loader {
+        id: contest
+        anchors.fill: parent
+        active: shell.view === "contest"
+        focus: active
+        sourceComponent: Contest {
+            objectName: "contest"
+            focus: true
+            arena: shell.arena
+            use3D: shell.use3D
+            onClosed: shell.view = shell.arena.home || "list"
+        }
+    }
     Image { x: shell.view === "office" ? 22 : 38; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
     Copy { x: shell.view === "office" ? 62 : 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
-    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : "Sample data"; color: theme.quiet }
+    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : shell.view === "contest" ? "" : "Sample data"; color: theme.quiet }
+    Pill {
+        objectName: "compare"
+        visible: shell.view === "list" || shell.view === "timeline"
+        anchors.right: parent.right
+        anchors.rightMargin: 172
+        y: 17
+        height: 32
+        leftPadding: 14
+        rightPadding: 14
+        enabled: !shell.panel.busy
+        text: "Compare views"
+        onClicked: shell.view = "contest"
+    }
     Glyph {
         objectName: "appearance"
         anchors.right: parent.right
@@ -61,6 +89,7 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 22
+        visible: shell.view !== "contest"
         width: tabs.width + 8
         height: 48
         radius: 24

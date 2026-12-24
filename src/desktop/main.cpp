@@ -1,3 +1,4 @@
+#include "arena.hpp"
 #include "controller.hpp"
 #include "live.hpp"
 #include <QDebug>
@@ -8,6 +9,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTimer>
 int main(int argc, char *argv[]) {
@@ -25,11 +27,13 @@ int main(int argc, char *argv[]) {
     QString view = app.arguments().contains("--show-live")       ? "live"
                    : app.arguments().contains("--show-office")   ? "office"
                    : app.arguments().contains("--show-timeline") ? "timeline"
-                                                                 : "list";
+                   : app.arguments().contains("--show-compare")  ? "contest"
+                                                                 : "";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
     std::unique_ptr<live::Panel> panel;
+    std::unique_ptr<office::Arena> arena;
     QDirIterator fonts(":/assets/fonts", {"*.ttf", "*.otf"}, QDir::Files, QDirIterator::Subdirectories);
     while (fonts.hasNext())
         QFontDatabase::addApplicationFont(fonts.next());
@@ -46,8 +50,13 @@ int main(int argc, char *argv[]) {
             return 1;
         controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
+        arena = std::make_unique<office::Arena>(dir + "/offline.sqlite",
+                                                QRandomGenerator::global()->generate());
+        if (view.isEmpty())
+            view = probe || arena->home().isEmpty() ? "list" : arena->home();
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
+                                     {"arena", QVariant::fromValue(arena.get())},
                                      {"use3D", app.property("office3D").toBool()},
                                      {"view", view}});
         engine.loadFromModule("Factory", "Main");

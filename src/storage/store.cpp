@@ -25,7 +25,7 @@ QSqlQuery Store::sql(const QString &text, QVariantList args) const {
     return q;
 }
 void Store::transaction(const std::function<void()> &body) {
-    require(db.transaction());
+    sql("BEGIN IMMEDIATE");
     try {
         body();
         require(db.commit());
@@ -45,7 +45,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 5);
+            require(v >= 0 && v <= 6);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -81,6 +81,16 @@ Store::Store(const QString &path)
                 sql("UPDATE trials SET ended=1");
                 sql("UPDATE trials SET guidance='delivered' WHERE delivered=1");
                 sql("PRAGMA user_version=5");
+            }
+            if (v < 6) {
+                sql("CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT NOT NULL)");
+                sql("CREATE TABLE comparisons(id INTEGER PRIMARY KEY,favorite TEXT NOT NULL,finished "
+                    "TEXT NOT NULL)");
+                sql("CREATE TABLE rounds(comparison INTEGER REFERENCES comparisons(id),place "
+                    "INTEGER,view INTEGER NOT NULL,seed INTEGER NOT NULL,milliseconds INTEGER NOT "
+                    "NULL,wrong INTEGER NOT NULL,named INTEGER NOT NULL,scoped INTEGER NOT NULL,PRIMARY "
+                    "KEY(comparison,place))");
+                sql("PRAGMA user_version=6");
             }
         });
     } catch (...) {
@@ -144,6 +154,49 @@ Rows Store::replace(const std::vector<Event> &trace) {
         require(rows() == next);
     });
     return next;
+}
+QString Store::setting(const QString &name) const {
+    auto q = sql("SELECT value FROM settings WHERE name=?", {name});
+    return q.next() ? q.value(0).toString() : QString();
+}
+void Store::setting(const QString &name, const QString &value) {
+    sql("INSERT INTO settings VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+        {name, value});
+}
+int Store::comparisons() const {
+    auto q = sql("SELECT COALESCE(MAX(id),0) FROM comparisons");
+    require(q.next());
+    return q.value(0).toInt();
+}
+int Store::compare(const std::vector<Round> &rounds, const QString &favorite) {
+    int id = 0;
+    transaction([&] {
+        id = comparisons() + 1;
+        sql("INSERT INTO comparisons VALUES(?,?,datetime('now'))", {id, favorite});
+        int place = 0;
+        for (const auto &r : rounds)
+            sql("INSERT INTO rounds VALUES(?,?,?,?,?,?,?,?)",
+                {id, ++place, int(r.view), r.seed, r.milliseconds, r.wrong, int(r.named),
+                 int(r.scoped)});
+    });
+    return id;
+}
+std::vector<Round> Store::rounds(int comparison) const {
+    std::vector<Round> result;
+    auto q = sql("SELECT view,seed,milliseconds,wrong,named,scoped FROM rounds WHERE comparison=? "
+                 "ORDER BY place",
+                 {comparison});
+    while (q.next()) {
+        const auto view = q.value(0).toInt();
+        require(view >= 0 && view <= int(View::timeline));
+        result.push_back({View(view), q.value(1).toUInt(), q.value(2).toInt(), q.value(3).toInt(),
+                          q.value(4).toBool(), q.value(5).toBool()});
+    }
+    return result;
+}
+QString Store::favorite(int comparison) const {
+    auto q = sql("SELECT favorite FROM comparisons WHERE id=?", {comparison});
+    return q.next() ? q.value(0).toString() : QString();
 }
 int Store::revision(const QString &project) const {
     auto q = sql("SELECT rev FROM active WHERE project=?", {project});

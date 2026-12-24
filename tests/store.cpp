@@ -66,6 +66,8 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
+            for (auto table : {"rounds", "comparisons", "settings"})
+                QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }
         QSqlDatabase::removeDatabase("v4");
@@ -73,6 +75,29 @@ class StorageTests : public QObject {
         QCOMPARE(db.lastReport(), QStringLiteral("Codex · Outcome unknown"));
         QVERIFY(!db.claim("old", "key", true));
         QCOMPARE(db.pin("new", "Codex"), policy::resolve({}).value());
+    }
+    void openedTogether() {
+        for (int round = 0; round < 12; ++round) {
+            QTemporaryDir temp;
+            const auto path = temp.filePath("shared.sqlite");
+            std::atomic<int> failures = 0;
+            std::vector<std::unique_ptr<QThread>> threads;
+            for (int i = 0; i < 4; ++i) {
+                threads.emplace_back(QThread::create([&, i] {
+                    try {
+                        Store db(path);
+                        db.setting(QString::number(i), "ready");
+                        db.replace(sample());
+                    } catch (const std::exception &) {
+                        ++failures;
+                    }
+                }));
+                threads.back()->start();
+            }
+            for (auto &t : threads)
+                t->wait();
+            QCOMPARE(failures.load(), 0);
+        }
     }
     void rollback() {
         QTemporaryDir temp;

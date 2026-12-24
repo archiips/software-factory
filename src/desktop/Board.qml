@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQml.Models
 
-Item {
+FocusScope {
     id: root
     required property var sessions
     required property bool busy
@@ -13,7 +13,9 @@ Item {
     property bool wide: false
     readonly property bool slim: office && !wide
     property bool motion: !Qt.application.arguments.includes("--reduce-motion")
+    property bool bare: false
     property var projects: ({})
+    property var duties: ({})
     property var members: []
     readonly property var tasks: {
         const groups = new Map()
@@ -61,7 +63,7 @@ Item {
         readonly property int tone: connected ? phase : 5
         readonly property string agent: provider + " #" + identity
         readonly property string project: root.projects[agent] || "Unassigned"
-        readonly property string job: root.jobs[index] ?? "Sample task"
+        readonly property string job: root.duties[agent] ?? root.jobs[index] ?? "Sample task"
         readonly property string status: root.labels[tone]
         readonly property color accent: theme.shells[Math.max(0, index) % theme.shells.length]
         readonly property string summary: job + ", " + agent + ", " + status
@@ -78,6 +80,11 @@ Item {
     function pick(at: int) {
         if (shown.length)
             current = tasks.indexOf(shown[Math.max(0, Math.min(shown.length - 1, at))])
+    }
+    function restart() {
+        finder.clear()
+        current = 0
+        room.frame(false)
     }
     function step(by: int) {
         pick(shown.indexOf(selected) + by)
@@ -146,7 +153,7 @@ Item {
     Copy { visible: !root.office; x: 41; y: 136; text: root.breakdown; font.pixelSize: 16; color: theme.quiet }
     Pill {
         objectName: "replay"
-        visible: !root.office
+        visible: !root.office && !root.bare
         anchors.right: parent.right
         anchors.rightMargin: 40
         y: 92
@@ -169,7 +176,7 @@ Item {
     Row {
         visible: root.office
         anchors.right: parent.right
-        anchors.rightMargin: 60
+        anchors.rightMargin: root.bare ? 98 : 60
         y: 14
         spacing: 2
         Glyph {
@@ -194,6 +201,7 @@ Item {
             onClicked: root.motion = !root.motion
         }
         Glyph {
+            visible: !root.bare
             enabled: !root.busy
             text: "Replay sample"
             drawing: "M4 10a6 6 0 1 0 2-4.5 M6 2.5v3.2h3.2"
@@ -229,7 +237,7 @@ Item {
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
-        width: 292
+        width: 316
         height: brief.height + 26
         radius: 18
         color: theme.panel
@@ -244,7 +252,7 @@ Item {
             Copy { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: root.selected?.job ?? root.notice }
             Copy { visible: root.selected !== null; width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: root.selected?.tone === 0 ? theme.attention : root.selected?.tone === 3 ? theme.danger : theme.quiet; text: root.selected ? root.selected.status + ", " + root.selected.agent : "" }
             Copy { visible: root.selected !== null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.reasons[root.selected.tone] : "" }
-            Copy { color: theme.quiet; font.pixelSize: 12; text: "No checks recorded" }
+            Facts { width: parent.width; topPadding: 4; full: false; task: root.selected }
         }
     }
     Finder {
@@ -394,17 +402,7 @@ Item {
             Copy { x: details.compact ? 54 : 0; width: parent.width - x; bottomPadding: details.compact ? 14 : 0; title: true; font.pixelSize: details.compact ? 18 : 23; text: root.inspected?.job ?? ""; elide: Text.ElideRight }
             Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: details.compact ? 13 : 14; color: theme.quiet; text: root.inspected ? root.reasons[root.inspected.tone] : "" }
             Item { width: 1; height: 5 }
-            Repeater {
-                model: root.inspected ? [["Status", root.inspected.status], ["Project", root.inspected.project], ["Agent", root.inspected.provider], ["Session", "#" + root.inspected.identity], ["Approvals", root.inspected.decisions ? "Supported, off in this sample" : "Not supported"], ["Checks", "None recorded"]] : []
-                Item {
-                    id: fact
-                    required property var modelData
-                    width: parent.width
-                    height: 21
-                    Copy { width: 84; text: fact.modelData[0]; font.pixelSize: 13; color: theme.quiet }
-                    Copy { objectName: "fact " + fact.modelData[0]; x: 88; width: parent.width - x; elide: Text.ElideRight; text: fact.modelData[1]; font.pixelSize: 13; font.weight: Font.Medium }
-                }
-            }
+            Facts { width: parent.width; spacing: details.compact ? 1 : 5; task: root.inspected }
         }
         Column {
             objectName: "nothing"
@@ -416,6 +414,6 @@ Item {
             Pill { objectName: "reset"; anchors.horizontalCenter: parent.horizontalCenter; visible: finder.narrowed; text: "Clear filters"; onClicked: { finder.clear(); list.forceActiveFocus() } }
         }
     }
-    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
-    Copy { visible: !root.office; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
+    Copy { x: root.office ? 24 : 40; visible: !root.bare && (!root.office || room.rendered && !room.explored); anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
+    Copy { visible: !root.office && !root.bare; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
 }

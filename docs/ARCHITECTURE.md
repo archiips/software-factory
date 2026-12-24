@@ -122,6 +122,12 @@ The first appearance of each project determines group order. Members retain rost
 
 Finder.qml filters the ordered sessions by words, project and whether they need you. Every word must match the job, agent, project or status. Filters apply only to the list, so the office and timeline always show everything. When a session stops matching a filter, the details panel empties instead of moving to another session. The user then chooses again, which prevents acting on the wrong one. Rows draw their own project headings because Qt's list sections can repeat a heading when data and selection change in the same frame.
 
+### Comparing the views
+
+`exercise` in the domain builds one round from a seed. Every round has ten sessions over three projects with the same mix of states. Two sessions wait for a decision and share a number, but only one belongs to the project in the question. The first session is never waiting, so no view starts on the answer. `order` shows the views forwards then backwards and starts from a different view each time, which spreads out practice effects.
+
+Arena runs the clock, counts wrong picks and asks which agent it was and whether it supports approvals. A view can only be suggested if it had no wrong picks and no missed questions. The fastest of those wins. Every round is saved with its seed, so any result can be replayed.
+
 ### Timeline
 
 The store keeps every event it receives, including ones the reducer ignores. `history` in the domain replays them and labels each as accepted, a gap, a repeat, late, after the end or unknown. The journal model carries those labels to QML. Timeline.qml draws one lane per session in arrival order and shares the selection with the list and office. Events carry no clock time, so spacing shows order and never duration. The timeline has no decision controls, and finished work reads as not checked until verification events exist.

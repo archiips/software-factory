@@ -1,4 +1,5 @@
 #pragma once
+#include "exercise.hpp"
 #include "policy.hpp"
 #include "session.hpp"
 #include <QSqlDatabase>
@@ -26,6 +27,12 @@ class Store final {
     Rows rows() const;
     std::vector<Event> trace() const;
     Rows replace(const std::vector<Event> &trace);
+    QString setting(const QString &name) const;
+    void setting(const QString &name, const QString &value);
+    int comparisons() const;
+    int compare(const std::vector<Round> &, const QString &favorite);
+    std::vector<Round> rounds(int comparison) const;
+    QString favorite(int comparison) const;
     int revision(const QString &) const;
     policy::Profile snapshot(const QString &, int) const;
     bool activate(const QString &, int, const policy::Draft &);

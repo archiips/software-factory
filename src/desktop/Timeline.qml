@@ -252,7 +252,7 @@ FocusScope {
             x: 12
             y: 92
             width: parent.width - 24
-            height: parent.height - y - 54
+            height: scope.y - y - 20
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: view.story
@@ -271,6 +271,7 @@ FocusScope {
                 TapHandler { onTapped: { view.choose(view.current, line.modelData.step); lanes.forceActiveFocus() } }
             }
         }
-        Copy { x: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 20; text: "No checks recorded"; font.weight: Font.Medium }
+        Rectangle { x: 18; width: parent.width - 36; height: 1; anchors.bottom: scope.top; anchors.bottomMargin: 10; color: theme.line }
+        Facts { id: scope; x: 22; width: parent.width - 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 14; full: false; task: view.tasks[view.current] ?? null }
     }
 }

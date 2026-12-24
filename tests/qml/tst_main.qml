@@ -16,7 +16,15 @@ Item {
         property var state: ({})
         property bool busy: false
     }
-    Main { id: main; controller: office; panel: agents; view: "list" }
+    QtObject {
+        id: trial
+        property var state: ({stage: "intro"})
+        property var sessions: ListModel {}
+        property var events: ListModel {}
+        property string home: ""
+        function leave() {}
+    }
+    Main { id: main; controller: office; panel: agents; arena: trial; view: "list" }
     TestCase {
         name: "Switcher"
         when: windowShown
