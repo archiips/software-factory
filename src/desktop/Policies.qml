@@ -40,7 +40,7 @@ FocusScope {
         ["The proof holds", "The proof fails", "The proof hasn't run yet"],
         ["The reviewer agrees", "The reviewer finds a problem", "Nobody has reviewed it yet"]
     ]
-    readonly property var helpers: ["", "Steps you write, then tick off yourself", "Uses your project's own tests", "Looks for code using parts it shouldn't", "Makes sure every goal has proof", "Breaks the code to see if tests notice", "Proves one exact property", "Someone fresh looks it over"]
+    readonly property var helpers: ["", "Steps you write and check yourself", "Uses your project's own tests", "Looks for code using parts it shouldn't", "Makes sure every goal has proof", "Breaks the code to see if tests notice", "Proves one exact property", "Someone fresh looks it over"]
     readonly property var outcomes: {
         const mode = entry?.mode ?? 0, check = entry?.check ?? 0
         if (mode < 2)

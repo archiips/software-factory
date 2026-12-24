@@ -2,7 +2,7 @@
 
 # Engineering policy engine
 
-**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Nothing enforces them on live agents yet. [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
+**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Nothing enforces them on live agents yet. Checking rules automatically is the next step, [5.10](phases/05.md). [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
 
 ## First project setup
 
