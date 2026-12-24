@@ -217,6 +217,33 @@ class ChecksTest final : public Bench {
         open();
         QVERIFY(!crew->state()["plan"].toMap().contains("goal"));
     }
+    void oneJobNeedsNoChief() {
+        crew->sketch("  ", {});
+        QCOMPARE(crew->state()["plan"].toMap()["trouble"], QVariant("Say what you want done first."));
+        crew->sketch("say hello in greetings/hi.md. Keep it short", {});
+        const auto plan = crew->state()["plan"].toMap();
+        QVERIFY(!plan["thinking"].toBool() && plan["own"].toBool());
+        const auto jobs = plan["jobs"].toList();
+        QCOMPARE(jobs.size(), 1);
+        QCOMPARE(jobs[0].toMap()["title"], QVariant("Say hello in greetings/hi.md"));
+        QCOMPARE(jobs[0].toMap()["paths"].toStringList(), QStringList{"greetings/hi.md"});
+        open();
+        QVERIFY(crew->state()["plan"].toMap()["own"].toBool());
+        crew->approve(jobs, {}, true);
+        QCOMPARE(phase(1), int(Phase::running));
+        QCOMPARE(job(1)["story"].toList()[0].toMap()["who"], QVariant("You"));
+        settle();
+        QCOMPARE(standing(1), QString("done"));
+        QVERIFY(!crew->state()["flowing"].toBool());
+        add("Later", "", "Ada", {"later.md"});
+        QCOMPARE(phase(2), int(Phase::queued));
+        crew->sketch("list the opening hours", {"shop"});
+        QCOMPARE(crew->state()["plan"].toMap()["jobs"].toList()[0].toMap()["paths"].toStringList(),
+                 QStringList{"shop/opening-hours.md"});
+        crew->approve(crew->state()["plan"].toMap()["jobs"].toList(), {"elsewhere"}, true);
+        QVERIFY(!crew->state()["flowing"].toBool());
+        QCOMPARE(crew->state()["jobs"].toList().size(), 2);
+    }
     void chiefSkipsTheRecapForSmallThings() {
         crew->propose("write a thank you card", {});
         QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());

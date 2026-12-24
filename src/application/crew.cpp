@@ -93,7 +93,7 @@ std::vector<office::Job> Crew::board(int resumed) const {
     }
     return jobs;
 }
-bool Crew::enlist(const std::vector<Draft> &drafts, bool suggested) {
+bool Crew::enlist(const std::vector<Draft> &drafts, bool planned) {
     std::vector<Work> fresh;
     store.transaction([&] {
         for (const auto &draft : drafts) {
@@ -107,12 +107,12 @@ bool Crew::enlist(const std::vector<Draft> &drafts, bool suggested) {
             w.expects = draft.expects;
             w.bug = draft.bug;
             w.id = store.add(w);
-            if (suggested)
+            if (planned && !plan->own)
                 store.note(w.id, "Chief", "suggested");
             store.note(w.id, "You", "created");
             fresh.push_back(w);
         }
-        if (suggested)
+        if (planned)
             store.setting("plan", "");
     });
     works.insert(works.end(), fresh.begin(), fresh.end());
@@ -179,6 +179,8 @@ void Crew::pump() {
                 flowing = false;
                 break;
             }
+    if (runs.empty() && std::ranges::find(works, Phase::queued, &Work::phase) == works.end())
+        flowing = false;
     publish();
 }
 bool Crew::launch(int id) {
@@ -533,6 +535,7 @@ QVariantMap Crew::state() const {
     }
     return {{"jobs", jobs},
             {"people", people()},
+            {"project", QVariantMap{{"id", project}, {"name", "Practice"}, {"folder", folder}}},
             {"merged", merged},
             {"clash", clash},
             {"trouble", trouble},

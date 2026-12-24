@@ -174,6 +174,17 @@ Releasing a workspace refuses if anything is uncommitted, ignored by git or left
 
 Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. Only the built-in practice agent uses `Crew`. It contacts no provider.
 
+## The Jobs page
+
+There is one way in: Add work. You say what you want, then let Chief split it up or make it one job. Both lead to the same page, where every job can be changed before it starts. Starting is one press, or the jobs can be saved for later.
+
+- The project is named on the list, on both Add work pages and on each job.
+- The panel under the list says what is going on and offers the next step: start, look at a job that needs you, put finished work together, then add it to the project.
+- The bot limit sits beside Start, because that is when it matters. It is a ceiling, so extra jobs wait. It starts at two because what one person can review runs out first. [Addy Osmani](https://addyosmani.com/blog/cognitive-parallel-agents/) argues the same.
+- Less common choices stay closed until asked for, such as limiting which files bots may change. This follows [progressive disclosure](https://nngroup.com/articles/progressive-disclosure/).
+
+Once every job has run, new jobs wait for Start again.
+
 ## Rules that check themselves
 
 When a practice job finishes, `Crew::examine` saves the work, takes its fingerprint and goes through every Warn or Require rule that applies. Only bug fixes get "Fix the cause".

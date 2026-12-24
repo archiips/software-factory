@@ -21,6 +21,7 @@ struct Plan {
     QString bounds;
     std::vector<Draft> jobs;
     int left = 0;
+    bool own = false;
     bool operator==(const Plan &) const = default;
 };
 struct Fact {
@@ -47,6 +48,8 @@ bool covered(const QString &file, const QStringList &paths);
 Draft readDraft(const QVariantMap &);
 QVariantMap showDraft(const Draft &);
 QString flaw(const Draft &, const QStringList &people, const QStringList &limits);
+QString slug(const QString &text);
+Draft sketch(const QString &goal, const QStringList &limits, const QString &owner);
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people);
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people);
 QJsonObject updateTask(const std::vector<Fact> &);

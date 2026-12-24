@@ -68,7 +68,7 @@ class Crew final : public QObject {
     bool launch(int id);
     void ended(int id, bool clean);
     QJsonArray repairs(const office::Work &) const;
-    bool enlist(const std::vector<Draft> &, bool suggested);
+    bool enlist(const std::vector<Draft> &, bool planned);
     void notice(const office::Work &, const QStringList &files);
 
     const Rulebook &book(int revision) const;
@@ -89,6 +89,7 @@ class Crew final : public QObject {
     QVariantList proof(const office::Work &) const;
     void answered(office::Work &);
 
+    std::optional<QStringList> begin(const QString &wish, const QStringList &limits);
     void talk(const QJsonObject &task, bool planning);
     void heard(int turn, bool ok);
     void recall();
@@ -122,8 +123,9 @@ class Crew final : public QObject {
     void combine();
     void accept();
     void propose(const QString &goal, const QStringList &limits);
+    void sketch(const QString &goal, const QStringList &limits);
     bool amend(const QVariantList &jobs, const QStringList &limits);
-    void approve(const QVariantList &jobs, const QStringList &limits);
+    void approve(const QVariantList &jobs, const QStringList &limits, bool go = false);
     void dismiss();
     void ask();
     void halt();

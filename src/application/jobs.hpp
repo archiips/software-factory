@@ -45,8 +45,9 @@ class Jobs final : public QObject {
     Q_INVOKABLE void combine();
     Q_INVOKABLE void accept();
     Q_INVOKABLE void propose(QString goal, QStringList limits);
+    Q_INVOKABLE void sketch(QString goal, QStringList limits);
     Q_INVOKABLE void amend(QVariantList jobs, QStringList limits);
-    Q_INVOKABLE void approve(QVariantList jobs, QStringList limits);
+    Q_INVOKABLE void approve(QVariantList jobs, QStringList limits, bool go = false);
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void report();
   signals:

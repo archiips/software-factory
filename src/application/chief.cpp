@@ -2,6 +2,7 @@
 #include "dispatch.hpp"
 #include "review.hpp"
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <algorithm>
 namespace live {
 namespace {
@@ -72,6 +73,35 @@ QString flaw(const Draft &d, const QStringList &people, const QStringList &limit
         if (!limits.isEmpty() && !covered(path, limits))
             return path + " is outside the files you allowed.";
     return {};
+}
+QString slug(const QString &text) {
+    static const QStringList dull{"a",   "an",   "the",    "write", "list",  "draft", "make",
+                                  "add", "up",   "of",     "for",   "to",    "our",   "my",
+                                  "out", "work", "create", "new",   "please"};
+    QStringList kept;
+    static const QRegularExpression gap("[^a-z0-9]+");
+    for (const auto &word : text.toLower().split(gap, Qt::SkipEmptyParts))
+        if (!dull.contains(word) && kept.size() < 3)
+            kept.append(word);
+    return kept.isEmpty() ? "notes" : kept.join('-');
+}
+Draft sketch(const QString &goal, const QStringList &limits, const QString &owner) {
+    static const QRegularExpression named(
+        "(?<![\\w/.])[\\w-][\\w./-]*\\.[A-Za-z][A-Za-z0-9]{0,7}(?![\\w/])");
+    static const QRegularExpression stop("[\\n.!?](?:\\s|$)");
+    Draft d;
+    d.goal = goal;
+    d.owner = owner;
+    const auto first = plain(goal.section(stop, 0, 0), 60);
+    d.title = first.left(1).toUpper() + first.mid(1);
+    for (auto found = named.globalMatch(goal); found.hasNext() && d.paths.size() < 20;)
+        if (const auto file = found.next().captured(); !d.paths.contains(file))
+            d.paths.append(file);
+    if (d.paths.isEmpty()) {
+        const auto room = limits.value(0);
+        d.paths = {room.contains('.') ? room : (room.isEmpty() ? "" : room + "/") + slug(goal) + ".md"};
+    }
+    return d;
 }
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people) {
     return {{"ask", "plan"},

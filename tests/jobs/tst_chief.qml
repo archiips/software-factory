@@ -15,7 +15,7 @@ Item {
         function init() {
             page = createTemporaryObject(screen, root, { jobs: workshop.freshJobs("0") })
             tryVerify(() => page.state.people !== undefined)
-            press("chief")
+            press("first")
             tryVerify(() => part("wish")?.writing)
         }
         function part(name) { return findChild(page, name) }
@@ -51,9 +51,9 @@ Item {
             type("a.md, b.md")
             compare(part("files").text, "a.md, b.md")
             tryVerify(() => part("approve").enabled)
-            compare(part("approve").text, "Add 2 jobs")
-            press("approve")
-            tryVerify(() => !page.talking)
+            compare(part("approve").text, "Start 2 jobs")
+            press("later")
+            tryVerify(() => !page.adding)
             compare(page.state.jobs.map(job => job.title), ["hello", "Add up the prices"])
             compare(page.state.jobs[0].paths, ["a.md", "b.md"])
             compare(page.state.jobs[0].owner, "Cleo")
@@ -65,6 +65,8 @@ Item {
             keyClick(Qt.Key_Return)
             tryVerify(() => part("drafts")?.count === 1, 8000)
             verify(!part("outcome").visible)
+            verify(!part("limits").visible)
+            part("compose").narrow = true
             part("limits").forceActiveFocus()
             type("notes")
             tryVerify(() => plan.jobs[0].flaw.includes("outside"))
@@ -89,9 +91,9 @@ Item {
             tryVerify(() => plan.jobs.length === 3 && plan.jobs[2].flaw !== "")
             verify(!part("approve").enabled)
             press("back")
-            verify(!page.talking)
+            verify(!page.adding)
             compare(page.state.jobs.length, 0)
-            press("chief")
+            press("first")
             tryVerify(() => part("drafts")?.count === 3)
             press("over")
             tryVerify(() => part("wish") !== null)
@@ -102,16 +104,50 @@ Item {
             page.jobs.add({ title: "Note", owner: "Bo", paths: ["note.md"] })
             page.jobs.start()
             tryVerify(() => page.state.jobs?.length === 2 && page.state.jobs.every(job => ["broken", "done"].includes(job.standing)), 20000)
+            keyClick(Qt.Key_Escape)
             press("report")
             tryVerify(() => part("claims")?.count === 2, 8000)
             compare(part("gaps").text, "")
             press("claim1")
-            verify(!page.talking)
+            verify(!page.asking)
             compare(page.job.title, "Prices")
+        }
+        function test_oneJobStraightThrough() {
+            verify(part("example").visible)
+            press("example")
+            compare(part("wish").text, part("compose").example)
+            verify(!part("example").visible)
+            part("wish").text = "Write a thank you card"
+            press("single")
+            tryVerify(() => part("drafts")?.count === 1)
+            compare(part("heading").text, "Check the plan.")
+            compare(part("name").text, "Write a thank you card")
+            verify(!part("ruled").text.includes("Chief"))
+            compare(part("files").text, "thank-you-card.md")
+            part("expects").text = "It opens\n\nIt reads well"
+            mouseClick(part("bug"))
+            compare(part("approve").text, "Start this job")
+            tryVerify(() => plan.jobs[0].bug && plan.jobs[0].expects.length === 2)
+            press("approve")
+            tryVerify(() => !page.adding)
+            tryVerify(() => page.job?.phase === 3, 20000)
+            compare(page.job.expects, ["It opens", "It reads well"])
+            compare(page.job.story[0].who, "You")
+        }
+        function test_narrowBeforeAsking() {
+            type("write a note")
+            verify(!part("room").visible)
+            press("narrow")
+            verify(part("room").activeFocus)
+            type("posts")
+            press("suggest")
+            tryVerify(() => part("drafts")?.count === 1, 8000)
+            verify(part("limits").visible)
+            compare(part("files").text, "posts/note.md")
         }
         function test_escapeLeaves() {
             keyClick(Qt.Key_Escape)
-            verify(!page.talking)
+            verify(!page.adding)
             verify(part("jobs").activeFocus)
         }
     }

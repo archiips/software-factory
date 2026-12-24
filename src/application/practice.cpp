@@ -1,4 +1,5 @@
 #include "practice.hpp"
+#include "chief.hpp"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -144,17 +145,6 @@ int review(const QJsonObject &task, int wait) {
     }
     say({{"type", "done"}, {"ok", true}});
     return 0;
-}
-QString slug(const QString &text) {
-    static const QStringList dull{"a",   "an",   "the",    "write", "list",  "draft", "make",
-                                  "add", "up",   "of",     "for",   "to",    "our",   "my",
-                                  "out", "work", "create", "new",   "please"};
-    QStringList kept;
-    static const QRegularExpression gap("[^a-z0-9]+");
-    for (const auto &word : text.toLower().split(gap, Qt::SkipEmptyParts))
-        if (!dull.contains(word) && kept.size() < 3)
-            kept.append(word);
-    return kept.isEmpty() ? "notes" : kept.join('-');
 }
 int plan(const QJsonObject &task, int wait) {
     static const QRegularExpression split(

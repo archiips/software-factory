@@ -15,22 +15,41 @@ void Crew::talk(const QJsonObject &task, bool planning) {
     connect(chief.errand.get(), &Errand::finished, this,
             [this, turn = chief.turn](bool ok) { heard(turn, ok); });
 }
-void Crew::propose(const QString &goal, const QStringList &limits) {
-    const auto wish = goal.trimmed().left(1000);
+std::optional<QStringList> Crew::begin(const QString &wish, const QStringList &limits) {
     QStringList wanted;
     for (const auto &path : limits)
         if (!path.trimmed().isEmpty())
             wanted.append(path);
     bool ok = false;
     const auto clean = tidyPaths(wanted, ok);
-    if (wish.isEmpty() || !ok) {
-        hitch = wish.isEmpty() ? "Tell Chief what you want first."
-                               : "Use file or folder names inside the project, like notes.";
-        return publish();
+    hitch = wish.isEmpty() ? "Say what you want done first."
+            : ok           ? ""
+                           : "Use file or folder names inside the project, like notes.";
+    chief.planning = true;
+    if (hitch.isEmpty())
+        return clean;
+    return {};
+}
+void Crew::propose(const QString &goal, const QStringList &limits) {
+    if (chief.errand)
+        chief.errand.reset();
+    const auto wish = goal.trimmed().left(1000);
+    if (const auto clean = begin(wish, limits)) {
+        plan = Plan{wish, *clean, {}, {}, {}, 0, false};
+        talk(planTask(wish, *clean, people()), true);
+        keepPlan();
     }
-    plan = Plan{wish, clean, {}, {}, {}, 0};
-    talk(planTask(wish, clean, people()), true);
-    keepPlan();
+    publish();
+}
+void Crew::sketch(const QString &goal, const QStringList &limits) {
+    if (chief.errand)
+        chief.errand.reset();
+    const auto wish = goal.trimmed().left(1000);
+    if (const auto clean = begin(wish, limits)) {
+        plan = Plan{wish, *clean, {}, {}, {live::sketch(wish, *clean, people().front())}, 0, true};
+        ++plans;
+        keepPlan();
+    }
     publish();
 }
 void Crew::heard(int turn, bool ok) {
@@ -67,7 +86,8 @@ void Crew::keepPlan() {
     const QJsonObject saved{
         {"goal", plan->goal},       {"limits", QJsonArray::fromStringList(plan->limits)},
         {"outcome", plan->outcome}, {"bounds", plan->bounds},
-        {"left", plan->left},       {"jobs", jobs}};
+        {"left", plan->left},       {"jobs", jobs},
+        {"own", plan->own}};
     store.setting("plan", QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
 void Crew::recall() {
@@ -79,7 +99,8 @@ void Crew::recall() {
                 saved["outcome"].toString(),
                 saved["bounds"].toString(),
                 {},
-                saved["left"].toInt()};
+                saved["left"].toInt(),
+                saved["own"].toBool()};
     for (const auto &job : saved["jobs"].toArray())
         plan->jobs.push_back(readDraft(job.toObject().toVariantMap()));
     ++plans;
@@ -101,7 +122,7 @@ bool Crew::amend(const QVariantList &jobs, const QStringList &limits) {
     publish();
     return ok;
 }
-void Crew::approve(const QVariantList &jobs, const QStringList &limits) {
+void Crew::approve(const QVariantList &jobs, const QStringList &limits, bool go) {
     if (!amend(jobs, limits) || std::ranges::any_of(plan->jobs, [&](const Draft &d) {
             return !flaw(d, people(), plan->limits).isEmpty();
         }))
@@ -109,6 +130,7 @@ void Crew::approve(const QVariantList &jobs, const QStringList &limits) {
     trouble.clear();
     enlist(plan->jobs, true);
     plan.reset();
+    flowing = flowing || go;
     pump();
 }
 void Crew::dismiss() {
@@ -170,15 +192,11 @@ QVariantMap Crew::proposal() const {
     for (const auto id :
          policy::checked(book(store.revision(office::practiceProject())).profile, policy::Scope::code))
         rules.append(int(id));
-    return {{"number", plans},
-            {"goal", plan->goal},
-            {"limits", plan->limits},
-            {"outcome", plan->outcome},
-            {"bounds", plan->bounds},
-            {"left", plan->left},
-            {"jobs", jobs},
-            {"rules", rules},
-            {"thinking", chief.errand != nullptr && chief.planning},
+    return {{"number", plans},        {"goal", plan->goal},
+            {"limits", plan->limits}, {"outcome", plan->outcome},
+            {"bounds", plan->bounds}, {"left", plan->left},
+            {"own", plan->own},       {"jobs", jobs},
+            {"rules", rules},         {"thinking", chief.errand != nullptr && chief.planning},
             {"trouble", hitch}};
 }
 QVariantMap Crew::report() const {

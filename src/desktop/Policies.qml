@@ -511,10 +511,10 @@ FocusScope {
                     required property int index
                     required property var modelData
                     width: past.width
-                    height: Math.max(58, words.height + 18)
+                    height: Math.max(58, summary.height + 18)
                     Rectangle { width: parent.width; height: 1; color: theme.line; visible: version.index > 0 }
                     Column {
-                        id: words
+                        id: summary
                         y: 9
                         width: parent.width - 130
                         spacing: 2

@@ -19,9 +19,6 @@ Column {
         if (ready)
             edited(read())
     }
-    function start(): void {
-        name.forceActiveFocus()
-    }
     spacing: 8
     Component.onCompleted: {
         name.text = job.title ?? ""
@@ -47,7 +44,7 @@ Column {
         Field { id: name; objectName: "name"; width: parent.width; focus: true; maximumLength: 80; placeholderText: "Write the opening hours"; Accessible.name: "Name"; onTextEdited: form.changed(); onAccepted: form.submitted() }
     }
     Line {
-        label: "Agent"
+        label: "Who"
         Row {
             spacing: 8
             Repeater {
@@ -59,7 +56,7 @@ Column {
         }
     }
     Line {
-        label: "Goal"
+        label: "Task"
         Lines { id: goal; objectName: "goal"; width: parent.width; placeholderText: "What should the bot do?"; onEdited: form.changed(); onSubmitted: form.submitted() }
     }
     Line {

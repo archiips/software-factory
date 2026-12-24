@@ -7,9 +7,7 @@ FocusScope {
     required property var jobs
     readonly property var state: jobs.state
     readonly property var plan: state.plan ?? ({})
-    readonly property var update: state.update ?? ({})
     readonly property bool planned: (plan.jobs ?? []).length > 0
-    readonly property bool live: (state.jobs ?? []).some(job => job.ending < 5)
     readonly property int number: plan.number ?? 0
     readonly property bool added: sent && plan.goal === undefined
     property bool sent: false
@@ -17,9 +15,10 @@ FocusScope {
     property string room: (plan.limits ?? []).join(", ")
     property var drafts: []
     property int chosen: 0
+    property bool narrow: room !== ""
+    readonly property string example: "Write a welcome note, list the opening hours and add up the prices"
     property int fresh: 0
     signal closed
-    signal visited(int job)
     function list(text: string): var {
         return text.split(",").map(part => part.trim()).filter(part => part)
     }
@@ -52,10 +51,10 @@ FocusScope {
         saver.stop()
         jobs.amend(drafts, list(room))
     }
-    function approve(): void {
+    function approve(go: bool): void {
         saver.stop()
         sent = true
-        jobs.approve(drafts, list(room))
+        jobs.approve(drafts, list(room), go)
     }
     onNumberChanged: take()
     onAddedChanged: if (added) closed()
@@ -65,9 +64,16 @@ FocusScope {
     Theme { id: theme }
     Words { id: words }
     Timer { id: saver; interval: 200; onTriggered: page.save() }
-    Copy { x: 40; y: 84; text: "Ask Chief."; hero: true }
-    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: "Chief is a pretend agent for now. It splits what you write at commas and \"and\"."; font.pixelSize: 16; color: theme.quiet }
-    Pill { objectName: "back"; anchors.right: parent.right; anchors.rightMargin: 40; y: 84; text: "Back to jobs"; onClicked: page.closed() }
+    Copy { objectName: "heading"; x: 40; y: 84; text: page.planned ? "Check the plan." : "Add work."; hero: true }
+    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: page.planned ? "Change anything you like. Nothing starts until you say so." : "Say it your way. You check the plan before any bot starts."; font.pixelSize: 16; color: theme.quiet }
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: 40
+        y: 84
+        spacing: 10
+        Pill { objectName: "over"; visible: page.planned; text: "Start over"; onClicked: page.jobs.dismiss() }
+        Pill { objectName: "back"; text: "Back to jobs"; onClicked: page.closed() }
+    }
     Loader {
         x: 40
         y: 182
@@ -81,16 +87,33 @@ FocusScope {
         id: question
         FocusScope {
             id: ask
-            readonly property real half: page.live ? (width - 30) / 2 : Math.min(620, width)
+            readonly property bool thinking: !!page.plan.thinking
+            readonly property bool good: goal.text.trim() !== "" && !page.jobs.busy && !thinking
+            function tell(alone: bool): void {
+                if (!good)
+                    return
+                page.wish = goal.text
+                page.room = room.text
+                if (alone)
+                    page.jobs.sketch(goal.text, page.list(room.text))
+                else
+                    page.jobs.propose(goal.text, page.list(room.text))
+            }
             Column {
                 id: wants
-                x: page.live ? 0 : (parent.width - width) / 2
-                width: ask.half
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.max(0, (parent.height - 330) / 3)
+                width: Math.min(620, parent.width)
                 spacing: 12
                 Row {
                     spacing: 14
-                    Image { width: 84; height: 84; mipmap: true; source: "art/studio/" + (page.plan.thinking ? 1 : 2) + ".png" }
-                    Copy { anchors.verticalCenter: parent.verticalCenter; width: wants.width - 98; wrapMode: Text.WordWrap; title: true; text: page.plan.thinking ? "Chief is splitting it up." : "What do you want done?" }
+                    Image { width: 72; height: 72; mipmap: true; source: "art/studio/" + (ask.thinking ? 1 : 2) + ".png" }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        Copy { title: true; text: ask.thinking ? "Chief is splitting it up." : "What do you want done?" }
+                        Place { name: page.state.project?.name ?? ""; about: "is where the bots will work." }
+                    }
                 }
                 Lines {
                     id: goal
@@ -98,94 +121,27 @@ FocusScope {
                     width: parent.width
                     height: 96
                     focus: true
-                    enabled: !page.plan.thinking
+                    enabled: !ask.thinking
                     sends: true
-                    placeholderText: "Write a welcome note and list the opening hours"
-                    onSubmitted: go.clicked()
+                    placeholderText: page.example
+                    onSubmitted: ask.tell(false)
                     Component.onCompleted: { text = page.wish; write() }
                 }
-                Field { id: room; objectName: "room"; width: parent.width; enabled: !page.plan.thinking; placeholderText: "Files or folders bots may change (optional)"; onAccepted: go.clicked(); Component.onCompleted: text = page.room }
+                Row {
+                    spacing: 18
+                    visible: !ask.thinking
+                    Link { objectName: "example"; visible: goal.text === ""; text: "Use this example"; onClicked: { goal.text = page.example; goal.write() } }
+                    Link { objectName: "narrow"; visible: !page.narrow; text: "Limit which files bots may change"; onClicked: { page.narrow = true; room.forceActiveFocus() } }
+                }
+                Field { id: room; objectName: "room"; visible: page.narrow; width: parent.width; enabled: !ask.thinking; placeholderText: "Files or folders, like posts, prices.py"; onAccepted: ask.tell(false); Component.onCompleted: text = page.room }
                 Copy { objectName: "hitch"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.plan.trouble ?? "" }
                 Row {
                     spacing: 10
-                    Pill {
-                        id: go
-                        objectName: "suggest"
-                        primary: true
-                        visible: !page.plan.thinking
-                        enabled: goal.text.trim() !== "" && !page.jobs.busy
-                        text: "Suggest jobs"
-                        onClicked: {
-                            if (!enabled)
-                                return
-                            page.wish = goal.text
-                            page.room = room.text
-                            page.jobs.propose(goal.text, page.list(room.text))
-                        }
-                    }
-                    Pill { objectName: "stop"; visible: !!page.plan.thinking; text: "Stop"; onClicked: page.jobs.dismiss() }
-                    Copy { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; color: theme.quiet; text: "You can change everything before it's added." }
+                    Pill { objectName: "suggest"; primary: true; visible: !ask.thinking; enabled: ask.good; text: "Let Chief split it up"; onClicked: ask.tell(false) }
+                    Pill { objectName: "single"; visible: !ask.thinking; enabled: ask.good; text: "Make it one job"; onClicked: ask.tell(true) }
+                    Pill { objectName: "stop"; visible: ask.thinking; text: "Stop"; onClicked: page.jobs.dismiss() }
                 }
-            }
-            Rectangle {
-                objectName: "progress"
-                visible: page.live
-                anchors.right: parent.right
-                width: ask.half
-                height: parent.height
-                radius: 22
-                color: theme.panel
-                border.color: theme.line
-                Column {
-                    id: top
-                    x: 24
-                    y: 20
-                    width: parent.width - 48
-                    spacing: 8
-                    Copy { title: true; text: "How's it going?" }
-                    Copy { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: page.update.trouble ? theme.attention : theme.quiet; text: page.update.trouble || (page.update.claims ? "" : "Chief looks at every open job and tells you what needs you first.") }
-                    Pill { objectName: "report"; height: 36; enabled: !page.jobs.busy && !page.update.thinking && !page.plan.thinking; text: page.update.thinking ? "Chief is looking" : page.update.claims ? "Ask again" : "Ask for an update"; onClicked: page.jobs.report() }
-                }
-                ListView {
-                    id: claims
-                    objectName: "claims"
-                    x: 12
-                    y: top.y + top.height + 10
-                    width: parent.width - 24
-                    height: gaps.y - y - 6
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: page.update.claims ?? []
-                    delegate: AbstractButton {
-                        id: claim
-                        required property int index
-                        required property var modelData
-                        objectName: "claim" + modelData.job
-                        width: claims.width
-                        height: said.height + 34
-                        Accessible.name: modelData.text + " Open " + modelData.title
-                        Keys.onReturnPressed: clicked()
-                        onClicked: page.visited(modelData.job)
-                        background: Rectangle { radius: 12; color: claim.hovered ? theme.floor : "transparent"; border.width: claim.visualFocus ? 2 : 0; border.color: theme.focusRing }
-                        contentItem: Item {
-                            Copy { id: said; x: 12; y: 6; width: parent.width - 24; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: claim.modelData.text }
-                            Copy { x: 12; anchors.top: said.bottom; width: parent.width - 24; elide: Text.ElideRight; font.pixelSize: 13; font.underline: true; color: theme.quiet; text: claim.modelData.title + (claim.modelData.rule === undefined ? "" : ", " + words.rules[claim.modelData.rule].toLowerCase()) }
-                        }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    }
-                }
-                Copy {
-                    id: gaps
-                    objectName: "gaps"
-                    x: 24
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 14
-                    width: parent.width - 48
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 13
-                    color: theme.quiet
-                    text: [page.update.old ? "Some of this has changed since. Ask again." : "", page.update.dropped ? "Hidden: " + page.update.dropped + (page.update.dropped === 1 ? " claim" : " claims") + " with nothing to back it up." : ""].filter(line => line).join(" ")
-                }
+                Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Chief is pretend for now. It splits at commas and \"and\"." }
             }
         }
     }
@@ -198,10 +154,12 @@ FocusScope {
                 id: summary
                 width: Math.round((parent.width + 80) * 0.42)
                 spacing: 6
+                Place { name: page.state.project?.name ?? ""; about: page.drafts.length === 1 ? "gets this job." : "gets these jobs." }
                 Copy { objectName: "outcome"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; title: true; font.pixelSize: 19; text: page.plan.outcome ?? "" }
                 Copy { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.plan.bounds ?? "" }
                 Copy { visible: (page.plan.left ?? 0) > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: "Chief suggested more than eight jobs, so the last " + page.plan.left + " aren't shown." }
                 Item {
+                    visible: page.narrow
                     width: parent.width
                     height: 42
                     Copy { id: allowed; y: 14; font.pixelSize: 13; color: theme.quiet; text: "Bots may change" }
@@ -222,6 +180,11 @@ FocusScope {
                 focus: true
                 model: page.drafts.length
                 currentIndex: page.chosen
+                footer: Item {
+                    width: list.width
+                    height: 38
+                    Link { objectName: "another"; x: 10; y: 6; leftPadding: 6; rightPadding: 6; visible: page.drafts.length < 8; text: "Add another job"; onClicked: { page.another(); list.positionViewAtEnd() } }
+                }
                 Keys.onUpPressed: page.choose(page.chosen - 1)
                 Keys.onDownPressed: page.choose(page.chosen + 1)
                 delegate: Rectangle {
@@ -248,8 +211,9 @@ FocusScope {
                 id: choices
                 anchors.bottom: parent.bottom
                 spacing: 8
-                Pill { objectName: "approve"; primary: true; enabled: review.good && !page.jobs.busy; text: (page.state.flowing ? "Add and start " : "Add ") + page.drafts.length + (page.drafts.length === 1 ? " job" : " jobs"); onClicked: page.approve() }
-                Pill { objectName: "over"; text: "Start over"; onClicked: page.jobs.dismiss() }
+                readonly property string all: page.drafts.length === 1 ? "this job" : page.drafts.length + " jobs"
+                Pill { objectName: "approve"; primary: true; enabled: review.good && !page.jobs.busy; text: "Start " + choices.all; onClicked: page.approve(true) }
+                Pill { objectName: "later"; visible: !page.state.flowing; enabled: review.good && !page.jobs.busy; text: "Save for later"; onClicked: page.approve(false) }
             }
             Rectangle {
                 anchors.left: summary.right
@@ -273,7 +237,7 @@ FocusScope {
                         sourceComponent: JobForm { people: page.state.people; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
                         onTurnChanged: { active = false; active = true }
                     }
-                    Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the Practice rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + ". Chief can't change those." }
+                    Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the Practice rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + (page.plan.own ? "." : ". Chief can't change those.") }
                 }
                 Row {
                     id: tools
@@ -282,7 +246,6 @@ FocusScope {
                     anchors.bottomMargin: 20
                     spacing: 8
                     Pill { objectName: "remove"; height: 36; text: "Remove this job"; onClicked: page.remove() }
-                    Pill { objectName: "another"; height: 36; visible: page.drafts.length < 8; text: "Add another"; onClicked: page.another() }
                 }
             }
         }

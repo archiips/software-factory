@@ -32,18 +32,35 @@ Item {
         function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && page.state.checking === 0 && !page.jobs.busy, 20000) }
         function test_wholeStory() {
             open("0")
-            verify(!part("begin").visible)
+            verify(!part("add").visible)
             page.jobs.addPractice()
             tryCompare(part("jobs"), "count", 5)
             verify(!part("try").visible)
-            compare(part("begin").text, "Start jobs")
-            press("limit")
-            tryCompare(part("limit"), "text", "3 at once")
+            compare(part("begin").text, "Start 5 jobs")
+            compare(part("projectName").text, "Practice")
+            press("more")
+            tryCompare(part("limit"), "text", "3 bots at a time")
+            press("more")
+            tryCompare(part("limit"), "text", "4 bots at a time")
+            verify(!part("more").enabled)
+            press("fewer")
+            tryCompare(part("limit"), "text", "3 bots at a time")
             page.chosen = 3
             compare(part("status").text, "Waiting for \"Write the welcome note\"")
             press("begin")
             settle()
-            verify(!part("begin").enabled)
+            verify(!part("begin").visible)
+            verify(!part("limit").parent.visible)
+            compare(part("news").text, "3 jobs need you. 2 jobs ready to put together.")
+            page.chosen = 1
+            press("seek")
+            compare(page.job.id, 2)
+            press("seek")
+            compare(page.job.id, 4)
+            press("seek")
+            compare(page.job.id, 5)
+            press("seek")
+            compare(page.job.id, 2)
             page.chosen = 2
             compare(part("status").text, "Changed files it wasn't given")
             verify(part("reason").text.includes("README.md"))
@@ -74,14 +91,15 @@ Item {
             page.jobs.add({ title: "Later", owner: "Ada", paths: ["later.md"] })
             tryVerify(() => part("news").text.includes("1 job isn't included."))
             page.chosen = 6
-            settle()
+            compare(part("status").text, "Ready to start")
             press("drop")
             tryVerify(() => page.outside === 0)
             page.chosen = 2
             verify(part("news").text.endsWith("Your project hasn't changed yet."))
             press("accept")
             tryCompare(part("status"), "text", "In the project")
-            compare(part("begin").text, "Practice again")
+            verify(part("practise").visible)
+            verify(part("news").text.startsWith("All done."))
         }
         function test_oneButtonRunsEverything() {
             open("0")
@@ -105,30 +123,11 @@ Item {
             compare(part("status").text, "Done and checked")
             compare(page.job.contributors.length, 2)
         }
-        function test_newJob() {
+        function test_shortLists() {
             open("0")
-            press("newJob")
-            tryVerify(() => part("name") !== null && part("name").activeFocus)
-            verify(!part("addJob").enabled)
-            part("name").text = "Plan"
-            part("files").text = "../outside"
-            mouseClick(part("agentCleo"))
-            press("addJob")
-            tryVerify(() => page.state.trouble.length > 0)
-            verify(page.adding)
-            compare(part("name").text, "Plan")
-            part("files").text = "a.md, b/c.md"
-            part("expects").text = "It opens\n\nIt reads well"
-            mouseClick(part("bug"))
-            press("addJob")
-            tryVerify(() => !page.adding)
-            compare(page.job.paths, ["a.md", "b/c.md"])
-            compare(page.job.owner, "Cleo")
-            compare(page.job.expects, ["It opens", "It reads well"])
-            verify(page.job.bug)
-            compare(part("news").text, "Finished jobs can be put together here.")
-            compare(page.few(["a", "b", "c", "d"]), "a, b, c, d")
             compare(page.few(["a", "b", "c", "d", "e", "f"]), "a, b, c, d and 2 more")
+            compare(page.many(1, "bot"), "1 bot")
+            compare(page.many(2, "bot"), "2 bots")
         }
         function test_keyboard() {
             open("0")

@@ -110,11 +110,14 @@ void Jobs::accept() {
 void Jobs::propose(QString goal, QStringList limits) {
     ask([=](Crew &c) { c.propose(goal, limits); });
 }
+void Jobs::sketch(QString goal, QStringList limits) {
+    ask([=](Crew &c) { c.sketch(goal, limits); });
+}
 void Jobs::amend(QVariantList jobs, QStringList limits) {
     ask([=](Crew &c) { c.amend(jobs, limits); });
 }
-void Jobs::approve(QVariantList jobs, QStringList limits) {
-    ask([=](Crew &c) { c.approve(jobs, limits); });
+void Jobs::approve(QVariantList jobs, QStringList limits, bool go) {
+    ask([=](Crew &c) { c.approve(jobs, limits, go); });
 }
 void Jobs::dismiss() {
     ask([](Crew &c) { c.dismiss(); });
