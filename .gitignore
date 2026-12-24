@@ -22,3 +22,4 @@ CMakeUserPresets.json
 *.7z
 *.sqlite-*
 phase01.png
+assets/fonts/pally/

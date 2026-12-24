@@ -2,7 +2,9 @@
 #include "live.hpp"
 #include <QDebug>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -21,6 +23,10 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
     std::unique_ptr<live::Panel> panel;
+    QDirIterator fonts(":/assets/fonts", {"*.ttf", "*.otf"}, QDir::Files, QDirIterator::Subdirectories);
+    while (fonts.hasNext())
+        QFontDatabase::addApplicationFont(fonts.next());
+    QGuiApplication::setFont(QFont("Mali"));
     QQmlApplicationEngine engine;
     if (empty) {
         blank = std::make_unique<QQuickWindow>();

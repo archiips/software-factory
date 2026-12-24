@@ -9,7 +9,7 @@ Item {
     readonly property bool reviewing: !!state.evidence
     readonly property bool choosing: asking || !!state.unguided
     Theme { id: theme }
-    Copy { x: 40; y: 84; text: "Check your agents."; font.pixelSize: 38; font.weight: Font.Medium; font.letterSpacing: -1.4 }
+    Copy { x: 40; y: 84; text: "Check your agents."; hero: true }
     Copy { x: 41; y: 136; text: "Each run uses a fresh temporary folder and your signed-in CLI. It counts toward your usage."; font.pixelSize: 16; color: theme.quiet }
     Column {
         id: tasks
@@ -76,10 +76,18 @@ Item {
                 width: parent.width
                 wrapMode: Text.Wrap
                 color: theme.quiet
-                text: page.asking ? page.state.owner + " wants to run this command once:\n" + page.state.action + "\nin " + page.state.directory :
+                text: page.asking ? page.state.owner + " wants to run this command once, in this folder:" :
                     page.state.unguided ? "This agent has no tested way to receive the project rules. Its result will still be checked locally." :
                     page.reviewing ? "Expected and received " + page.state.output + ". Confirm only if this satisfies the task. Starting another run leaves this one unreviewed." :
                     page.state.history || (page.panel.busy ? "Waiting for the agent to report." : page.state.owner ? page.state.owner + " is no longer running." : "Pick a check. Nothing is sent until you press a run button.")
+            }
+            Copy {
+                objectName: "command"
+                visible: page.asking
+                width: parent.width
+                code: true
+                wrapMode: Text.WrapAnywhere
+                text: page.asking ? page.state.action + "\n" + page.state.directory : ""
             }
             Row {
                 visible: page.choosing || page.reviewing || (page.panel.busy && !!page.state.owner)

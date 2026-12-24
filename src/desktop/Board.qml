@@ -34,7 +34,7 @@ Item {
         model: root.sessions
         delegate: Standing {}
     }
-    Copy { x: 40; y: 84; text: root.headline; font.pixelSize: 38; font.weight: Font.Medium; font.letterSpacing: -1.4 }
+    Copy { x: 40; y: 84; text: root.headline; hero: true }
     Copy { x: 41; y: 136; text: root.breakdown; font.pixelSize: 16; color: theme.quiet }
     Pill {
         objectName: "replay"

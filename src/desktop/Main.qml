@@ -23,7 +23,7 @@ Window {
         }
     }
     Bot { x: 40; y: 20; height: 26; shell: theme.shells[5] }
-    Copy { x: 78; y: 24; text: "Software Factory"; font.pixelSize: 16; font.weight: Font.DemiBold; font.letterSpacing: -0.3 }
+    Copy { x: 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
     Copy { anchors.right: parent.right; anchors.rightMargin: 40; y: 25; text: shell.showLive ? "Live agents" : "Sample data"; color: theme.quiet }
     Board {
         visible: !shell.showLive

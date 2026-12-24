@@ -51,4 +51,4 @@ Give the task inspector an [engineering policy](docs/POLICY.md) summary. Keep th
 
 ## What the 2D client borrows
 
-The client uses a pale ground, black pill actions, tight headlines and a floating view switcher. Color stays on the bots. The bot with a factory chimney is our own drawing. It raises a hand only for a live decision and closes its eyes when nothing is running, and every state also appears as text. Shared values live in [Theme.qml](src/desktop/Theme.qml). Type is the macOS system font.
+The client uses a pale ground, black pill actions, tight headlines and a floating view switcher. Color stays on the bots. The bot with a factory chimney is our own drawing. It raises a hand only for a live decision and closes its eyes when nothing is running, and every state also appears as text. Shared values live in [Theme.qml](src/desktop/Theme.qml). Headlines use Pally, small text uses Mali and commands use Menlo. See [fonts](docs/BUILD.md#fonts).

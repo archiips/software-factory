@@ -26,6 +26,10 @@ open build/dev/Factory.app
 
 The app opens a fixed synthetic trace and stores the projection in the app-local data directory under offline.sqlite. Replay replaces only the sample events and sessions in that store. Live checks keep a separate trials.sqlite. They start an agent only when a run button is pressed, using the versions in [Provider conformance](PROVIDERS.md).
 
+## Fonts
+
+Small text uses Mali, included with its SIL Open Font License. Commands and paths use Menlo from macOS. Headlines use [Pally](https://www.fontshare.com/fonts/pally). Its [license](https://www.fontshare.com/licenses/itf-ffl) allows embedding in the app but not sharing the font file, so it is ignored by Git. Download it from Fontshare and copy `Pally-Bold.otf` and `FFL.txt` into `assets/fonts/pally`, then run the configure step again. Without it, headlines use Mali.
+
 ## Local verification
 
 ```sh

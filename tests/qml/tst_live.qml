@@ -40,6 +40,10 @@ Item {
             compare(fake.launched, 1)
             fake.busy = true
             fake.state = {owner: "Codex", status: "Needs your decision", key: "a", action: "test", directory: "/tmp"}
+            let command = findChild(view, "command")
+            verify(command.visible)
+            compare(command.text, "test\n/tmp")
+            compare(command.font.family, "Menlo")
             verify(!button(view,"Run Codex").enabled)
             verify(findChild(view, "figure").raised)
             let deny = button(view,"Deny")
@@ -48,6 +52,7 @@ Item {
             keyClick(Qt.Key_Space)
             compare(fake.decision,"a:no")
             verify(!findChild(view, "figure").raised)
+            verify(!command.visible)
             verify(!button(view,"Allow once").visible)
             verify(!button(view,"Start without rules").visible)
             fake.state = {owner: "Codex", status: "Project rules cannot be delivered", unguided: true}
