@@ -1,6 +1,7 @@
 #include "arena.hpp"
 #include "controller.hpp"
 #include "live.hpp"
+#include "rules.hpp"
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -28,12 +29,14 @@ int main(int argc, char *argv[]) {
                    : app.arguments().contains("--show-office")   ? "office"
                    : app.arguments().contains("--show-timeline") ? "timeline"
                    : app.arguments().contains("--show-compare")  ? "contest"
+                   : app.arguments().contains("--show-rules")    ? "rules"
                                                                  : "";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
     std::unique_ptr<live::Panel> panel;
     std::unique_ptr<office::Arena> arena;
+    std::unique_ptr<office::Rules> rules;
     QDirIterator fonts(":/assets/fonts", {"*.ttf", "*.otf"}, QDir::Files, QDirIterator::Subdirectories);
     while (fonts.hasNext())
         QFontDatabase::addApplicationFont(fonts.next());
@@ -52,11 +55,13 @@ int main(int argc, char *argv[]) {
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
         arena = std::make_unique<office::Arena>(dir + "/offline.sqlite",
                                                 QRandomGenerator::global()->generate());
+        rules = std::make_unique<office::Rules>(dir + "/offline.sqlite");
         if (view.isEmpty())
             view = probe || arena->home().isEmpty() ? "list" : arena->home();
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
                                      {"arena", QVariant::fromValue(arena.get())},
+                                     {"rules", QVariant::fromValue(rules.get())},
                                      {"use3D", app.property("office3D").toBool()},
                                      {"view", view}});
         engine.loadFromModule("Factory", "Main");

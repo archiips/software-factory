@@ -24,7 +24,7 @@ Item {
         property string home: ""
         function leave() {}
     }
-    Main { id: main; controller: office; panel: agents; arena: trial; view: "list" }
+    Main { id: main; controller: office; panel: agents; arena: trial; rules: QtObject { property var state: ({projects: [], rules: []}) } view: "list" }
     TestCase {
         name: "Switcher"
         when: windowShown
@@ -40,8 +40,8 @@ Item {
             compare(toggle.contentItem.color.toString(), previousColor)
         }
         function test_switchingLocksDuringRun() {
-            tryVerify(() => findChild(main.contentItem, "tab3") !== null)
-            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab3")
+            tryVerify(() => findChild(main.contentItem, "tab4") !== null)
+            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab4")
             room.clicked()
             compare(main.view, "office")
             verify(findChild(main.contentItem, "room").visible)

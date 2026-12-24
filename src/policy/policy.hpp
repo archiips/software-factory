@@ -2,6 +2,7 @@
 #include <array>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -52,5 +53,26 @@ class Attempts {
         return status;
     }
 };
+struct Change {
+    Id id;
+    Setting before;
+    Setting after;
+    bool weaker;
+    bool operator==(const Change &) const = default;
+};
+using Checks = std::set<Check>;
+using Evidence = std::map<Check, Result>;
+struct Step {
+    std::string action;
+    std::string expected;
+    std::string observed;
+    std::string observer;
+    Result result;
+};
+std::vector<Check> options(Id);
+std::vector<Change> compare(const Profile &before, const Profile &after);
+std::vector<Id> unbound(const Profile &, const Checks &available);
+Decision preview(const Profile &, Scope, Run, const Evidence &);
+Result checklist(std::span<const Step>);
 Result coverage(size_t expected, const std::vector<Result> &, bool trusted);
 }

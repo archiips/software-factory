@@ -49,7 +49,7 @@ bash tools/negative.sh
 
 Review any lint diagnostics and source comments before integration. The tidy script passes the active Xcode sysroot explicitly for the standalone analyzer. Format edited C++ files with `xcrun clang-format -i`. The negative script copies the sources into a temporary directory and requires a failed dependency check and a failed mutation test before restoring and retesting.
 
-Packaging uses Qt deployment tooling and ad-hoc local signing. It does not notarize, publish or produce a distribution license. Use a fresh output directory when changing Qt kits. The executable accepts `--probe` for a sample-only launch that writes list.png in the current directory, office.png with `--show-office`, timeline.png with `--show-timeline`, contest.png with `--show-compare` or live.png with `--show-live`, and `--empty-window` for baseline timing. Both exit automatically. Use a disposable working directory.
+Packaging uses Qt deployment tooling and ad-hoc local signing. It does not notarize, publish or produce a distribution license. Use a fresh output directory when changing Qt kits. The executable accepts `--probe` for a sample-only launch that writes list.png in the current directory, office.png with `--show-office`, timeline.png with `--show-timeline`, contest.png with `--show-compare`, rules.png with `--show-rules` or live.png with `--show-live`, and `--empty-window` for baseline timing. Both exit automatically. Use a disposable working directory.
 
 ## Qt inventory
 

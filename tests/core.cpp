@@ -120,6 +120,37 @@ int main() {
     d.clear();
     d[static_cast<Id>(99)] = {};
     CHECK(!resolve(d));
+    const auto base = *resolve({});
+    const auto strict = *resolve({{Id::review, {Mode::require, Check::independent}}});
+    const auto light = *resolve({{Id::tests, {Mode::require, Check::manual}}});
+    CHECK(compare(base, base).empty());
+    CHECK(compare(base, strict).size() == 1 && !compare(base, strict)[0].weaker);
+    CHECK(compare(strict, base)[0].weaker && compare(strict, base)[0].id == Id::review);
+    CHECK(compare(base, light)[0].weaker && !compare(light, base)[0].weaker);
+    CHECK(compare(base, *resolve({{Id::boundaries, {Mode::warn, Check::none}}}))[0].weaker);
+    CHECK((unbound(base, {Check::criteria}) == std::vector{Id::tests}));
+    CHECK((unbound(light, {Check::criteria, Check::manual}).empty()));
+    CHECK((unbound(strict, {Check::behavior, Check::criteria}) == std::vector{Id::review}));
+    Evidence proof{{Check::behavior, Result::pass},
+                   {Check::criteria, Result::pass},
+                   {Check::dependency, Result::pass}};
+    CHECK((preview(base, Scope::code, Run::succeeded, proof) == Decision{Verdict::verified, false}));
+    CHECK((preview(strict, Scope::code, Run::succeeded, proof) == Decision{Verdict::pending, false}));
+    CHECK((preview(light, Scope::code, Run::succeeded, proof) == Decision{Verdict::pending, false}));
+    proof[Check::behavior] = Result::fail;
+    CHECK((preview(base, Scope::code, Run::succeeded, proof) == Decision{Verdict::blocked, false}));
+    CHECK((preview(base, Scope::docs, Run::succeeded, proof) == Decision{Verdict::verified, false}));
+    proof.erase(Check::dependency);
+    CHECK(preview(base, Scope::code, Run::succeeded, proof).warning);
+    CHECK(checklist({}) == Result::missing);
+    std::vector<Step> steps{{"Open the page", "It loads", "It loaded", "Sam", Result::pass}};
+    CHECK(checklist(steps) == Result::pass);
+    steps.push_back({"Press save", "It saves", " ", "Sam", Result::pass});
+    CHECK(checklist(steps) == Result::missing);
+    steps.back().result = Result::fail;
+    CHECK(checklist(steps) == Result::fail);
+    steps = {{"Open the page", "It loads", "looks good", "", Result::pass}};
+    CHECK(checklist(steps) == Result::missing);
     CHECK(!acyclic({{1, {2}}, {2, {1}}}));
     CHECK(acyclic({{1, {2}}, {2, {}}}));
     CHECK(!acyclic({{1, {3}}}));

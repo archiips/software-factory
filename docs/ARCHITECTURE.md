@@ -128,6 +128,14 @@ Finder.qml filters the ordered sessions by words, project and whether they need 
 
 Arena runs the clock, counts wrong picks and asks which agent it was and whether it supports approvals. A view can only be suggested if it had no wrong picks and no missed questions. The fastest of those wins. Every round is saved with its seed, so any result can be replayed.
 
+## Project rules
+
+Rules keeps one draft per project, tagged with the revision it started from, so switching projects cannot move a draft. Saving passes that revision to `Store::activate`, which refuses a stale one. Every save adds a revision. Restoring an old one also adds a revision.
+
+`scout` reads a few known files in the top level of a chosen folder and suggests test commands. It skips symbolic links, files over 1 MB and names with unusual characters, and never runs anything. Bindings store a kind and a target, never shell text. A binding means a check is configured. It does not mean the check has run.
+
+`policy::preview` turns made-up results into a verdict. It has no access to storage, processes or providers. Tasks are not pinned to a revision yet, so the running task count in the review sheet comes from the sample sessions.
+
 ### Timeline
 
 The store keeps every event it receives, including ones the reducer ignores. `history` in the domain replays them and labels each as accepted, a gap, a repeat, late, after the end or unknown. The journal model carries those labels to QML. Timeline.qml draws one lane per session in arrival order and shares the selection with the list and office. Events carry no clock time, so spacing shows order and never duration. The timeline has no decision controls, and finished work reads as not checked until verification events exist.

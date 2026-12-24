@@ -7,6 +7,19 @@
 #include <QVariant>
 
 namespace office {
+struct Project {
+    QString id;
+    QString name;
+    QString folder;
+    bool readOnly;
+};
+struct Revision {
+    int number;
+    QString reason;
+    QString created;
+    std::optional<policy::Draft> overrides;
+    QByteArray bindings;
+};
 class Store final {
     QSqlDatabase db;
     QSqlQuery sql(const QString &, QVariantList args = {}) const;
@@ -35,6 +48,11 @@ class Store final {
     QString favorite(int comparison) const;
     int revision(const QString &) const;
     policy::Profile snapshot(const QString &, int) const;
-    bool activate(const QString &, int, const policy::Draft &);
+    bool activate(const QString &, int, const policy::Draft &, const QString &reason = {},
+                  const QByteArray &bindings = {});
+    std::vector<Project> projects() const;
+    void enroll(const Project &);
+    void readOnly(const QString &project, bool);
+    std::vector<Revision> revisions(const QString &project) const;
 };
 }

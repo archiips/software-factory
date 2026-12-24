@@ -13,6 +13,8 @@ Item {
     readonly property color focusRing: dark ? "#90affe" : "#3e6ae1"
     readonly property color attention: dark ? "#ffc573" : "#8a5200"
     readonly property color attentionTint: dark ? "#493727" : "#ffefd3"
+    readonly property color dangerTint: dark ? "#47262d" : "#fde8ea"
+    readonly property color veil: dark ? "#a014151b" : "#80f3f2f0"
     readonly property color danger: dark ? "#ff8996" : "#b3283a"
     readonly property var shells: ["#ffb340", "#35c08b", "#7c8cf8", "#f0566a", "#8fa3ba", "#58b7ea"]
 }

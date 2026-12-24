@@ -37,35 +37,6 @@ FocusScope {
         changed()
     }
     Theme { id: theme }
-    component Chip: AbstractButton {
-        id: chip
-        required property int count
-        width: Math.min(implicitWidth, 240)
-        height: 34
-        leftPadding: 14
-        rightPadding: 14
-        activeFocusOnTab: true
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: text + ", " + count
-        Accessible.checkable: true
-        Accessible.checked: checked
-        Keys.onReturnPressed: clicked()
-        background: Rectangle {
-            radius: 17
-            color: chip.checked ? theme.ink : chip.hovered ? theme.floor : "transparent"
-            border.width: chip.visualFocus ? 2 : 1
-            border.color: chip.visualFocus ? theme.focusRing : chip.checked ? theme.ink : theme.line
-        }
-        contentItem: Copy {
-            text: chip.text + "  " + chip.count
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            color: chip.checked ? theme.panel : theme.ink
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideMiddle
-        }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-    }
     TextField {
         id: field
         objectName: "search"

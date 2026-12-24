@@ -15,6 +15,23 @@ QByteArray encode(const policy::Profile &p) {
     }
     return bytes;
 }
+QByteArray encode(const policy::Draft &draft) {
+    QByteArray bytes("");
+    for (auto [id, s] : draft) {
+        bytes.append(static_cast<char>(id));
+        bytes.append(static_cast<char>(s.mode));
+        bytes.append(static_cast<char>(s.check));
+    }
+    return bytes;
+}
+policy::Draft decode(const QByteArray &bytes) {
+    require(bytes.size() % 3 == 0);
+    policy::Draft draft;
+    for (int i = 0; i < bytes.size(); i += 3)
+        draft[policy::Id(bytes[i])] = {policy::Mode(bytes[i + 1]), policy::Check(bytes[i + 2])};
+    require(policy::resolve(draft).has_value());
+    return draft;
+}
 }
 QSqlQuery Store::sql(const QString &text, QVariantList args) const {
     QSqlQuery q(db);
@@ -45,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 6);
+            require(v >= 0 && v <= 7);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -91,6 +108,18 @@ Store::Store(const QString &path)
                     "NULL,wrong INTEGER NOT NULL,named INTEGER NOT NULL,scoped INTEGER NOT NULL,PRIMARY "
                     "KEY(comparison,place))");
                 sql("PRAGMA user_version=6");
+            }
+            if (v < 7) {
+                sql("CREATE TABLE projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,folder TEXT NOT NULL "
+                    "UNIQUE,readOnly INTEGER NOT NULL DEFAULT 0)");
+                sql("CREATE TABLE revisions(project TEXT,rev INTEGER,overrides BLOB NOT NULL,bindings "
+                    "BLOB NOT NULL,reason TEXT NOT NULL,created TEXT NOT NULL,PRIMARY "
+                    "KEY(project,rev),FOREIGN KEY(project,rev) REFERENCES policies(project,rev))");
+                sql("CREATE TRIGGER recorded BEFORE UPDATE ON revisions BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER kept BEFORE DELETE ON revisions BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=7");
             }
         });
     } catch (...) {
@@ -214,7 +243,38 @@ policy::Profile Store::snapshot(const QString &project, int rev) const {
     require(p.has_value());
     return *p;
 }
-bool Store::activate(const QString &project, int expected, const policy::Draft &overrides) {
+std::vector<Project> Store::projects() const {
+    std::vector<Project> result;
+    auto q = sql("SELECT id,name,folder,readOnly FROM projects ORDER BY rowid");
+    while (q.next())
+        result.push_back(
+            {q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toBool()});
+    return result;
+}
+void Store::enroll(const Project &p) {
+    require(!p.id.isEmpty() && !p.name.trimmed().isEmpty() && !p.folder.isEmpty());
+    sql("INSERT INTO projects VALUES(?,?,?,?)", {p.id, p.name, p.folder, int(p.readOnly)});
+}
+void Store::readOnly(const QString &project, bool on) {
+    require(sql("UPDATE projects SET readOnly=? WHERE id=?", {int(on), project}).numRowsAffected() == 1);
+}
+std::vector<Revision> Store::revisions(const QString &project) const {
+    std::vector<Revision> result;
+    auto q = sql("SELECT p.rev,r.reason,r.created,r.overrides,r.bindings FROM policies p LEFT JOIN "
+                 "revisions r ON r.project=p.project AND r.rev=p.rev WHERE p.project=? ORDER BY p.rev "
+                 "DESC",
+                 {project});
+    while (q.next()) {
+        std::optional<policy::Draft> overrides;
+        if (!q.isNull(3))
+            overrides = decode(q.value(3).toByteArray());
+        result.push_back({q.value(0).toInt(), q.value(1).toString(), q.value(2).toString(), overrides,
+                          q.value(4).toByteArray()});
+    }
+    return result;
+}
+bool Store::activate(const QString &project, int expected, const policy::Draft &overrides,
+                     const QString &reason, const QByteArray &bindings) {
     auto profile = policy::resolve(overrides);
     if (!profile || project.isEmpty() || expected < 0 || expected == INT_MAX)
         return false;
@@ -229,6 +289,9 @@ bool Store::activate(const QString &project, int expected, const policy::Draft &
                         .numRowsAffected() == 1);
         else
             sql("INSERT INTO active VALUES(?,1)", {project});
+        sql("INSERT INTO revisions VALUES(?,?,?,?,?,datetime('now'))",
+            {project, expected + 1, encode(overrides), bindings.isNull() ? QByteArray("") : bindings,
+             reason.isNull() ? QString("") : reason});
         ok = true;
     });
     return ok;

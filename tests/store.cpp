@@ -66,7 +66,7 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
-            for (auto table : {"rounds", "comparisons", "settings"})
+            for (auto table : {"rounds", "comparisons", "settings", "revisions", "projects"})
                 QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }
@@ -98,6 +98,32 @@ class StorageTests : public QObject {
                 t->wait();
             QCOMPARE(failures.load(), 0);
         }
+    }
+    void projectHistory() {
+        QTemporaryDir temp;
+        Store db(temp.filePath("rules.sqlite"));
+        db.enroll({"a", "Amber", "/work/amber", false});
+        db.enroll({"b", "Birch", "/work/birch", true});
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.enroll({"c", "Copy", "/work/amber", false}));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.enroll({"c", " ", "/work/c", false}));
+        db.readOnly("b", false);
+        QCOMPARE(db.projects().size(), size_t(2));
+        QVERIFY(!db.projects()[1].readOnly);
+        const policy::Draft strict{
+            {policy::Id::review, {policy::Mode::require, policy::Check::independent}}};
+        QVERIFY(db.activate("a", 0, strict, "Second opinions", "{\"tests\":1}"));
+        QVERIFY(db.activate("a", 1, {}, "Too slow"));
+        const auto past = db.revisions("a");
+        QCOMPARE(past.size(), size_t(2));
+        QCOMPARE(past[0].number, 2);
+        QCOMPARE(past[0].reason, QString("Too slow"));
+        QVERIFY(past[0].overrides->empty());
+        QVERIFY(past[1].overrides == strict);
+        QCOMPARE(past[1].bindings, QByteArray("{\"tests\":1}"));
+        QVERIFY(!past[1].created.isEmpty());
+        QVERIFY(db.revisions("b").empty());
+        db.pin("run", "Codex");
+        QVERIFY(db.revisions("Disposable")[0].overrides->empty());
     }
     void rollback() {
         QTemporaryDir temp;
