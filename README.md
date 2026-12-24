@@ -1,9 +1,10 @@
 # Software Factory
-A C++23 and Qt 6 desktop workspace for supervising coding agents on Mac. The session monitor replays synthetic events and restores the last projection from SQLite. The Live checks screen runs one harmless task through a signed-in Codex or Claude Code CLI.
+A C++23 and Qt 6 desktop workspace for supervising coding agents on Mac. The session monitor replays synthetic events and restores the last projection from SQLite. It shows them as a list or as an office with a desk for each session. The Live checks screen runs one harmless task through a signed-in Codex or Claude Code CLI.
 
 [Build and run](docs/BUILD.md) · Evidence for [Phase 01](docs/evidence/PHASE01.md) and [Phase 02](docs/evidence/PHASE02.md) · [Roadmap](docs/PLAN.md)
 
 ![Session monitor with one sample session raising its hand](docs/evidence/sessions.png)
+![Office view with one bot raising its hand](docs/evidence/office.png)
 
 Use the arrow keys to inspect a session. Tab to Replay sample and press Return to run the fixture again. Replay needs no provider credentials. Live checks use your CLI sign-in and count toward provider usage.
 

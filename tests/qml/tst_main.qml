@@ -15,22 +15,31 @@ Item {
         property var state: ({})
         property bool busy: false
     }
-    Main { id: main; controller: office; panel: agents; showLive: false }
+    Main { id: main; controller: office; panel: agents; view: "list" }
     TestCase {
         name: "Switcher"
         when: windowShown
         function test_switchingLocksDuringRun() {
-            tryVerify(() => findChild(main.contentItem, "tab1") !== null)
-            let sessions = findChild(main.contentItem, "tab0"), live = findChild(main.contentItem, "tab1")
+            tryVerify(() => findChild(main.contentItem, "tab2") !== null)
+            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab2")
+            room.clicked()
+            compare(main.view, "office")
+            verify(findChild(main.contentItem, "room").visible)
+            main.requestActivate()
+            tryVerify(() => main.active)
+            tryVerify(() => findChild(main.contentItem, "room").activeFocus, 500, "focus is on " + main.activeFocusItem)
+            sessions.clicked()
+            tryVerify(() => findChild(main.contentItem, "roster").activeFocus, 500, "focus is on " + main.activeFocusItem)
             live.clicked()
-            verify(main.showLive)
+            compare(main.view, "live")
             verify(sessions.enabled)
             agents.busy = true
             verify(!sessions.enabled)
+            verify(!room.enabled)
             verify(live.enabled)
             agents.busy = false
             sessions.clicked()
-            verify(!main.showLive)
+            compare(main.view, "list")
         }
     }
 }

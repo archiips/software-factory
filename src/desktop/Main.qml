@@ -6,7 +6,7 @@ Window {
     id: shell
     required property var controller
     required property var panel
-    required property bool showLive
+    required property string view
     width: 1040
     height: 660
     minimumWidth: 920
@@ -24,9 +24,10 @@ Window {
     }
     Bot { x: 40; y: 20; height: 26; shell: theme.shells[5] }
     Copy { x: 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
-    Copy { anchors.right: parent.right; anchors.rightMargin: 40; y: 25; text: shell.showLive ? "Live agents" : "Sample data"; color: theme.quiet }
+    Copy { anchors.right: parent.right; anchors.rightMargin: 40; y: 25; text: shell.view === "live" ? "Live agents" : "Sample data"; color: theme.quiet }
     Board {
-        visible: !shell.showLive
+        visible: shell.view !== "live"
+        office: shell.view === "office"
         anchors.fill: parent
         sessions: shell.controller.sessions
         busy: shell.controller.busy
@@ -34,7 +35,7 @@ Window {
         onRequested: shell.controller.replaySample()
     }
     Live {
-        visible: shell.showLive
+        visible: shell.view === "live"
         anchors.fill: parent
         panel: shell.panel
     }
@@ -51,23 +52,23 @@ Window {
             id: tabs
             anchors.centerIn: parent
             Repeater {
-                model: ["Sessions", "Live checks"]
+                model: [["List", "list"], ["Office", "office"], ["Live checks", "live"]]
                 Button {
                     id: tab
                     required property int index
-                    required property string modelData
-                    readonly property bool current: shell.showLive === (index === 1)
+                    required property var modelData
+                    readonly property bool current: shell.view === modelData[1]
                     objectName: "tab" + index
                     enabled: !shell.panel.busy || current
                     opacity: enabled ? 1 : 0.4
                     height: 40
                     leftPadding: 20
                     rightPadding: 20
-                    text: modelData
+                    text: modelData[0]
                     Accessible.role: Accessible.PageTab
                     Accessible.selected: current
                     Keys.onReturnPressed: clicked()
-                    onClicked: shell.showLive = index === 1
+                    onClicked: shell.view = modelData[1]
                     background: Rectangle {
                         radius: 20
                         color: tab.current ? theme.ink : tab.hovered ? "#eef1f5" : "transparent"

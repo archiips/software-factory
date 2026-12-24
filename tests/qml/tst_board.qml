@@ -24,16 +24,16 @@ Item {
             compare(board.breakdown, "1 running")
             let list = findChild(board, "roster")
             let figure = findChild(board, "figure")
-            list.currentIndex = 0
+            board.current = 0
             verify(figure.raised)
             board.sessions.setProperty(0, "connected", false)
             verify(!figure.raised)
             compare(board.headline, "Nothing needs you.")
             compare(board.breakdown, "1 running, 1 disconnected")
             board.sessions.setProperty(0, "connected", true)
-            list.currentIndex = 1
+            board.current = 1
             verify(!figure.raised)
-            list.currentIndex = 0
+            board.current = 0
         }
         function test_keyboard() {
             let list = findChild(board, "roster")
@@ -41,7 +41,7 @@ Item {
             tryCompare(list,"currentIndex",0)
             compare(board.selected.provider,"<b>Orbit</b>")
             let plain = false
-            for (const item of board.selected.children) {
+            for (const item of list.currentItem.children) {
                 if (item.text && item.text.indexOf("<b>Orbit</b>") === 0)
                     plain = item.textFormat === Text.PlainText
             }

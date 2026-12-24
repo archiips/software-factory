@@ -7,6 +7,7 @@ Item {
     property bool awake: true
     property bool raised: false
     property bool whole: false
+    property bool seated: false
     readonly property real u: whole ? height / 130 : height / 72
     implicitWidth: (whole ? 102 : 80) * u
     Theme { id: theme }
@@ -19,9 +20,9 @@ Item {
     }
     Item {
         visible: bot.whole
-        Rectangle { x: -44 * bot.u; y: 92 * bot.u; width: 190 * bot.u; height: 38 * bot.u; radius: height / 2; color: theme.floor }
-        Rectangle { x: 14 * bot.u; y: 109 * bot.u; width: 74 * bot.u; height: 13 * bot.u; radius: height / 2; color: "#171a20"; opacity: 0.07 }
-        Rectangle { x: 26 * bot.u; y: 111 * bot.u; width: 50 * bot.u; height: 8 * bot.u; radius: height / 2; color: "#171a20"; opacity: 0.12 }
+        Rectangle { visible: !bot.seated; x: -44 * bot.u; y: 92 * bot.u; width: 190 * bot.u; height: 38 * bot.u; radius: height / 2; color: theme.floor }
+        Rectangle { visible: !bot.seated; x: 14 * bot.u; y: 109 * bot.u; width: 74 * bot.u; height: 13 * bot.u; radius: height / 2; color: "#171a20"; opacity: 0.07 }
+        Rectangle { visible: !bot.seated; x: 26 * bot.u; y: 111 * bot.u; width: 50 * bot.u; height: 8 * bot.u; radius: height / 2; color: "#171a20"; opacity: 0.12 }
         Part { x: 32 * bot.u; y: 98 * bot.u; width: 16 * bot.u; height: 17 * bot.u; radius: 6 * bot.u }
         Part { x: 54 * bot.u; y: 98 * bot.u; width: 16 * bot.u; height: 17 * bot.u; radius: 6 * bot.u }
         Part { x: 20 * bot.u; y: 74 * bot.u; width: 12 * bot.u; height: 27 * bot.u; radius: width / 2 }
@@ -52,7 +53,7 @@ Item {
                 Rectangle {
                     required property int index
                     x: (index ? 37 : 17) * bot.u
-                    y: (parent.height - height) / 2
+                    y: 17 * bot.u - height / 2
                     width: 8 * bot.u
                     height: (bot.awake ? 15 : 3) * bot.u
                     radius: width / 2

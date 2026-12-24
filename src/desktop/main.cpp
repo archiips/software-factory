@@ -19,6 +19,9 @@ int main(int argc, char *argv[]) {
     bool probe = empty || app.arguments().contains("--probe");
     if (probe)
         QStandardPaths::setTestModeEnabled(true);
+    QString view = app.arguments().contains("--show-live")     ? "live"
+                   : app.arguments().contains("--show-office") ? "office"
+                                                               : "list";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
@@ -41,7 +44,7 @@ int main(int argc, char *argv[]) {
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
-                                     {"showLive", app.arguments().contains("--show-live")}});
+                                     {"view", view}});
         engine.loadFromModule("Factory", "Main");
         if (engine.rootObjects().isEmpty())
             return 2;
@@ -56,8 +59,7 @@ int main(int argc, char *argv[]) {
         QTimer::singleShot(1800, &app, [&] {
             if (!empty) {
                 qInfo() << controller->notice() << controller->sessions()->rowCount();
-                if (!window->grabWindow().save(
-                        app.arguments().contains("--show-live") ? "phase02.png" : "phase01.png") ||
+                if (!window->grabWindow().save(view + ".png") ||
                     controller->sessions()->rowCount() != 6) {
                     app.exit(4);
                     return;
