@@ -9,9 +9,13 @@ FocusScope {
     property int chosen: 0
     readonly property var job: rows.find(entry => entry.id === chosen) ?? rows[0] ?? null
     readonly property var merged: state.merged?.space ? state.merged : null
+    readonly property int outside: merged ? rows.filter(entry => !over(entry) && !merged.jobs.includes(entry.id)).length : 0
     property bool adding: false
     function over(job: var): bool {
         return job.ending >= 5
+    }
+    function few(files: var): string {
+        return files.slice(0, 4).join(", ") + (files.length > 4 ? " and " + (files.length - 4) + " more" : "")
     }
     function shade(name: string): color {
         return theme.shells[[5, 1, 3][Math.max(0, (state.people ?? []).indexOf(name))]]
@@ -29,13 +33,13 @@ FocusScope {
     }
     function explain(job: var): string {
         if (job.phase === 0)
-            return job.hold === 2 ? "Both jobs use the same file, so they take turns." : job.hold === 1 ? "Two jobs can run at once." : "Press Start jobs when you're ready."
+            return job.hold === 2 ? "Both jobs use the same file, so they take turns." : job.hold === 1 ? page.state.limit === 1 ? "One job runs at a time." : page.state.limit + " jobs can run at once." : "Press Start jobs when you're ready."
         if (job.phase === 1)
             return "Working in its own copy of the project."
         if (job.phase === 2)
             return (job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. Continue, or hand it to someone else."
         if (job.ending === 1)
-            return job.strays.length ? "It also changed " + job.strays.join(", ") + ". Allow that, or leave the job out." : job.ready ? "Its files were read back and nothing was broken." : job.check === 1 ? "A file was empty, unreadable or half merged." : "There's no passing check yet, so it can't be put together."
+            return job.strays.length ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : job.ready ? "Its files were read back and nothing was broken." : job.check === 1 ? "A file was empty, unreadable or half merged." : "There's no passing check yet, so it can't be put together."
         return job.ending === 5 ? "You added this work to the practice project." : job.ending === 6 ? "Its files are kept in its own folder, not in the project." : "The agent said it couldn't do this. Leave it out and try a new job."
     }
     function told(entry: var): string {
@@ -52,6 +56,16 @@ FocusScope {
         anchors.rightMargin: 40
         y: 84
         spacing: 10
+        Chip {
+            objectName: "limit"
+            toggles: false
+            anchors.verticalCenter: parent.verticalCenter
+            visible: page.state.limit !== undefined
+            enabled: !page.jobs.busy
+            text: page.state.limit + " at once"
+            Accessible.description: "Changes how many jobs run at the same time"
+            onClicked: page.jobs.allow(page.state.limit % page.state.most + 1)
+        }
         Pill { objectName: "newJob"; text: "New job"; enabled: page.state.people !== undefined; onClicked: page.adding = true }
         Pill {
             objectName: "begin"
@@ -147,8 +161,8 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.StaticText
                 text: together.trouble ? together.trouble :
-                    together.clash.length ? "Two jobs changed " + together.clash.join(", ") + " in different ways. Leave one out, then put the rest together." :
-                    page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.merged.files.join(", ") + ". Your project hasn't changed yet." :
+                    together.clash.length ? "Two jobs changed " + page.few(together.clash) + " in different ways. Leave one out, then put the rest together." :
+                    page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + " Your project hasn't changed yet." :
                     page.state.complete > 0 ? page.state.complete + (page.state.complete === 1 ? " job is" : " jobs are") + " ready to put together." :
                     "Finished jobs can be put together here."
             }

@@ -196,6 +196,45 @@ class CrewTest final : public QObject {
         QCOMPARE(phase(1), int(Phase::queued));
         QCOMPARE(read(home("mine.txt")), QByteArray("mine"));
     }
+    void limitIsYours() {
+        open("300");
+        for (const auto &name : {"a", "b", "c", "d"})
+            crew->add(name, "Write", "Ada", {QString(name) + ".md"});
+        for (int wrong : {0, -1, 5})
+            crew->allow(wrong);
+        QCOMPARE(crew->state()["limit"], QVariant(2));
+        crew->allow(1);
+        crew->start();
+        QCOMPARE(crew->state()["running"], QVariant(1));
+        crew->allow(3);
+        QCOMPARE(crew->state()["running"], QVariant(3));
+        crew->allow(1);
+        QCOMPARE(crew->state()["running"], QVariant(3));
+        QCOMPARE(phase(4), int(Phase::queued));
+        open();
+        QCOMPARE(crew->state()["limit"], QVariant(1));
+    }
+    void widenWaitsForOthers() {
+        crew->add("Hours", "Write them and tidy up", "Ada", {"hours.md"});
+        crew->start();
+        settle();
+        QCOMPARE(job(1)["strays"].toStringList(), QStringList{"README.md"});
+        open("500");
+        QCOMPARE(job(1)["strays"].toStringList(), QStringList{"README.md"});
+        crew->add("Readme", "Rewrite it", "Bo", {"readme.md"});
+        crew->start();
+        QCOMPARE(phase(2), int(Phase::running));
+        crew->widen(1);
+        QVERIFY(trouble().contains("right now"));
+        QCOMPARE(job(1)["paths"].toStringList(), QStringList{"hours.md"});
+        crew->pause(2);
+        QTRY_COMPARE(phase(2), int(Phase::paused));
+        crew->widen(1);
+        QVERIFY(trouble().contains("right now"));
+        crew->drop(2);
+        crew->widen(1);
+        QVERIFY(job(1)["ready"].toBool());
+    }
     void badJobs() {
         for (const auto &path : {"../out", "/etc/hosts", ".git/config", "", " ", "a/../../b"}) {
             crew->add("Bad", "", "Ada", {path});

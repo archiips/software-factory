@@ -15,6 +15,7 @@ using policy::Id;
 using policy::Mode;
 using policy::Result;
 const QString project = "sample-practice";
+constexpr int most = 4;
 QString explain(Refusal refusal) {
     switch (refusal) {
     case Refusal::unsaved:
@@ -70,6 +71,8 @@ Crew::Crew(const QString &database, const QString &root, Runtime program)
     store.activate(project, 0, {{Id::boundaries, {Mode::off, Check::none}}},
                    "Practice files don't depend on each other",
                    R"({"behavior":{"kind":"sample","target":"files","label":"Practice file check"}})");
+    if (const int saved = store.setting("limit").toInt(); saved >= 1 && saved <= most)
+        limit = saved;
     works = store.works();
     for (auto &w : works)
         if (w.phase == Phase::running) {
@@ -152,9 +155,16 @@ void Crew::start() {
     flowing = true;
     pump();
 }
+void Crew::allow(int together) {
+    if (together < 1 || together > most)
+        return;
+    limit = together;
+    store.setting("limit", QString::number(limit));
+    pump();
+}
 void Crew::pump() {
     if (flowing)
-        for (const auto &wait : office::schedule(board()))
+        for (const auto &wait : office::schedule(board(), static_cast<size_t>(limit)))
             if (wait.hold == Hold::none && !launch(wait.job)) {
                 flowing = false;
                 break;
@@ -164,7 +174,7 @@ void Crew::pump() {
 bool Crew::launch(int id) {
     auto *w = find(id);
     auto jobs = board(id);
-    if (!w || runs.contains(id) || !office::begin(jobs, id))
+    if (!w || runs.contains(id) || !office::begin(jobs, id, static_cast<size_t>(limit)))
         return false;
     std::optional<Space> space;
     if (!w->space.isEmpty())
@@ -302,7 +312,7 @@ void Crew::resume(int id) {
     if (!w || w->phase != Phase::paused)
         return;
     if (!launch(id) && trouble.isEmpty())
-        trouble = "Two jobs are already running, or another job needs those files first.";
+        trouble = "There's no free spot, or another job needs those files first.";
     publish();
 }
 void Crew::hand(int id, const QString &owner) {
@@ -461,7 +471,7 @@ void Crew::publish() {
 }
 QVariantMap Crew::state() const {
     QVariantList jobs;
-    const auto waits = office::schedule(board());
+    const auto waits = office::schedule(board(), static_cast<size_t>(limit));
     int waiting = 0;
     int complete = 0;
     for (const auto &w : works) {
@@ -498,8 +508,16 @@ QVariantMap Crew::state() const {
                                 {"folder", space ? space->tree : QString()},
                                 {"story", story}});
     }
-    return {{"jobs", jobs},       {"people", people()},   {"merged", merged},
-            {"clash", clash},     {"trouble", trouble},   {"flowing", flowing},
-            {"waiting", waiting}, {"complete", complete}, {"running", int(runs.size())}};
+    return {{"jobs", jobs},
+            {"people", people()},
+            {"merged", merged},
+            {"clash", clash},
+            {"trouble", trouble},
+            {"flowing", flowing},
+            {"limit", limit},
+            {"most", most},
+            {"waiting", waiting},
+            {"complete", complete},
+            {"running", int(runs.size())}};
 }
 }

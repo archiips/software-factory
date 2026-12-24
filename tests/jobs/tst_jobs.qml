@@ -33,6 +33,8 @@ Item {
             press("begin")
             tryCompare(part("jobs"), "count", 4)
             compare(part("begin").text, "Start jobs")
+            press("limit")
+            tryCompare(part("limit"), "text", "3 at once")
             page.chosen = 3
             compare(part("status").text, "Waiting for \"Write the welcome note\"")
             press("begin")
@@ -52,6 +54,13 @@ Item {
             tryVerify(() => page.job.ready)
             press("combine")
             tryVerify(() => part("news").text.startsWith("Put together and checked: README.md"))
+            verify(part("news").text.includes("Based on commit " + page.merged.base + ". Your"))
+            page.jobs.add("Later", "", "Ada", ["later.md"])
+            tryVerify(() => part("news").text.includes("1 job isn't included."))
+            page.chosen = 5
+            press("drop")
+            tryVerify(() => page.outside === 0)
+            page.chosen = 2
             verify(part("news").text.endsWith("Your project hasn't changed yet."))
             press("accept")
             tryCompare(part("status"), "text", "In the project")
@@ -90,6 +99,8 @@ Item {
             compare(page.job.paths, ["a.md", "b/c.md"])
             compare(page.job.owner, "Cleo")
             compare(part("news").text, "Finished jobs can be put together here.")
+            compare(page.few(["a", "b", "c", "d"]), "a, b, c, d")
+            compare(page.few(["a", "b", "c", "d", "e", "f"]), "a, b, c, d and 2 more")
         }
         function test_keyboard() {
             open("0")

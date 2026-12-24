@@ -71,6 +71,9 @@ void Jobs::add(QString title, QString goal, QString owner, QStringList paths) {
 void Jobs::start() {
     ask([](Crew &c) { c.start(); });
 }
+void Jobs::allow(int together) {
+    ask([together](Crew &c) { c.allow(together); });
+}
 void Jobs::pause(int id) {
     ask([id](Crew &c) { c.pause(id); });
 }

@@ -28,6 +28,7 @@ class Crew final : public QObject {
     QStringList clash;
     QString trouble;
     bool flowing = false;
+    int limit = 2;
     office::Work *find(int id);
     std::vector<office::Job> board(int resumed = 0) const;
     void pump();
@@ -48,6 +49,7 @@ class Crew final : public QObject {
     void addPractice();
     void add(const QString &title, const QString &goal, const QString &owner, const QStringList &paths);
     void start();
+    void allow(int together);
     void pause(int id);
     void resume(int id);
     void hand(int id, const QString &owner);

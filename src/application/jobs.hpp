@@ -32,6 +32,7 @@ class Jobs final : public QObject {
     Q_INVOKABLE void addPractice();
     Q_INVOKABLE void add(QString title, QString goal, QString owner, QStringList paths);
     Q_INVOKABLE void start();
+    Q_INVOKABLE void allow(int together);
     Q_INVOKABLE void pause(int id);
     Q_INVOKABLE void resume(int id);
     Q_INVOKABLE void hand(int id, QString owner);
