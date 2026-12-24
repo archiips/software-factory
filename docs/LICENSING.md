@@ -2,7 +2,7 @@
 
 # Licensing before distribution
 
-**Status: open source, exact license not chosen.** The owner confirmed on 2026-12-24 that the project is open source. That allows shipping the 3D office under GPLv3 at no license cost. The repository still needs a license file. This page records facts and options. It is not legal advice.
+**Status: GPLv3.** The owner chose it on 2026-12-24. The full text is in [LICENSE](../LICENSE). It allows shipping the 3D office at no license cost. This page records facts and options. It is not legal advice.
 
 ## What the app links
 
@@ -15,7 +15,7 @@ Read from the license headers in the installed Qt 6.9.3 kit on 2026-12-24.
 | Qt Quick, SQL | Commercial, LGPLv3, GPLv2 or GPLv3 | Every build |
 | Qt Shader Tools | Commercial, LGPLv3, GPLv2 or GPLv3 | 3D office only |
 
-The repository has no license file for its own code yet. Until it does, others have no clear right to reuse it. A GPLv3 or GPLv3-compatible license such as MIT works, and packages that include the 3D office must be offered under GPLv3 either way. Mali uses the SIL Open Font License. Pally may be embedded in the app but its file may not be shared in the repository.
+The project code and original artwork are GPL-3.0-only. Anyone who shares the app or a changed version must offer its source under the same license. Mali uses the SIL Open Font License. Pally may be embedded in the app but its file may not be shared in the repository.
 
 ## Options considered
 
@@ -26,4 +26,15 @@ The repository has no license file for its own code yet. Until it does, others h
 | Closed source without 3D | Build with `-DOFFICE_3D=OFF`. The flat office and list still work. LGPLv3 obligations for the remaining Qt modules apply. |
 | Closed source, different 3D engine | Replace the scene files only. Layout, camera and selection do not depend on Qt Quick 3D. |
 
-Packaging prints which case applies. Check the Pally license against GPLv3 before choosing the first option, or leave Pally out so headlines use Mali.
+Packaging prints which modules are included.
+
+## Before sharing a package
+
+Pally allows embedding in an app but forbids passing the font on. GPLv3 lets recipients pass on what they receive. Until someone qualified says otherwise, leave Pally out of shared packages. Headlines then use Mali.
+
+```sh
+cmake --preset dev -DPALLY=OFF
+cmake --build --preset package
+```
+
+The setting is remembered. Run `cmake --preset dev -DPALLY=ON` to bring Pally back for your own copy.
