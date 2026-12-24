@@ -1,3 +1,4 @@
+#include "dispatch.hpp"
 #include "exercise.hpp"
 #include "policy.hpp"
 #include "session.hpp"
@@ -170,4 +171,42 @@ int main() {
     CHECK(coverage(2, {Result::pass}, true) == Result::missing);
     CHECK(coverage(1, {Result::pass}, false) == Result::missing);
     CHECK(coverage(1, {Result::pass}, true) == Result::pass);
+
+    const Job api{1, "shop", "ada", {"src/api"}};
+    const Job page{2, "shop", "bo", {"src/page.cpp"}};
+    const auto touching = [&](std::vector<std::string> paths) {
+        return overlaps(api, {3, "shop", "cy", std::move(paths)});
+    };
+    CHECK(!overlaps(api, page));
+    CHECK(touching({"src/API/cart.cpp"}));
+    CHECK(touching({"./src//"}));
+    CHECK(!touching({"src/api2"}));
+    CHECK(touching({}));
+    CHECK(touching({"docs/../src"}));
+    CHECK(!overlaps(api, {3, "blog", "cy", {"src/api"}}));
+    CHECK(tidyPath("a/./b//c") == "a/b/c");
+    CHECK(!tidyPath("/etc") && !tidyPath("a/../b") && !tidyPath("a\\b"));
+    std::vector<Job> queue{api, page, {3, "shop", "cy", {"src"}}, {4, "blog", "di", {"src"}}};
+    const std::vector<Wait> waits{
+        {1, Hold::none, 0}, {2, Hold::none, 0}, {3, Hold::overlap, 1}, {4, Hold::limit, 0}};
+    CHECK(schedule(queue) == waits);
+    CHECK(!begin(queue, 3) && !begin(queue, 9));
+    CHECK(begin(queue, 1) && begin(queue, 2));
+    CHECK(!begin(queue, 1) && !begin(queue, 4));
+    CHECK(begin(queue, 4, 3));
+    queue[0].phase = Phase::paused;
+    queue[1].phase = queue[3].phase = Phase::ended;
+    CHECK(!begin(queue, 3));
+    queue[0].phase = Phase::ended;
+    CHECK(begin(queue, 3));
+    std::vector<Job> twins{api, api};
+    CHECK(!begin(twins, 1));
+    std::vector<Job> single{{5, "shop", "alice", {"src"}}};
+    CHECK(begin(single, 5));
+    CHECK(!transfer(single[0], "bob"));
+    single[0].phase = Phase::paused;
+    CHECK(transfer(single[0], "bob"));
+    CHECK(!transfer(single[0], "") && !transfer(single[0], "bob"));
+    CHECK(!independent(single[0], "alice") && !independent(single[0], "bob"));
+    CHECK(independent(single[0], "cleo") && !independent(single[0], ""));
 }

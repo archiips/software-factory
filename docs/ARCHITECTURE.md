@@ -157,3 +157,13 @@ A page holds up to ten stations. Projects stay whole when they fit, and larger o
 The camera fits the tiles and bots on the page inside the space left by the sidebar and inspector, at any orbit and window size. Labels, clicks and accessibility bounds use the same projection as the scene. `tests/scene` compares it with Qt's own. Project names move or hide when they would cover a bot.
 
 The waiting bot steps out from its desk and waves. A running bot types. Finished, failed, stopped and disconnected bots hold a still pose. The scene stops redrawing when nothing is waiting or running, when motion is paused, or when the office is hidden.
+
+## Running jobs side by side
+
+These parts are tested but no agent uses them yet.
+
+`dispatch` decides which queued jobs may start. Two jobs in one project overlap when one path contains the other, ignoring letter case. A job without paths, or with a path that climbs out of the project, counts as touching everything. A paused job keeps its paths. A job waits behind an earlier queued job it overlaps, so it cannot be skipped forever. Ownership moves only while a job is queued or paused, and everyone who worked on it is barred from reviewing it.
+
+`Workspaces` gives each job a git worktree on its own `factory/` branch, a private data folder and ten ports. It refuses a repository with unsaved changes and never changes the original checkout. Repository hooks are turned off for the commands it runs. Filters set up in the repository still run, so only use projects you trust.
+
+Releasing a workspace refuses if anything is uncommitted, ignored by git or left in the data folder. Commits stay on the branch. The fingerprint covers the base commit and the path, contents and executable bit of every changed file, but not files git ignores.
