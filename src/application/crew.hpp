@@ -163,4 +163,5 @@ class Crew final : public QObject {
     void changed(QVariantMap state);
 };
 policy::Result inspect(const Space &, const QStringList &files);
+policy::Result whole(const Space &, const QStringList &files);
 }

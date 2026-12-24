@@ -81,7 +81,7 @@ Column {
                         Flow {
                             width: parent.width
                             spacing: 8
-                            Copy { id: said; objectName: "said" + rule.entry.rule + "." + part.index; visible: text !== ""; width: Math.min(implicitWidth, parent.width); wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: checks.told(part.entry, rule.entry.judged) }
+                            Copy { id: said; objectName: "said" + rule.entry.rule + "." + part.index; visible: text !== ""; topPadding: 4; width: Math.min(implicitWidth, parent.width); wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: checks.told(part.entry, rule.entry.judged) }
                             Link { objectName: "disagree" + rule.entry.rule + "." + part.index; visible: part.answerable && !part.undecided; enabled: !checks.busy; text: part.entry.who === "You" ? "Change my answer" : "I disagree"; onClicked: checks.settled(rule.entry.rule, part.index, part.entry.result === 1) }
                         }
                         Row {
@@ -105,6 +105,6 @@ Column {
         wrapMode: Text.WordWrap
         font.pixelSize: 13
         color: theme.quiet
-        text: "The reviewer is pretend too, so this doesn't prove the work is good."
+        text: checks.job?.maker ? "The reviewer is another " + checks.job.maker + " bot. It reads the change but doesn't run it." : "The reviewer is pretend too, so this doesn't prove the work is good."
     }
 }

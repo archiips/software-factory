@@ -31,7 +31,13 @@ case "$ask" in
     printf '{"type":"error","message":"You have hit your usage limit"}\n'
     exit 1
   fi
-  echo Open > hours.md
+  if [ "$(cat "$here/work")" = mixed ]; then
+    rm README.md
+    : > empty.txt
+    printf '\211PNG\000\377' > logo.png
+  else
+    echo Open > hours.md
+  fi
   say '{\"done\":true,\"summary\":\"I listed the hours.\"}'
   ;;
 esac

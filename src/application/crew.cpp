@@ -566,7 +566,7 @@ void Crew::combine() {
               {"base", made.base.left(8)},
               {"jobs", ids},
               {"files", files},
-              {"check", int(inspect(made, files))},
+              {"check", int(practising(project) ? inspect(made, files) : whole(made, files))},
               {"revision", shelf(project).revision(project)},
               {"fingerprint", spaces.fingerprint(made)}};
     remember();

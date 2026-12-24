@@ -20,14 +20,34 @@ Result inspect(const Space &space, const QStringList &files) {
         return Result::missing;
     for (const auto &name : files) {
         QFile file(space.tree + "/" + name);
-        if (QFileInfo(file.fileName()).isSymLink() || file.size() > (1 << 20) ||
-            !file.open(QIODevice::ReadOnly))
+        const QFileInfo info(file.fileName());
+        if (!info.isSymLink() && !info.exists())
+            continue;
+        if (info.isSymLink() || file.size() > (1 << 20) || !file.open(QIODevice::ReadOnly))
             return Result::fail;
         const auto bytes = file.readAll();
         QStringDecoder decoder(QStringDecoder::Utf8);
         const QString text = decoder(bytes);
         if (decoder.hasError() || text.trimmed().isEmpty() || text.contains("<<<<<<<"))
             return Result::fail;
+    }
+    return Result::pass;
+}
+Result whole(const Space &space, const QStringList &files) {
+    if (files.isEmpty())
+        return Result::missing;
+    for (const auto &name : files) {
+        QFile file(space.tree + "/" + name);
+        const QFileInfo info(file.fileName());
+        if (info.isSymLink())
+            return Result::fail;
+        if (!info.exists())
+            continue;
+        if (!file.open(QIODevice::ReadOnly))
+            return Result::fail;
+        while (!file.atEnd())
+            if (file.readLine(4096).startsWith("<<<<<<< "))
+                return Result::fail;
     }
     return Result::pass;
 }

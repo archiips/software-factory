@@ -89,6 +89,29 @@ class CodexTest final : public Bench {
         QCOMPARE(crew->state()["trouble"], QVariant(""));
         QVERIFY(QFile::exists(shop + "/hours.md"));
     }
+    void deletionsAndPicturesCanBeAdded() {
+        begin("mixed");
+        crew->hire("codex");
+        crew->add({{"title", "Swap"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"README.md", "empty.txt", "logo.png"}}});
+        crew->start();
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        crew->combine();
+        QCOMPARE(state("merged")["check"], QVariant(int(Result::pass)));
+        crew->accept();
+        QCOMPARE(trouble(), QString());
+        QVERIFY(!QFile::exists(shop + "/README.md"));
+        QVERIFY(QFile::exists(shop + "/logo.png") && QFile::exists(shop + "/empty.txt"));
+    }
+    void halfMergedFilesAreCaught() {
+        write(shop + "/bad.txt", "a\n<<<<<<< HEAD\nb\n");
+        Space space;
+        space.tree = shop;
+        QCOMPARE(whole(space, {"bad.txt"}), Result::fail);
+        QCOMPARE(whole(space, {"README.md", "gone.txt"}), Result::pass);
+        QCOMPARE(whole(space, {}), Result::missing);
+    }
     void limitPausesInsteadOfFailing() {
         begin("limit");
         crew->hire("codex");
