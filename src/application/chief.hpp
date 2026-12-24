@@ -12,7 +12,16 @@ struct Draft {
     QStringList paths;
     QStringList expects;
     bool bug = false;
+    QString model{};
+    QString effort{};
+    QString why{};
     bool operator==(const Draft &) const = default;
+};
+struct Model {
+    QString id;
+    QString name;
+    QString about;
+    QStringList efforts;
 };
 struct Plan {
     QString goal;
@@ -50,7 +59,10 @@ QVariantMap showDraft(const Draft &);
 QString flaw(const Draft &, const QStringList &people, const QStringList &limits);
 QString slug(const QString &text);
 Draft sketch(const QString &goal, const QStringList &limits, const QString &owner);
-QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people);
+QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
+                     const std::vector<Model> &models = {});
+std::vector<Model> readModels(const std::vector<QJsonObject> &heard);
+void fit(Draft &, const std::vector<Model> &);
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people);
 QJsonObject updateTask(const std::vector<Fact> &);
 Update readUpdate(const std::vector<QJsonObject> &heard, const std::vector<Fact> &);

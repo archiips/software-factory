@@ -172,15 +172,15 @@ Releasing a workspace refuses if anything is uncommitted, ignored by git or left
 
 `Crew` joins these for the Jobs screen. It saves each job in `jobs.sqlite`, starts what `dispatch` allows, and marks a job checked only for the exact fingerprint it read back. The file check confirms that changed files are readable, not empty and not half merged. The next section covers the other rules. A job that changes files it was not given cannot be combined until the operator allows them. This is found after the job ends. The folder is separate, but nothing stops a program from writing elsewhere on the Mac.
 
-Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. Only the built-in practice agent uses `Crew`. It contacts no provider.
+Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. The built-in practice agent contacts no provider.
 
 ## The Jobs page
 
-There is one way in: Add work. You say what you want, then let Chief split it up or make it one job. Both lead to the same page, where every job can be changed before it starts. Starting is one press, or the jobs can be saved for later.
+There is one way in: Add work. You say what you want and Chief decides whether it is one job or several. A quiet link skips Chief. Both lead to the same page, where every job can be changed before it starts. Starting is one press, or the jobs can be saved for later.
 
 - The project is named on the list, on both Add work pages and on each job.
 - The panel under the list says what is going on and offers the next step: start, look at a job that needs you, put finished work together, then add it to the project.
-- The bot limit sits beside Start, because that is when it matters. It is a ceiling, so extra jobs wait. It starts at two because what one person can review runs out first. [Addy Osmani](https://addyosmani.com/blog/cognitive-parallel-agents/) argues the same.
+- The app decides how many bots work at once: up to three, one for each name. There is no setting for it, because nobody can know the right number up front.
 - Less common choices stay closed until asked for, such as limiting which files bots may change. This follows [progressive disclosure](https://nngroup.com/articles/progressive-disclosure/).
 
 Once every job has run, new jobs wait for Start again.
@@ -191,9 +191,22 @@ The project menu lists Practice and every folder added in Rules. Sample projects
 
 - Bots work in a git worktree in the app's folder. Your files and current branch stay as they are, but each job adds a `factory/` branch to the project's git history.
 - The folder must be the top of a git project with a commit and no unsaved changes.
-- Bots are still pretend, so `Crew::accept` refuses to add their work to a real project.
-- Each project keeps its own jobs, draft plan, combined work and Start. The bot limit is shared by all of them.
+- Bots are pretend until you choose Codex for that project. `Crew::accept` refuses pretend work in a real project.
+- Each project keeps its own jobs, draft plan, combined work and Start. The three bots are shared by all of them.
 - Rules come from the project's own saved version. The app does not run a project's tests yet, so a job that requires them shows "Done, tests not run" and cannot be put together.
+
+### Codex
+
+Codex is chosen for one project at a time, after a sheet says what is sent and to whom. `--codex-agent` starts a small translator. It takes the same task a pretend bot gets, runs `codex exec`, and answers in the same format. `Crew` only knows that a project has a maker, so nothing else depends on the provider.
+
+- Personal Codex settings, plugins, skills, hooks and connected apps are off for these runs. Nothing is saved as a Codex session.
+- A named permission profile lets commands read only the job's copy and basic system files. Bots can write in that copy, and Chief and reviewers can only read. There is no internet.
+- Files such as `.env`, keys and `token*.txt` stay closed, unless a job names that file.
+- Chief reads a fresh shallow clone of the last commit, so unsaved and ignored files are never shown to it.
+- Chief picks a model and a thinking level for each job from the list Codex reports. Unknown choices fall back to Codex's usual model. You can change them before the job starts.
+- The model and maker are fixed on the job when it starts. A usage limit, sign-in problem or lost connection pauses the job instead of failing it.
+
+`tests/fake_codex.sh` stands in for Codex, so the tests never contact a provider.
 
 ## Rules that check themselves
 

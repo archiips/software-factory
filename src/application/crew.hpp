@@ -11,11 +11,18 @@
 #include <memory>
 #include <set>
 namespace live {
+struct Maker {
+    QString id;
+    QString name;
+    QString company;
+    Runtime runtime;
+};
 class Crew final : public QObject {
     Q_OBJECT
     struct Run {
         std::unique_ptr<Transport> pipe;
         QStringList steps;
+        QString trouble;
         bool finished = false;
         bool failed = false;
         bool stopping = false;
@@ -49,6 +56,12 @@ class Crew final : public QObject {
     Workspaces spaces;
     QString folder;
     Runtime agent;
+    std::vector<Maker> makers;
+    std::map<QString, std::vector<Model>> models;
+    std::unique_ptr<Errand> scout;
+    QString hired() const;
+    const Runtime &runtime(const QString &maker) const;
+    void learn();
     std::vector<office::Work> works;
     std::map<int, Run> runs;
     std::map<int, Review> reviews;
@@ -65,7 +78,7 @@ class Crew final : public QObject {
     QString hitch;
     int turns = 0;
     int plans = 0;
-    int limit = 2;
+    int limit = 3;
     office::Work *find(int id);
     std::vector<office::Job> board(int resumed = 0, bool strict = false) const;
     bool practising(const QString &where) const;
@@ -115,12 +128,14 @@ class Crew final : public QObject {
     void publish();
 
   public:
-    Crew(const QString &database, const QString &root, Runtime program, const QString &rules = {});
+    Crew(const QString &database, const QString &root, Runtime program, const QString &rules = {},
+         std::vector<Maker> hands = {});
     ~Crew() override;
     Q_DISABLE_COPY_MOVE(Crew)
     QVariantMap state() const;
     void look();
     void choose(const QString &where);
+    void hire(const QString &maker);
     void addPractice();
     void add(const QVariantMap &job);
     void start();

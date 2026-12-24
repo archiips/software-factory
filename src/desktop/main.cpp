@@ -1,3 +1,4 @@
+#include "codex.hpp"
 #include "controller.hpp"
 #include "jobs.hpp"
 #include "live.hpp"
@@ -17,6 +18,8 @@
 int main(int argc, char *argv[]) {
     if (argc == 3 && std::string_view(argv[1]) == "--practice-agent")
         return live::practice(argv[2]);
+    if (argc == 3 && std::string_view(argv[1]) == "--codex-agent")
+        return live::codex(QString::fromLocal8Bit(argv[2]));
     QElapsedTimer timer;
     timer.start();
     QGuiApplication app(argc, argv);
@@ -63,7 +66,14 @@ int main(int argc, char *argv[]) {
         jobs = std::make_unique<live::Jobs>(
             dir + "/jobs.sqlite", dir + "/practice",
             live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}},
-            dir + "/offline.sqlite");
+            dir + "/offline.sqlite",
+            std::vector<live::Maker>{{"codex",
+                                      "Codex",
+                                      "OpenAI",
+                                      {QCoreApplication::applicationFilePath(),
+                                       {"--codex-agent", live::installed(live::Provider::Codex).binary},
+                                       true,
+                                       1800000}}});
         const bool greet = app.arguments().contains("--show-tour") ||
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)

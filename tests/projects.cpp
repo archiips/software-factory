@@ -39,6 +39,33 @@ class ProjectsTest final : public Bench {
     void cleanup() {
         crew.reset();
     }
+    void ignoreFileIsAllowed() {
+        bool ok = false;
+        QCOMPARE(tidyPaths({".gitignore"}, ok), QStringList{".gitignore"});
+        QVERIFY(ok);
+        for (const auto &name : {".git", ".git/config", ".GIT/hooks", ".gitmodules", ".gitattributes",
+                                 ".gitignore/x", "a/.git/config"}) {
+            tidyPaths({name}, ok);
+            QVERIFY2(!ok, name);
+        }
+    }
+    void deletionsAreNamed() {
+        const auto from = source("small");
+        QVERIFY(Workspaces::sample(from, "README.md", "Mine\n"));
+        const Workspaces spaces(dir->filePath("spaces"));
+        Space made;
+        QCOMPARE(spaces.prepare(from, "job-1", made), Refusal::none);
+        QVERIFY(QFile::remove(made.tree + "/README.md"));
+        write(made.tree + "/new.md", "Hi\n");
+        QCOMPARE(spaces.commit(made, "Swap"), Refusal::none);
+        const auto files = spaces.changed(made);
+        QVERIFY(files);
+        QCOMPARE(files->size(), 2);
+        for (const auto &file : spaces.added(made, *files)) {
+            QCOMPARE(file.deleted, file.file == "README.md");
+            QCOMPARE(file.lines.empty(), file.deleted);
+        }
+    }
     void samplesAreNotOffered() {
         {
             office::Store db(rulebook());

@@ -50,7 +50,7 @@ QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector
         QJsonArray lines;
         for (const auto &[number, text] : file.lines)
             lines.append(QJsonObject{{"line", number}, {"text", text}});
-        read.append(QJsonObject{{"file", file.file}, {"added", lines}});
+        read.append(QJsonObject{{"file", file.file}, {"added", lines}, {"deleted", file.deleted}});
     }
     return {{"ask", "review"}, {"questions", asked}, {"change", read}};
 }

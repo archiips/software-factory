@@ -1,9 +1,9 @@
 #include "jobs.hpp"
 #include <QTimer>
 namespace live {
-Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook)
+Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook, std::vector<Maker> hands)
     : database(std::move(path)), root(std::move(folder)), program(std::move(agent)),
-      rules(std::move(rulebook)) {
+      rules(std::move(rulebook)), makers(std::move(hands)) {
     worker.moveToThread(&thread);
     thread.start();
 }
@@ -16,7 +16,7 @@ void Jobs::open() {
     QTimer::singleShot(0, &worker, [this] {
         QVariantMap first;
         try {
-            crew = std::make_unique<Crew>(database, root, program, rules);
+            crew = std::make_unique<Crew>(database, root, program, rules, makers);
             connect(
                 crew.get(), &Crew::changed, this,
                 [this](const QVariantMap &state) {
@@ -63,6 +63,9 @@ void Jobs::ask(std::function<void(Crew &)> body) {
         });
     });
 }
+void Jobs::hire(QString maker) {
+    ask([maker](Crew &c) { c.hire(maker); });
+}
 void Jobs::look() {
     if (opened)
         ask([](Crew &c) { c.look(); });
@@ -80,9 +83,6 @@ void Jobs::add(QVariantMap job) {
 }
 void Jobs::start() {
     ask([](Crew &c) { c.start(); });
-}
-void Jobs::allow(int together) {
-    ask([together](Crew &c) { c.allow(together); });
 }
 void Jobs::pause(int id) {
     ask([id](Crew &c) { c.pause(id); });

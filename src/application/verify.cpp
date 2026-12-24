@@ -162,7 +162,7 @@ void Crew::examine(Work &w) {
     review.who = who;
     review.questions = questions;
     review.change = change;
-    review.errand = std::make_unique<Errand>(agent, reviewTask(questions, change));
+    review.errand = std::make_unique<Errand>(runtime(w.maker), reviewTask(questions, change));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
 }
@@ -183,6 +183,8 @@ void Crew::reviewed(int id, int turn, bool ok) {
         round.push_back(
             finding(*w, q.rule, q.part, answer.result, review.who, answer.note, answer.places));
     }
+    if (const auto said = review.errand->trouble(); !said.isEmpty())
+        trouble = said;
     review.errand.release()->deleteLater();
     judge(round);
     store.note(id, review.who, ok && same ? "checked" : "could not check");

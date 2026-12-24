@@ -1,0 +1,37 @@
+#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = debug ]; then
+  cat <<'END'
+{"models":[
+{"slug":"big","display_name":"Big","description":"Most capable.","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"},{"effort":"ultra"}]},
+{"slug":"old","display_name":"Old","description":"Previous generation.","visibility":"list","supported_reasoning_levels":[{"effort":"low"}]},
+{"slug":"secret","display_name":"Secret","description":"Hidden.","visibility":"hide","supported_reasoning_levels":[{"effort":"low"}]}]}
+END
+  exit 0
+fi
+echo "$*" >> "$here/calls"
+ask=$(cat)
+say() {
+  printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\n{"type":"turn.completed"}\n' "$1"
+}
+case "$ask" in
+*"You are Chief. Read"*)
+  [ -f README.md ] || exit 3
+  say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"big\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
+  ;;
+*"You review"*)
+  all=
+  for key in $(printf '%s' "$ask" | sed -n 's/.*"key": "\([^"]*\)".*/\1/p'); do
+    all="$all${all:+,}{\\\"key\\\":\\\"$key\\\",\\\"answer\\\":\\\"met\\\",\\\"note\\\":\\\"Fine\\\",\\\"places\\\":[]}"
+  done
+  say "{\\\"findings\\\":[$all]}"
+  ;;
+*)
+  if [ "$(cat "$here/work")" = limit ]; then
+    printf '{"type":"error","message":"You have hit your usage limit"}\n'
+    exit 1
+  fi
+  echo Open > hours.md
+  say '{\"done\":true,\"summary\":\"I listed the hours.\"}'
+  ;;
+esac

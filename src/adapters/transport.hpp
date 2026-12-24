@@ -20,7 +20,8 @@ class Transport final : public QObject {
     explicit Transport(QObject *parent = nullptr);
     ~Transport() override;
     Q_DISABLE_COPY_MOVE(Transport)
-    void launch(const QString &, const QStringList &, const QString &, const QStringList &extra = {});
+    void launch(const QString &, const QStringList &, const QString &, const QStringList &extra = {},
+                int patience = 120000);
     bool send(const QJsonObject &);
     void stop();
   signals:

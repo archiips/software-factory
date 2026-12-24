@@ -26,7 +26,7 @@ Transport::Transport(QObject *parent) : QObject(parent) {
     });
 }
 void Transport::launch(const QString &binary, const QStringList &args, const QString &cwd,
-                       const QStringList &extra) {
+                       const QStringList &extra, int patience) {
     QProcessEnvironment env;
     for (auto key : {"HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "__CF_USER_TEXT_ENCODING"})
         if (qEnvironmentVariableIsSet(key))
@@ -38,7 +38,7 @@ void Transport::launch(const QString &binary, const QStringList &args, const QSt
     process.setWorkingDirectory(cwd);
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start(binary, args);
-    timeout.start(120000);
+    timeout.start(patience);
 }
 bool Transport::send(const QJsonObject &o) {
     if (stopping || closed || process.state() != QProcess::Running)

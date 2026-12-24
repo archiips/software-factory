@@ -11,7 +11,8 @@ void Crew::talk(const QJsonObject &task, bool planning) {
     chief.turn = ++turns;
     chief.planning = planning;
     hitch.clear();
-    chief.errand = std::make_unique<Errand>(agent, task);
+    chief.errand = std::make_unique<Errand>(runtime(hired()), task,
+                                            planning && !hired().isEmpty() ? home(project) : QString());
     connect(chief.errand.get(), &Errand::finished, this,
             [this, turn = chief.turn](bool ok) { heard(turn, ok); });
 }
@@ -36,7 +37,7 @@ void Crew::propose(const QString &goal, const QStringList &limits) {
     const auto wish = goal.trimmed().left(1000);
     if (const auto clean = begin(wish, limits)) {
         plan = Plan{wish, *clean, {}, {}, {}, 0, false};
-        talk(planTask(wish, *clean, people()), true);
+        talk(planTask(wish, *clean, people(), models[hired()]), true);
         keepPlan();
     }
     publish();
@@ -60,17 +61,19 @@ void Crew::heard(int turn, bool ok) {
     if (!chief.planning) {
         if (ok)
             update = readUpdate(errand->answers(), chief.facts);
-        else
+        else if (hitch = errand->trouble(); hitch.isEmpty())
             hitch = "Chief stopped before answering. Try again.";
         return publish();
     }
     auto made = ok ? readPlan(errand->answers(), people()) : std::nullopt;
     if (made && plan) {
+        for (auto &draft : made->jobs)
+            fit(draft, models[hired()]);
         made->goal = plan->goal;
         made->limits = plan->limits;
         plan = made;
         ++plans;
-    } else
+    } else if (hitch = errand->trouble(); hitch.isEmpty())
         hitch = "Chief couldn't turn that into jobs. Try saying it another way.";
     keepPlan();
     publish();

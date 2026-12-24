@@ -149,7 +149,8 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
     static const QRegularExpression hunk("\\A@@ -\\S+ \\+(\\d+)");
     std::vector<Added> all;
     for (const auto &file : files) {
-        Added entry{file, {}};
+        const QFileInfo info(space.tree + "/" + file);
+        Added entry{file, {}, !info.exists() && !info.isSymLink()};
         const auto diff =
             git(space.tree, {"--literal-pathspecs", "diff", "--unified=0", "--no-color", "--no-renames",
                              "--no-ext-diff", "--no-textconv", space.base, "--", file});
@@ -268,6 +269,11 @@ Refusal Workspaces::accept(const Space &space) const {
     }
     return git(space.source, {"merge", "--quiet", "--ff-only", space.branch}).ok ? Refusal::none
                                                                                  : Refusal::failed;
+}
+bool Workspaces::peek(const QString &source, const QString &target) {
+    return git(source, {"clone", "--quiet", "--depth", "1", "--no-tags",
+                        "--template=", "file://" + source, target})
+        .ok;
 }
 bool Workspaces::sample(const QString &folder, const QString &file, const QByteArray &text) {
     if (QFileInfo::exists(folder + "/.git"))

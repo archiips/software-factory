@@ -1,6 +1,8 @@
 #include "errand.hpp"
+#include "review.hpp"
+#include "workspace.hpp"
 namespace live {
-Errand::Errand(const Runtime &agent, const QJsonObject &task) {
+Errand::Errand(const Runtime &agent, const QJsonObject &task, const QString &project) {
     connect(&pipe, &Transport::started, this, [this, task] {
         if (!pipe.send(task))
             pipe.stop();
@@ -16,6 +18,15 @@ Errand::Errand(const Runtime &agent, const QJsonObject &task) {
     connect(
         &pipe, &Transport::ended, this, [this](bool clean) { emit finished(clean && done); },
         Qt::QueuedConnection);
-    pipe.launch(agent.binary, agent.args, room.path());
+    auto where = room.path();
+    if (!project.isEmpty() && Workspaces::peek(project, where + "/project"))
+        where += "/project";
+    pipe.launch(agent.binary, agent.args, where, {}, agent.patience);
+}
+QString Errand::trouble() const {
+    for (const auto &frame : heard)
+        if (frame["type"].toString() == "trouble")
+            return plain(frame["text"].toString(), 200);
+    return {};
 }
 }

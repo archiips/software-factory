@@ -50,6 +50,9 @@ struct Work {
     QStringList contributors;
     QStringList expects;
     bool bug = false;
+    QString maker{};
+    QString model{};
+    QString effort{};
     bool operator==(const Work &) const = default;
 };
 struct Note {

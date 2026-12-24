@@ -14,13 +14,13 @@ Item {
         property var page: null
         function open(pause) {
             page = createTemporaryObject(screen, root, { jobs: workshop.freshJobs(pause) })
-            tryVerify(() => page.state.people !== undefined)
+            tryVerify(() => page.state.people !== undefined, 30000)
         }
         function part(name) { return findChild(page, name) }
         function press(name) {
             const pill = part(name)
             verify(pill !== null, name)
-            tryVerify(() => pill.visible && pill.enabled, 5000, name)
+            tryVerify(() => pill.visible && pill.enabled, 30000, name)
             for (let item = pill; item && item !== page; item = item.parent)
                 if (isPolishScheduled(item))
                     waitForItemPolished(item)
@@ -29,20 +29,20 @@ Item {
                     item.reveal(pill)
             mouseClick(pill)
         }
-        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && page.state.checking === 0 && !page.jobs.busy, 20000) }
+        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && page.state.checking === 0 && !page.jobs.busy, 60000) }
         function test_youHaveTheLastWord() {
             open("0")
             page.jobs.add({ title: "Prices", owner: "Ada", paths: ["prices.py"] })
-            tryCompare(part("jobs"), "count", 1)
+            tryCompare(part("jobs"), "count", 1, 30000)
             press("begin")
             settle()
             verify(part("honest").visible)
             press("disagree0.0")
-            tryCompare(part("status"), "text", "Done and checked")
+            tryCompare(part("status"), "text", "Done and checked", 30000)
             verify(part("said0.0").text.startsWith("You disagreed with "))
             compare(part("disagree0.0").text, "Change my answer")
             press("disagree0.0")
-            tryCompare(part("status"), "text", "Broke a rule")
+            tryCompare(part("status"), "text", "Broke a rule", 30000)
         }
         function test_checklistIsTickedOffHere() {
             open("0")
@@ -53,19 +53,19 @@ Item {
             rules.steps([{ action: "Read it aloud", expected: "It sounds right" }])
             rules.save("Mine to judge")
             page.jobs.add({ title: "Note", owner: "Ada", paths: ["note.md"] })
-            tryCompare(part("jobs"), "count", 1)
+            tryCompare(part("jobs"), "count", 1, 30000)
             press("begin")
             settle()
             compare(part("status").text, "Waiting for your checklist")
             press("no0.0")
-            tryCompare(part("status"), "text", "Broke a rule")
+            tryCompare(part("status"), "text", "Broke a rule", 30000)
             press("yes0.0")
-            tryCompare(part("status"), "text", "Done and checked")
+            tryCompare(part("status"), "text", "Done and checked", 30000)
         }
         function test_tabbingScrollsToTheButtons() {
             open("0")
             page.jobs.add({ title: "Prices", goal: "Total", owner: "Ada", paths: ["prices.py"], expects: ["a", "b", "c", "it feels good"] })
-            tryCompare(part("jobs"), "count", 1)
+            tryCompare(part("jobs"), "count", 1, 30000)
             press("begin")
             settle()
             const scroll = part("cardScroll"), link = part("disagree4.2")

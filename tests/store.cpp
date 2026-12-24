@@ -176,7 +176,9 @@ class StorageTests : public QObject {
             QVERIFY(legacy.open());
             QSqlQuery q(legacy);
             for (auto step :
-                 {"DROP TABLE findings", "DROP TRIGGER agreed", "ALTER TABLE works DROP COLUMN expects",
+                 {"DROP TRIGGER made", "ALTER TABLE works DROP COLUMN maker",
+                  "ALTER TABLE works DROP COLUMN model", "ALTER TABLE works DROP COLUMN effort",
+                  "DROP TABLE findings", "DROP TRIGGER agreed", "ALTER TABLE works DROP COLUMN expects",
                   "ALTER TABLE works DROP COLUMN bug", "PRAGMA user_version=9"})
                 QVERIFY2(q.exec(step), step);
         }

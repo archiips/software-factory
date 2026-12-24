@@ -118,7 +118,7 @@ FocusScope {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
-                        Copy { title: true; text: ask.thinking ? "Chief is splitting it up." : "What do you want done?" }
+                        Copy { title: true; text: ask.thinking ? "Chief is making a plan." : "What do you want done?" }
                         Place { project: page.state.project ?? ({}); projects: page.state.projects ?? []; fixed: ask.thinking; about: page.state.project?.real ? "Bots work in copies of it." : "A safe folder for trying things."; onPicked: id => ask.move(id); onMore: page.rulesWanted("") }
                     }
                 }
@@ -150,11 +150,11 @@ FocusScope {
                 Copy { objectName: "hitch"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.plan.trouble ?? "" }
                 Row {
                     spacing: 10
-                    Pill { objectName: "suggest"; primary: true; visible: !ask.thinking; enabled: ask.good; text: "Let Chief split it up"; onClicked: ask.tell(false) }
-                    Pill { objectName: "single"; visible: !ask.thinking; enabled: ask.good; text: "Make it one job"; onClicked: ask.tell(true) }
+                    Pill { objectName: "suggest"; primary: true; visible: !ask.thinking; enabled: ask.good; text: "Make a plan"; onClicked: ask.tell(false) }
+                    Link { objectName: "single"; anchors.verticalCenter: parent.verticalCenter; leftPadding: 6; visible: ask.good; text: "Skip Chief and write one job myself"; onClicked: ask.tell(true) }
                     Pill { objectName: "stop"; visible: ask.thinking; text: "Stop"; onClicked: page.jobs.dismiss() }
                 }
-                Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Chief is pretend for now. It splits at commas and \"and\"." }
+                Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.state.project?.maker ? "Chief reads the project, then picks the jobs, the bots and the model for each. This can take a minute." : "Chief decides if it's one job or several. It's pretend here, so it only splits at commas and \"and\"." }
             }
         }
     }
@@ -247,7 +247,7 @@ FocusScope {
                         id: editor
                         readonly property int turn: page.fresh
                         width: parent.width
-                        sourceComponent: JobForm { people: page.state.people; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
+                        sourceComponent: JobForm { people: page.state.people; models: page.state.project?.maker ? page.state.models ?? [] : []; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
                         onTurnChanged: { active = false; active = true }
                     }
                     Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the " + (page.state.project?.name ?? "") + " rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + (page.plan.own ? "." : ". Chief can't change those.") }

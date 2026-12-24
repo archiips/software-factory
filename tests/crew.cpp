@@ -14,7 +14,7 @@ class CrewTest final : public Bench {
         crew->addPractice();
         QCOMPARE(crew->state()["jobs"].toList().size(), 5);
         QCOMPARE(job(3)["behind"], QVariant("Write the welcome note"));
-        QCOMPARE(job(4)["hold"], QVariant(int(office::Hold::limit)));
+        QCOMPARE(job(5)["hold"], QVariant(int(office::Hold::limit)));
         crew->start();
         QCOMPARE(phase(1), int(Phase::running));
         QCOMPARE(phase(2), int(Phase::running));
@@ -163,13 +163,13 @@ class CrewTest final : public Bench {
         QCOMPARE(phase(1), int(Phase::queued));
         QCOMPARE(read(home("mine.txt")), QByteArray("mine"));
     }
-    void limitIsYours() {
+    void atMostThreeAtOnce() {
         open("300");
         for (const auto &name : {"a", "b", "c", "d"})
             add(name, "Write", "Ada", {QString(name) + ".md"});
         for (int wrong : {0, -1, 5})
             crew->allow(wrong);
-        QCOMPARE(crew->state()["limit"], QVariant(2));
+        QCOMPARE(crew->state()["limit"], QVariant(3));
         crew->allow(1);
         crew->start();
         QCOMPARE(crew->state()["running"], QVariant(1));
@@ -179,7 +179,7 @@ class CrewTest final : public Bench {
         QCOMPARE(crew->state()["running"], QVariant(3));
         QCOMPARE(phase(4), int(Phase::queued));
         open();
-        QCOMPARE(crew->state()["limit"], QVariant(1));
+        QCOMPARE(crew->state()["limit"], QVariant(3));
     }
     void widenWaitsForOthers() {
         add("Hours", "Write them and tidy up", "Ada", {"hours.md"});
@@ -241,7 +241,7 @@ class CrewTest final : public Bench {
                       {QCoreApplication::applicationDirPath() + "/practice_agent", {"300"}});
             jobs.addPractice();
             jobs.start();
-            QTRY_COMPARE(jobs.state()["running"].toInt(), 2);
+            QTRY_COMPARE(jobs.state()["running"].toInt(), 3);
             QTRY_VERIFY(!jobs.busy());
         }
         open();

@@ -16,11 +16,13 @@ class Jobs final : public QObject {
     QString root;
     Runtime program;
     QString rules;
+    std::vector<Maker> makers;
     bool opened = false;
     void ask(std::function<void(Crew &)>);
 
   public:
-    Jobs(QString path, QString folder, Runtime agent, QString rulebook = {});
+    Jobs(QString path, QString folder, Runtime agent, QString rulebook = {},
+         std::vector<Maker> hands = {});
     ~Jobs() override;
     Q_DISABLE_COPY_MOVE(Jobs)
     QVariantMap state() const {
@@ -32,10 +34,10 @@ class Jobs final : public QObject {
     Q_INVOKABLE void open();
     Q_INVOKABLE void look();
     Q_INVOKABLE void choose(QString project);
+    Q_INVOKABLE void hire(QString maker);
     Q_INVOKABLE void addPractice();
     Q_INVOKABLE void add(QVariantMap job);
     Q_INVOKABLE void start();
-    Q_INVOKABLE void allow(int together);
     Q_INVOKABLE void pause(int id);
     Q_INVOKABLE void resume(int id);
     Q_INVOKABLE void hand(int id, QString owner);

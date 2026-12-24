@@ -33,8 +33,10 @@ const QStringList &Crew::people() {
     static const QStringList names{"Ada", "Bo", "Cleo"};
     return names;
 }
-Crew::Crew(const QString &database, const QString &root, Runtime program, const QString &rules)
-    : store(database), spaces(root + "/jobs"), folder(root + "/practice"), agent(std::move(program)) {
+Crew::Crew(const QString &database, const QString &root, Runtime program, const QString &rules,
+           std::vector<Maker> hands)
+    : store(database), spaces(root + "/jobs"), folder(root + "/practice"), agent(std::move(program)),
+      makers(std::move(hands)) {
     if (!Workspaces::sample(folder, "README.md", "# Practice\n\nA safe place to try jobs.\n"))
         trouble = "The practice project could not be created.";
     folder = QFileInfo(folder).canonicalFilePath();
@@ -45,8 +47,6 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
     project = store.setting("project");
     if (std::ranges::find(sites, project, &office::Project::id) == sites.end())
         project = office::practiceProject();
-    if (const int saved = store.setting("limit").toInt(); saved >= 1 && saved <= most)
-        limit = saved;
     works = store.works();
     for (auto &w : works)
         if (w.phase == Phase::running) {
@@ -125,6 +125,39 @@ void Crew::settleIn() {
     clash.clear();
     recall();
     merged = QJsonDocument::fromJson(store.setting(slot("combined")).toUtf8()).object().toVariantMap();
+    learn();
+}
+QString Crew::hired() const {
+    const auto id = practising(project) ? QString() : store.setting(slot("maker"));
+    return std::ranges::find(makers, id, &Maker::id) == makers.end() ? QString() : id;
+}
+const Runtime &Crew::runtime(const QString &maker) const {
+    const auto known = std::ranges::find(makers, maker, &Maker::id);
+    return known == makers.end() ? agent : known->runtime;
+}
+void Crew::learn() {
+    const auto maker = hired();
+    if (maker.isEmpty() || scout || !models[maker].empty())
+        return;
+    scout = std::make_unique<Errand>(runtime(maker), QJsonObject{{"ask", "models"}});
+    connect(scout.get(), &Errand::finished, this, [this, maker](bool ok) {
+        if (ok)
+            models[maker] = readModels(scout->answers());
+        if (models[maker].empty())
+            trouble = std::ranges::find(makers, maker, &Maker::id)->name +
+                      " isn't answering. Check that it's installed and signed in.";
+        scout.release()->deleteLater();
+        publish();
+    });
+}
+void Crew::hire(const QString &maker) {
+    const bool known = std::ranges::find(makers, maker, &Maker::id) != makers.end();
+    if (practising(project) || chief.errand || (!maker.isEmpty() && !known))
+        return publish();
+    trouble.clear();
+    store.setting(slot("maker"), maker);
+    learn();
+    publish();
 }
 void Crew::look() {
     survey();
@@ -175,6 +208,10 @@ bool Crew::enlist(const std::vector<Draft> &drafts, bool planned) {
             w.paths = tidyPaths(draft.paths, ok);
             w.expects = draft.expects;
             w.bug = draft.bug;
+            auto choice = draft;
+            fit(choice, models[hired()]);
+            w.model = choice.model;
+            w.effort = choice.effort;
             w.id = store.add(w);
             if (planned && !plan->own)
                 store.note(w.id, "Chief", "suggested");
@@ -242,7 +279,6 @@ void Crew::allow(int together) {
     if (together < 1 || together > most)
         return;
     limit = together;
-    store.setting("limit", QString::number(limit));
     pump();
 }
 void Crew::pump() {
@@ -287,6 +323,8 @@ bool Crew::launch(int id) {
         space = made;
         w->space = name;
     }
+    if (!w->revision)
+        w->maker = w->project == project ? hired() : store.setting("maker:" + w->project);
     w->revision = revision;
     w->phase = Phase::running;
     w->ending = Ending::none;
@@ -304,14 +342,16 @@ bool Crew::launch(int id) {
     const auto rules = QString::fromStdString(policy::brief(book(*w).profile, scope(*w)));
     const QJsonObject task{{"title", w->title}, {"goal", w->goal},
                            {"rules", rules},    {"expects", QJsonArray::fromStringList(w->expects)},
-                           {"fixes", fixes},    {"paths", QJsonArray::fromStringList(w->paths)}};
+                           {"fixes", fixes},    {"paths", QJsonArray::fromStringList(w->paths)},
+                           {"model", w->model}, {"effort", w->effort}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
     });
     connect(pipe, &Transport::message, this, [this, id](const QJsonObject &frame) {
         const auto found = runs.find(id);
-        if (found == runs.end() || found->second.stopping)
+        const auto *w = find(id);
+        if (!w || found == runs.end() || found->second.stopping)
             return;
         const auto type = frame["type"].toString();
         if (type == "step") {
@@ -319,7 +359,11 @@ bool Crew::launch(int id) {
             log.append(frame["text"].toString().simplified().left(120));
             if (log.size() > 40)
                 log.removeFirst();
-        } else if (type == "done") {
+        } else if (type == "trouble")
+            found->second.trouble = plain(frame["text"].toString(), 200);
+        else if (type == "summary")
+            store.note(id, w->owner, "said: " + plain(frame["text"].toString(), 400));
+        else if (type == "done") {
             found->second.finished = frame["ok"].toBool();
             found->second.failed = !frame["ok"].toBool();
         }
@@ -328,8 +372,10 @@ bool Crew::launch(int id) {
     connect(
         pipe, &Transport::ended, this, [this, id](bool clean) { ended(id, clean); },
         Qt::QueuedConnection);
-    pipe->launch(agent.binary, agent.args, space->tree,
-                 {"FACTORY_DATA=" + space->data, "FACTORY_PORT=" + QString::number(space->port)});
+    const auto &hands = runtime(w->maker);
+    pipe->launch(hands.binary, hands.args, space->tree,
+                 {"FACTORY_DATA=" + space->data, "FACTORY_PORT=" + QString::number(space->port)},
+                 hands.patience);
     return true;
 }
 void Crew::ended(int id, bool clean) {
@@ -340,6 +386,10 @@ void Crew::ended(int id, bool clean) {
     const bool finished = found->second.finished && clean;
     const bool failed = found->second.failed;
     const bool stopping = found->second.stopping;
+    if (!found->second.trouble.isEmpty()) {
+        trouble = found->second.trouble;
+        flows.erase(w->project);
+    }
     found->second.pipe.release()->deleteLater();
     runs.erase(found);
     if (stopping || (!finished && !failed)) {
@@ -527,7 +577,10 @@ void Crew::accept() {
     const auto space = spaces.find(merged["space"].toString());
     if (!space)
         return;
-    if (!practising(project)) {
+    if (!practising(project) && std::ranges::any_of(merged["jobs"].toList(), [&](const QVariant &id) {
+            const auto *w = find(id.toInt());
+            return !w || w->maker.isEmpty();
+        })) {
         trouble = "These bots are pretend, so their work can't be added to a real project.";
         return publish();
     }
@@ -585,6 +638,19 @@ QVariantMap Crew::state() const {
     int complete = 0;
     int running = 0;
     int checking = 0;
+    const auto maker = hired();
+    const auto named = [&](const QString &id) {
+        const auto known = std::ranges::find(makers, id, &Maker::id);
+        return known == makers.end() ? QString() : known->name;
+    };
+    QVariantList choices;
+    if (const auto known = models.find(maker); known != models.end())
+        for (const auto &m : known->second)
+            choices.append(
+                QVariantMap{{"id", m.id}, {"name", m.name}, {"about", m.about}, {"efforts", m.efforts}});
+    QVariantList hands;
+    for (const auto &m : makers)
+        hands.append(QVariantMap{{"id", m.id}, {"name", m.name}, {"company", m.company}});
     for (const auto &w : works) {
         if (w.project != project)
             continue;
@@ -618,6 +684,9 @@ QVariantMap Crew::state() const {
                                 {"strays", stray == strays.end() ? QStringList{} : stray->second},
                                 {"expects", w.expects},
                                 {"bug", w.bug},
+                                {"maker", w.revision ? named(w.maker) : named(maker)},
+                                {"model", w.model},
+                                {"effort", w.effort},
                                 {"standing", standing(w)},
                                 {"reviewer", reading == reviews.end() ? QString() : reading->second.who},
                                 {"proof", proof(w)},
@@ -637,7 +706,8 @@ QVariantMap Crew::state() const {
                                 {"name", site.name},
                                 {"folder", real ? site.folder : folder},
                                 {"real", real},
-                                {"ruled", ruled}};
+                                {"ruled", ruled},
+                                {"maker", site.id == project ? named(maker) : QString()}};
         if (site.id == project)
             here = place;
         places.append(place);
@@ -650,9 +720,10 @@ QVariantMap Crew::state() const {
             {"merged", merged},
             {"clash", clash},
             {"trouble", trouble},
+            {"makers", hands},
+            {"models", choices},
             {"flowing", flows.contains(project)},
             {"limit", limit},
-            {"most", most},
             {"waiting", waiting},
             {"complete", complete},
             {"checking", checking},

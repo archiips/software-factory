@@ -31,7 +31,8 @@ QStringList tidyPaths(const QStringList &paths, bool &ok) {
         const auto tidy = office::tidyPath(path.trimmed().toStdString());
         const auto name = tidy ? QString::fromStdString(*tidy) : QString();
         const auto parts = name.split('/');
-        if (name.isEmpty() || name.contains('\n') || name.startsWith(".git", Qt::CaseInsensitive) ||
+        if (name.isEmpty() || name.contains('\n') ||
+            (name.startsWith(".git", Qt::CaseInsensitive) && name != ".gitignore") ||
             parts.contains(".git", Qt::CaseInsensitive)) {
             ok = false;
             return paths;
@@ -50,13 +51,17 @@ Draft readDraft(const QVariantMap &map) {
     d.paths = words(map["paths"], 20, 200);
     d.expects = words(map["expects"], wishes, 200);
     d.bug = map["bug"].toBool();
+    d.model = plain(map["model"].toString(), 60);
+    d.effort = plain(map["effort"].toString(), 20);
+    d.why = plain(map["why"].toString(), 200);
     bool ok = false;
     d.paths = tidyPaths(d.paths, ok);
     return d;
 }
 QVariantMap showDraft(const Draft &d) {
     return {{"title", d.title}, {"goal", d.goal},       {"owner", d.owner},
-            {"paths", d.paths}, {"expects", d.expects}, {"bug", d.bug}};
+            {"paths", d.paths}, {"expects", d.expects}, {"bug", d.bug},
+            {"model", d.model}, {"effort", d.effort},   {"why", d.why}};
 }
 QString flaw(const Draft &d, const QStringList &people, const QStringList &limits) {
     if (d.title.isEmpty())
@@ -103,11 +108,33 @@ Draft sketch(const QString &goal, const QStringList &limits, const QString &owne
     }
     return d;
 }
-QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people) {
+QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
+                     const std::vector<Model> &models) {
+    QJsonArray choices;
+    for (const auto &m : models)
+        choices.append(QJsonObject{
+            {"id", m.id}, {"about", m.about}, {"efforts", QJsonArray::fromStringList(m.efforts)}});
     return {{"ask", "plan"},
+            {"models", choices},
             {"goal", goal},
             {"limits", QJsonArray::fromStringList(limits)},
             {"people", QJsonArray::fromStringList(people)}};
+}
+std::vector<Model> readModels(const std::vector<QJsonObject> &heard) {
+    std::vector<Model> models;
+    for (const auto &frame : heard)
+        if (frame["type"].toString() == "model" && models.size() < 12)
+            models.push_back({plain(frame["id"].toString(), 60), plain(frame["name"].toString(), 40),
+                              plain(frame["about"].toString(), 120),
+                              words(frame["efforts"].toVariant(), 6, 20)});
+    return models;
+}
+void fit(Draft &d, const std::vector<Model> &models) {
+    const auto known = std::ranges::find(models, d.model, &Model::id);
+    if (known == models.end())
+        d.model.clear();
+    if (known == models.end() || !known->efforts.contains(d.effort))
+        d.effort.clear();
 }
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people) {
     const auto told = [](const QJsonObject &frame) { return frame["type"].toString() == "plan"; };

@@ -5,6 +5,11 @@ Column {
     id: form
     required property var people
     property var job: ({})
+    property var models: []
+    property string engine: ""
+    property string effort: ""
+    property bool tuning: false
+    readonly property var picked: models.find(model => model.id === engine) ?? null
     property bool ready: false
     readonly property bool complete: name.text.trim() !== "" && files.text.trim() !== ""
     property string owner: ""
@@ -13,7 +18,7 @@ Column {
     signal submitted
     function read(): var {
         const list = (text, gap) => text.split(gap).map(part => part.trim()).filter(part => part)
-        return { title: name.text, goal: goal.text, owner: owner, paths: list(files.text, ","), expects: list(expects.text, "\n"), bug: bug }
+        return { title: name.text, goal: goal.text, owner: owner, paths: list(files.text, ","), expects: list(expects.text, "\n"), bug: bug, model: engine, effort: effort, why: engine === (job.model ?? "") && effort === (job.effort ?? "") ? job.why ?? "" : "" }
     }
     function changed(): void {
         if (ready)
@@ -27,6 +32,8 @@ Column {
         expects.text = (job.expects ?? []).join("\n")
         owner = job.owner ?? people[0]
         bug = job.bug ?? false
+        engine = job.model ?? ""
+        effort = job.effort ?? ""
         ready = true
     }
     Theme { id: theme }
@@ -66,5 +73,34 @@ Column {
     Line {
         label: "Done when"
         Lines { id: expects; objectName: "expects"; width: parent.width; placeholderText: "One thing per line. Each gets checked."; onEdited: form.changed(); onSubmitted: form.submitted() }
+    }
+    Line {
+        visible: form.models.length > 0
+        label: "Model"
+        Column {
+            width: parent.width
+            topPadding: 8
+            spacing: 6
+            Copy { objectName: "engine"; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: (form.picked ? form.picked.name + (form.effort ? ", " + form.effort + " thinking" : "") : "The usual one") + (form.job.why && form.engine === form.job.model ? ". " + form.job.why : "") }
+            Link { objectName: "tune"; visible: !form.tuning; text: "Change"; onClicked: form.tuning = true }
+            Flow {
+                visible: form.tuning
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: form.models
+                    Chip { required property var modelData; objectName: "model" + modelData.id; text: modelData.name; checked: form.engine === modelData.id; onClicked: { form.engine = modelData.id; if (!modelData.efforts.includes(form.effort)) form.effort = modelData.efforts[0]; form.changed() } }
+                }
+            }
+            Flow {
+                visible: form.tuning && form.picked !== null
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: form.picked?.efforts ?? []
+                    Chip { required property string modelData; objectName: "effort" + modelData; text: modelData; checked: form.effort === modelData; onClicked: { form.effort = modelData; form.changed() } }
+                }
+            }
+        }
     }
 }

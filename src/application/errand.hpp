@@ -12,7 +12,8 @@ class Errand final : public QObject {
     bool done = false;
 
   public:
-    Errand(const Runtime &agent, const QJsonObject &task);
+    Errand(const Runtime &agent, const QJsonObject &task, const QString &project = {});
+    QString trouble() const;
     const std::vector<QJsonObject> &answers() const {
         return heard;
     }

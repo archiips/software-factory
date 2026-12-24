@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 10);
+            require(v >= 0 && v <= 11);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -168,6 +168,14 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER rejudged BEFORE DELETE ON findings BEGIN SELECT "
                     "RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=10");
+            }
+            if (v < 11) {
+                sql("ALTER TABLE works ADD COLUMN maker TEXT NOT NULL DEFAULT ''");
+                sql("ALTER TABLE works ADD COLUMN model TEXT NOT NULL DEFAULT ''");
+                sql("ALTER TABLE works ADD COLUMN effort TEXT NOT NULL DEFAULT ''");
+                sql("CREATE TRIGGER made BEFORE UPDATE OF maker ON works WHEN OLD.rev<>0 AND "
+                    "NEW.maker<>OLD.maker BEGIN SELECT RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=11");
             }
         });
     } catch (...) {
@@ -335,25 +343,27 @@ int Store::add(const Work &w) {
     require(!w.title.trimmed().isEmpty() && !w.owner.isEmpty() && w.phase == Phase::queued);
     const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
     return sql("INSERT INTO works(project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,"
-               "result,expects,bug) VALUES(?,?,?,?,?,?,0,0,'','',?,?,?)",
+               "result,expects,bug,model,effort) VALUES(?,?,?,?,?,?,0,0,'','',?,?,?,?,?)",
                {w.project, w.title, text(w.goal), w.owner, text(w.paths.join('\n')), int(w.phase),
-                int(policy::Result::missing), text(w.expects.join('\n')), int(w.bug)})
+                int(policy::Result::missing), text(w.expects.join('\n')), int(w.bug), text(w.model),
+                text(w.effort)})
         .lastInsertId()
         .toInt();
 }
 void Store::save(const Work &w) {
     const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
-    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=? "
+    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=?,maker=? "
                 "WHERE id=?",
                 {w.owner, text(w.paths.join('\n')), int(w.phase), int(w.ending), w.revision,
-                 text(w.space), text(w.fingerprint), w.id})
+                 text(w.space), text(w.fingerprint), text(w.maker), w.id})
                 .numRowsAffected() == 1);
 }
 std::vector<Work> Store::works() const {
     std::vector<Work> result;
-    auto q =
-        sql("SELECT id,project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,expects,bug "
-            "FROM works ORDER BY id");
+    auto q = sql("SELECT "
+                 "id,project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,expects,bug,"
+                 "maker,model,effort "
+                 "FROM works ORDER BY id");
     while (q.next()) {
         const auto phase = q.value(6).toInt();
         const auto ending = q.value(7).toInt();
@@ -372,7 +382,10 @@ std::vector<Work> Store::works() const {
                q.value(10).toString(),
                {},
                q.value(11).toString().split('\n', Qt::SkipEmptyParts),
-               q.value(12).toBool()};
+               q.value(12).toBool(),
+               q.value(13).toString(),
+               q.value(14).toString(),
+               q.value(15).toString()};
         for (const auto &n : notes(w.id))
             if (n.event == "worked" && !w.contributors.contains(n.who))
                 w.contributors.append(n.who);

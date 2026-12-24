@@ -9,6 +9,7 @@ struct Runtime {
     QString binary;
     QStringList args{};
     bool guidance = true;
+    int patience = 120000;
 };
 using Locate = std::function<Runtime(Provider)>;
 QString testedClaude(const QString &versions);
