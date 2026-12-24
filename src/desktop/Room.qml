@@ -30,7 +30,7 @@ FocusScope {
     Plan { id: layout; tasks: room.tasks; current: room.current; onPageChanged: rig.fit() }
     Rig {
         id: rig
-        readonly property real home: room.low ? -17 : -13
+        readonly property real home: room.low ? 9 : -13
         width: room.width
         height: room.height
         left: room.leftGap + 58
@@ -39,7 +39,7 @@ FocusScope {
         bottom: room.bottomGap + 40
         points: layout.outline
         yaw: home
-        pitch: room.low ? 7 : 22
+        pitch: room.low ? 13 : 28
         Behavior on yaw { enabled: room.motion && room.gliding; NumberAnimation { duration: 620; easing.type: Easing.InOutCubic } }
         Behavior on pitch { enabled: room.motion && room.gliding; NumberAnimation { duration: 620; easing.type: Easing.InOutCubic } }
         Behavior on zoom { enabled: room.motion && room.gliding; NumberAnimation { duration: 480; easing.type: Easing.InOutCubic } }
@@ -49,7 +49,7 @@ FocusScope {
         gliding = true
         low = lower
         rig.yaw = Qt.binding(() => rig.home)
-        rig.pitch = Qt.binding(() => room.low ? 7 : 22)
+        rig.pitch = Qt.binding(() => room.low ? 13 : 28)
         rig.fit()
         flat?.fit()
     }
@@ -89,10 +89,10 @@ FocusScope {
         choose(reach.length ? reach[0].id : current + direction, true)
     }
     function turn(direction: int) {
-        const pages = rendered ? layout.pages : flat?.pages ?? []
-        const page = pages.findIndex(p => current >= p.start && current < p.start + p.count)
-        if (page >= 0 && pages[page + direction])
-            choose(pages[page + direction].start, true)
+        const pages = rendered ? layout.pages.map(p => p.ids) : (flat?.pages ?? []).map(p => Array.from({length: p.count}, (_, i) => p.start + i))
+        const next = pages[pages.findIndex(ids => ids.includes(current)) + direction]
+        if (next)
+            choose(next[0], true)
     }
     onCurrentChanged: {
         const station = layout.stations.find(s => s.id === current)

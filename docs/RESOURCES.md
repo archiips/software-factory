@@ -14,7 +14,7 @@ Reviewed 23 December 2026. Recheck version-sensitive interfaces before adopting 
 | How does Claude Code connect? | [Programmatic CLI](https://code.claude.com/docs/en/headless) · [SDK approval callback](https://platform.claude.com/docs/en/agent-sdk/user-input) | Distinguish streamed output from verified permission handling. |
 | How can other agents connect? | [Agent Client Protocol](https://agentclientprotocol.com/get-started/introduction) | Trial an optional adapter after native integrations. |
 | How should Qt run processes? | [QProcess](https://doc.qt.io/qt-6/qprocess.html) · [Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html) | Verify asynchronous I/O and user interaction. |
-| Can we distribute the office? | [Qt Quick 3D](https://doc.qt.io/qt-6/qtquick3d-index.html) | Check commercial or GPLv3 terms before adopting this module. |
+| Can we distribute the office? | [Qt Quick 3D](https://doc.qt.io/qt-6/qtquick3d-index.html) | Commercial or GPLv3. See the [open decision](LICENSING.md). |
 | What belongs in comments? | [Our standard](ENGINEERING.md) · [AI Engineer talk](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=489s) | Prefer executable constraints and short necessary rationale. |
 
 ## Policy implementation references

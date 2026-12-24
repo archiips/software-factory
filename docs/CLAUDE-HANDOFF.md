@@ -2,7 +2,7 @@
 
 ## Status
 
-The first assignment and the first two follow-up items below are done in the uncommitted tree. The user later replaced the circular boundaries with rounded tiles and asked for softer, less metallic bots. See the office sections of [Architecture](ARCHITECTURE.md) and [Build](BUILD.md). Still open: durable project and run IDs, seats that survive departures, and the Qt Quick 3D license review. The rest of this page is the original brief.
+The first assignment and the first two follow-up items below are done. The user later replaced the circular boundaries with rounded tiles and asked for softer, less metallic bots. See the office sections of [Architecture](ARCHITECTURE.md) and [Build](BUILD.md). Still open: durable project and run IDs, and the Qt Quick 3D license review. The rest of this page is the original brief.
 
 ## User priority
 

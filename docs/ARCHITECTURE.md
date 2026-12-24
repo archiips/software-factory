@@ -129,7 +129,7 @@ The first appearance of each project determines group order. Members retain rost
 | Glass.qml, Kit.qml, shaders | Illustrative monitor pictures, shared materials, floor and sky. |
 | Flat.qml | The 2D fallback, with its own paging and screen positions. |
 
-A page holds up to ten stations. Projects stay whole when they fit, and larger ones continue on the next page. This is a rendering budget, not a session limit. Each session has a rounded tile, and tiles of one project sit side by side. Seats have a fixed order, so adding a session at the end of a project does not move the bots before it relative to each other. Removing or inserting one earlier still shifts later seats. Projects are separated by open floor and staggered in depth.
+A page holds up to ten stations. Projects stay whole when they fit, and larger ones continue on the next page. This is a rendering budget, not a session limit. Each session has a rounded tile, and tiles of one project sit side by side. Back rows are offset by half a tile so their bots show between the ones in front. A session keeps its seat while the window is open, even when others join, leave or change order. A newcomer takes the lowest free seat. Seats move only when enough sessions leave to free a whole page. Seats are keyed by provider and native ID and are not saved between launches. Projects are separated by open floor and staggered in depth.
 
 The camera fits the tiles and bots on the page inside the space left by the sidebar and inspector, at any orbit and window size. Labels, clicks and accessibility bounds use the same projection as the scene. `tests/scene` compares it with Qt's own. Project names move or hide when they would cover a bot.
 

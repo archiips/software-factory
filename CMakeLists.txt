@@ -63,6 +63,8 @@ if(OFFICE_3D)
   list(TRANSFORM scene APPEND ".qml")
   qt_add_resources(Factory studio PREFIX "/qt/qml/Factory" BASE "${CMAKE_CURRENT_SOURCE_DIR}/src/desktop" FILES ${scene} ${models})
   target_compile_definitions(Factory PRIVATE OFFICE_3D)
+  qt_add_executable(portraits EXCLUDE_FROM_ALL tools/art/portraits.cpp)
+  target_link_libraries(portraits PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::Quick3D)
 endif()
 file(GLOB fonts RELATIVE "${CMAKE_SOURCE_DIR}" CONFIGURE_DEPENDS assets/fonts/*/*.ttf assets/fonts/*/*.otf assets/fonts/*/*.txt)
 if(NOT EXISTS "${CMAKE_SOURCE_DIR}/assets/fonts/pally/Pally-Bold.otf")
@@ -83,10 +85,16 @@ add_test(NAME controller COMMAND test_controller)
 file(GLOB_RECURSE first_party CONFIGURE_DEPENDS src/*.cpp src/*.hpp tests/*.cpp)
 add_custom_target(format_check COMMAND xcrun clang-format --dry-run --Werror ${first_party} VERBATIM)
 add_custom_target(tidy_check COMMAND bash "${CMAKE_SOURCE_DIR}/tools/tidy.sh" "${CMAKE_BINARY_DIR}" VERBATIM)
+if(OFFICE_3D)
+  set(terms "This package contains Qt Quick 3D (GPLv3 or commercial). Read docs/LICENSING.md before sharing it.")
+else()
+  set(terms "This package leaves out Qt Quick 3D. Read docs/LICENSING.md before sharing it.")
+endif()
 add_custom_target(package_local
   COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}" --prefix "${CMAKE_SOURCE_DIR}/out/phase02"
   COMMAND codesign --force --deep -s - "${CMAKE_SOURCE_DIR}/out/phase02/Factory.app"
   COMMAND codesign --verify --deep --strict "${CMAKE_SOURCE_DIR}/out/phase02/Factory.app"
+  COMMAND "${CMAKE_COMMAND}" -E echo "${terms}"
   DEPENDS Factory VERBATIM)
 add_library(adapters STATIC src/adapters/protocol.cpp src/adapters/transport.cpp)
 target_include_directories(adapters PUBLIC src/adapters)

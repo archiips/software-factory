@@ -16,5 +16,6 @@ for file in "$work"/*.glb; do
 done
 python3 "$root/tools/art/light.py" "$root/src/desktop/art/studio/studio.hdr"
 mkdir "$work/portraits"
-"$root/.tools/Qt/6.9.3/macos/bin/qml" "$root/tools/art/portraits.qml" -- "$work/portraits"
+cmake --build "$root/build/dev" --target portraits > /dev/null
+"$root/build/dev/portraits" "$root/tools/art/portraits.qml" "$work/portraits"
 cp "$work"/portraits/*.png "$root/src/desktop/art/studio/"

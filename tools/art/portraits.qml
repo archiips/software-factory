@@ -2,15 +2,11 @@ import QtQuick
 import QtQuick3D
 import "../../src/desktop"
 
-Window {
+Item {
     id: sheet
     property int shot: 0
-    readonly property string folder: Qt.application.arguments[Qt.application.arguments.length - 1]
-    width: 420
-    height: 420
-    visible: true
-    flags: Qt.Window | Qt.WindowStaysOnTopHint
-    color: "transparent"
+    width: 840
+    height: 840
     View3D {
         id: view
         anchors.fill: parent
@@ -48,27 +44,5 @@ Window {
             eulerRotation.y: -18
             scale: Qt.vector3d(1.02, 1.02, 1.02)
         }
-    }
-    Timer {
-        running: true
-        interval: 15000
-        onTriggered: {
-            console.error("Portraits stopped at picture " + sheet.shot + ". Keep the capture window visible and run this again.")
-            Qt.exit(1)
-        }
-    }
-    Timer {
-        id: shutter
-        running: true
-        interval: 600
-        onTriggered: view.grabToImage(result => {
-            result.saveToFile(sheet.folder + "/" + (sheet.shot === 6 ? "desk" : sheet.shot) + ".png")
-            if (sheet.shot === 6) {
-                Qt.quit()
-                return
-            }
-            ++sheet.shot
-            shutter.restart()
-        }, Qt.size(420, 420))
     }
 }

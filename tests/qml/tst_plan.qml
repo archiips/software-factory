@@ -31,6 +31,57 @@ Item {
                 before = spots
             }
         }
+        function crew(names, project) { return names.map(agent => ({agent, project: project || "Team", tone: 1})) }
+        function layout() {
+            const home = plan.stations[0]
+            return plan.stations.reduce((all, s) => Object.assign(all, {[s.task.agent]: [s.x - home.x, s.z - home.z, s.heading].map(n => n.toFixed(2)).join()}), {})
+        }
+        function test_departureKeepsSeats() {
+            plan.tasks = crew(["a", "b", "c", "d", "e"])
+            const before = layout()
+            plan.tasks = crew(["a", "c", "d", "e"])
+            const after = layout()
+            for (const name of ["a", "c", "d", "e"])
+                compare(after[name], before[name])
+            plan.tasks = crew(["new", "a", "c", "d", "e"])
+            const home = plan.stations.find(s => s.task.agent === "a")
+            const fresh = plan.stations.find(s => s.task.agent === "new")
+            compare([fresh.x - home.x, fresh.z - home.z, fresh.heading].map(n => n.toFixed(2)).join(), before.b)
+        }
+        function test_reorderKeepsSeats() {
+            plan.tasks = crew(["a", "b", "c"])
+            const spots = () => plan.stations.map(s => s.task.agent + s.x.toFixed(2) + s.z.toFixed(2)).sort()
+            const before = spots()
+            plan.tasks = crew(["c", "a", "b"])
+            compare(spots(), before)
+        }
+        function test_departuresFreePages() {
+            const names = Array.from({length: 23}, (_, i) => "agent" + i)
+            plan.tasks = crew(names)
+            compare(plan.pages.length, 3)
+            plan.tasks = crew(names.slice(15))
+            compare(plan.pages.length, 1)
+            compare(plan.stations.length, 8)
+            compare(new Set(plan.stations.map(s => s.x.toFixed(2) + "," + s.z.toFixed(2))).size, 8)
+        }
+        function test_headsStayVisible_data() {
+            return [{tag: "overview", yaw: -13, pitch: 28, most: 0.12}, {tag: "floor", yaw: 9, pitch: 13, most: 0.6}]
+        }
+        function test_headsStayVisible(data) {
+            rig.yaw = data.yaw
+            rig.pitch = data.pitch
+            for (const size of [2, 3, 4, 6, 8, 10]) {
+                fill([size])
+                const heads = plan.stations.map(s => rig.project(s.bot.x, 2.45, s.bot.z))
+                for (const a of heads)
+                    for (const b of heads)
+                        if (b.z > a.z) {
+                            const wide = Math.max(0, 1 - Math.abs(a.x - b.x) / (a.z + b.z))
+                            const tall = Math.max(0, 1 - Math.abs(a.y - b.y) / (a.z + b.z) / 0.8)
+                            verify(wide * tall <= data.most, size + " agents overlap by " + wide * tall)
+                        }
+            }
+        }
         function test_tilesStayApart_data() {
             return [{tag: "one", sizes: [1]}, {tag: "uneven", sizes: [7, 3]}, {tag: "three", sizes: [4, 2, 3]},
                     {tag: "six", sizes: [2, 1, 2, 1, 2, 2]}, {tag: "ten", sizes: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}]
@@ -47,8 +98,8 @@ Item {
         }
         function test_pages() {
             fill([6, 5, 23])
-            compare(plan.pages.map(p => p.count), [6, 5, 10, 10, 3])
-            compare(plan.pages.map(p => p.start), [0, 6, 11, 21, 31])
+            compare(plan.pages.map(p => p.ids.length), [6, 5, 10, 10, 3])
+            compare(plan.pages.map(p => p.ids[0]), [0, 6, 11, 21, 31])
             plan.current = 33
             compare(plan.page, 4)
             compare(plan.stations.map(s => s.id), [31, 32, 33])

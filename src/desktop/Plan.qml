@@ -10,42 +10,81 @@ QtObject {
     readonly property real aisle: 6.2
     readonly property var seats: [[0, 0], [1, 0], [0, -1], [1, -1], [2, 0], [2, -1], [0, -2], [1, -2], [2, -2], [3, 0]]
     readonly property var headings: [104, -74, -70, 102, 76, -106, 74, -102, 100, -78]
-    readonly property var teams: {
-        const found = []
-        for (let start = 0, end; start < tasks.length; start = end) {
-            end = start + 1
-            while (end < tasks.length && tasks[end].project === tasks[start].project)
-                ++end
-            for (let from = start; from < end; from += budget)
-                found.push({project: tasks[start].project, start: from, count: Math.min(budget, end - from), total: end - start})
+    readonly property var ledger: ({})
+    readonly property var chairs: {
+        const present = new Map()
+        tasks.forEach((task, id) => {
+            const crew = present.get(task.project) ?? new Map()
+            let name = task.agent ?? "Agent"
+            while (crew.has(name))
+                name += "+"
+            present.set(task.project, crew.set(name, id))
+        })
+        const result = Array(tasks.length)
+        for (const project of Object.keys(ledger))
+            if (!present.has(project))
+                delete ledger[project]
+        for (const [project, crew] of present) {
+            const limit = Math.ceil(crew.size / budget) * budget
+            const kept = [...ledger[project] ?? []].filter(([name, seat]) => crew.has(name) && seat < limit)
+            const seated = new Map(kept)
+            const taken = new Set(seated.values())
+            let free = 0
+            for (const [name, id] of crew) {
+                if (!seated.has(name)) {
+                    while (taken.has(free))
+                        ++free
+                    taken.add(free)
+                    seated.set(name, free)
+                }
+                result[id] = seated.get(name)
+            }
+            ledger[project] = seated
         }
-        return found
+        return result
+    }
+    readonly property var teams: {
+        const found = new Map()
+        tasks.forEach((task, id) => {
+            const part = Math.floor(chairs[id] / budget)
+            const parts = found.get(task.project) ?? []
+            parts[part] = [...parts[part] ?? [], id]
+            found.set(task.project, parts)
+        })
+        return [...found].reduce((all, [project, parts]) => {
+            const total = parts.reduce((sum, ids) => sum + ids.length, 0)
+            return all.concat(parts.filter(ids => ids).map(ids => ({project, ids, total})))
+        }, [])
     }
     readonly property var pages: {
         const found = []
         let room = 0
         for (const team of teams) {
-            if (team.count > room) {
-                found.push({start: team.start, count: 0, teams: []})
+            if (team.ids.length > room) {
+                found.push({ids: [], teams: []})
                 room = budget
             }
             const last = found[found.length - 1]
             last.teams.push(team)
-            last.count += team.count
-            room -= team.count
+            last.ids.push(...team.ids)
+            room -= team.ids.length
         }
         return found
     }
-    readonly property int page: Math.max(0, pages.findIndex(p => current >= p.start && current < p.start + p.count))
+    readonly property int page: Math.max(0, pages.findIndex(p => p.ids.includes(current)))
     readonly property var groups: {
         const shown = pages[page]?.teams ?? []
         const across = shown.length < 4 ? shown.length : Math.ceil(shown.length / 2)
         const shapes = shown.map(team => {
-            const spots = seats.slice(0, team.count).map(s => ({x: s[0] * (tile.x + gap), z: s[1] * (tile.y + gap)}))
+            const spots = team.ids.map(id => {
+                const chair = chairs[id] % budget
+                const [across, along] = seats[chair]
+                return {id, chair, x: (across + (along % 2 ? 0.5 : 0)) * (tile.x + gap), z: along * (tile.y + gap)}
+            })
             const xs = spots.map(s => s.x)
             const zs = spots.map(s => s.z)
             const mid = {x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2}
-            return {team, spots: spots.map(s => ({x: s.x - mid.x, z: s.z - mid.z})), wide: Math.max(...xs) - mid.x + tile.x / 2, deep: Math.max(...zs) - mid.z + tile.y / 2}
+            return {team, spots: spots.map(s => ({id: s.id, chair: s.chair, x: s.x - mid.x, z: s.z - mid.z})), wide: Math.max(...xs) - mid.x + tile.x / 2, deep: Math.max(...zs) - mid.z + tile.y / 2}
         })
         const result = []
         let behind = 0
@@ -60,7 +99,7 @@ QtObject {
                 return {shape, x: at, z: behind + depth}
             })
             for (const p of placed)
-                result.push({project: p.shape.team.project, total: p.shape.team.total, start: p.shape.team.start, x: p.x - (x - aisle) / 2, z: p.z, wide: p.shape.wide, deep: p.shape.deep, spots: p.shape.spots})
+                result.push({project: p.shape.team.project, total: p.shape.team.total, x: p.x - (x - aisle) / 2, z: p.z, wide: p.shape.wide, deep: p.shape.deep, spots: p.shape.spots})
             behind -= deep * 2 + aisle
         }
         return result
@@ -68,22 +107,22 @@ QtObject {
     readonly property var stations: {
         const result = []
         for (const group of groups)
-            group.spots.forEach((spot, i) => {
-                const near = (across, along) => seats.slice(0, group.spots.length).some(s => s[0] === seats[i][0] + across && s[1] === seats[i][1] + along)
-                const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(c => near(c[0], 0) || near(0, c[1]) ? 0.28 : 1.15)
-                const id = group.start + i
+            for (const spot of group.spots) {
+                const covered = (x, z) => group.spots.some(o => Math.abs(spot.x + x - o.x) < tile.x / 2 && Math.abs(spot.z + z - o.z) < tile.y / 2)
+                const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => covered(x * (tile.x / 2 + 0.3), z * (tile.y / 2 - 0.3)) || covered(x * (tile.x / 2 - 0.3), z * (tile.y / 2 + 0.3)) ? 0.28 : 1.15)
+                const id = spot.id
                 const task = tasks[id]
                 if (!task)
-                    return
-                const heading = headings[i % headings.length]
+                    continue
+                const heading = headings[spot.chair]
                 const x = group.x + spot.x
                 const z = group.z + spot.z
                 const ahead = Qt.vector2d(Math.sin(heading * Math.PI / 180), Math.cos(heading * Math.PI / 180))
                 const seat = ahead.times(-0.62)
                 const front = Qt.vector2d(-ahead.x * 1.45, 0.95)
                 const stand = task.tone === 0 ? front : seat
-                result.push({id, task, x, z, heading, ahead, seat, front, corners, look: i + groups.indexOf(group) * 2, bot: {x: x + stand.x, z: z + stand.y}})
-            })
+                result.push({id, task, x, z, heading, ahead, seat, front, corners, look: spot.chair + groups.indexOf(group) * 2, bot: {x: x + stand.x, z: z + stand.y}})
+            }
         return result
     }
     readonly property var outline: {
