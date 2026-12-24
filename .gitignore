@@ -23,3 +23,4 @@ CMakeUserPresets.json
 *.sqlite-*
 phase01.png
 assets/fonts/pally/
+graphify-out/

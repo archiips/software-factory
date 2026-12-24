@@ -46,15 +46,64 @@ Item {
             board.office = true
             compare(board.current, 3)
         }
+        function flat() { return findChild(board, "flat") }
+        function test_projectGrouping() {
+            board.current = 1
+            board.projects = ({"Relay #7": "Build"})
+            compare(flat().rows.length, 2)
+            compare(flat().rows[0].project, "Unassigned")
+            compare(flat().rows[1].project, "Build")
+            compare(flat().rows[1].total, 3)
+            compare(board.tasks[3].index, 1)
+            compare(board.current, 3)
+            compare(flat().clusters, true)
+            board.projects = ({})
+            compare(board.current, 1)
+        }
+        function test_zoom() {
+            const view = flat(), station = seat(1)
+            const x = station.x + station.width / 2, y = station.y + 2
+            mouseWheel(view, x, y, 0, 120)
+            tryVerify(() => view.zoom > 1)
+            fuzzyCompare(station.x + station.width / 2, x, 1)
+            fuzzyCompare(station.y + 2 * view.zoom, y, 1)
+            mouseClick(station)
+            compare(board.current, 1)
+            view.magnify(9, x, y)
+            compare(view.zoom, 2.4)
+            const before = view.panX
+            mouseDrag(view, view.width / 2, view.height / 2, 60, 20)
+            verify(view.panX > before)
+            findChild(board, "fit").clicked()
+            compare(view.zoom, 1)
+            compare(view.panX, 0)
+            compare(view.panY, 0)
+        }
+        function test_largeRoster() {
+            fill(37)
+            findChild(board, "room").forceActiveFocus()
+            compare(flat().places.length, 10)
+            keyClick(Qt.Key_PageDown)
+            compare(board.current, 10)
+            compare(flat().page, 1)
+            board.current = 36
+            compare(flat().page, 3)
+            verify(seat(36) !== null)
+            compare(flat().places.length, 7)
+            keyClick(Qt.Key_PageUp)
+            compare(board.current, 20)
+            fill(2)
+            compare(flat().page, 0)
+        }
         function test_keyboard() {
             let room = findChild(board, "room")
             room.forceActiveFocus()
             keyClick(Qt.Key_Right)
             compare(board.current, 1)
             keyClick(Qt.Key_Down)
-            compare(board.current, 1 + room.columns)
+            compare(board.current, 1 + flat().columns)
             keyClick(Qt.Key_Down)
-            compare(board.current, 1 + room.columns)
+            compare(board.current, 1 + flat().columns)
             keyClick(Qt.Key_Up)
             keyClick(Qt.Key_Left)
             keyClick(Qt.Key_Left)

@@ -96,3 +96,41 @@ The service first validates scope, origin, attempt order, evaluator version and 
 | tests | Synthetic fixtures, CTest, Qt Test and Qt Quick Test. Run without credentials by default. |
 
 Check dependency direction in the build graph and header includes. On shutdown disable intents, retire epochs, stop owned processes, drain queued results and close storage on its owner thread. Preserve genuinely uncertain outcomes.
+
+## Project grouping in the office preview
+
+```mermaid
+flowchart LR
+    R[Roster] --> B[Board]
+    S[Sample project assignments] --> B
+    B --> L[Sectioned session list]
+    B --> G[Project groups and page selection]
+    G --> P[Visible station positions]
+    P --> D[Labels and flat fallback]
+    P --> V[Optional animated View3D]
+    L --> C[Shared selection]
+    D --> C
+    C --> G
+    C --> I[Inspector]
+```
+
+The sample assigns project names by provider and native ID. Unmatched sessions stay Unassigned. Real adapters still use Live checks. Before integrating them, supply durable project and session IDs from the application layer. Never infer membership from task text, current ordering or provider alone.
+
+The first appearance of each project determines group order. Members retain roster order within a group. The sidebar and room share the same ordered selection and status text. Page Up and Page Down move between pages, and selecting any sidebar session reveals its page. Motion has no authority over session state.
+
+### Office scene
+
+| File | Responsibility |
+| --- | --- |
+| Plan.qml | Turns the ordered roster into pages, project groups and seats. No rendering. |
+| Rig.qml | Camera maths: fit, orbit, zoom, pan, projection to the screen and back to the floor. No rendering. |
+| Room.qml | Input, labels, hit testing and accessibility. Loads the scene, or the flat view when it is absent. |
+| Studio.qml, Station.qml, Worker.qml, Bench.qml | The optional View3D, its tiles, bots and desks. |
+| Glass.qml, Kit.qml, shaders | Illustrative monitor pictures, shared materials, floor and sky. |
+| Flat.qml | The 2D fallback, with its own paging and screen positions. |
+
+A page holds up to ten stations. Projects stay whole when they fit, and larger ones continue on the next page. This is a rendering budget, not a session limit. Each session has a rounded tile, and tiles of one project sit side by side. Seats have a fixed order, so adding a session at the end of a project does not move the bots before it relative to each other. Removing or inserting one earlier still shifts later seats. Projects are separated by open floor and staggered in depth.
+
+The camera fits the tiles and bots on the page inside the space left by the sidebar and inspector, at any orbit and window size. Labels, clicks and accessibility bounds use the same projection as the scene. `tests/scene` compares it with Qt's own. Project names move or hide when they would cover a bot.
+
+The waiting bot steps out from its desk and waves. A running bot types. Finished, failed, stopped and disconnected bots hold a still pose. The scene stops redrawing when nothing is waiting or running, when motion is paused, or when the office is hidden.

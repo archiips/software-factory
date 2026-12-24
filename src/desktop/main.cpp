@@ -19,6 +19,9 @@ int main(int argc, char *argv[]) {
     bool probe = empty || app.arguments().contains("--probe");
     if (probe)
         QStandardPaths::setTestModeEnabled(true);
+#ifdef OFFICE_3D
+    app.setProperty("office3D", !app.arguments().contains("--flat"));
+#endif
     QString view = app.arguments().contains("--show-live")     ? "live"
                    : app.arguments().contains("--show-office") ? "office"
                                                                : "list";
@@ -44,6 +47,7 @@ int main(int argc, char *argv[]) {
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
+                                     {"use3D", app.property("office3D").toBool()},
                                      {"view", view}});
         engine.loadFromModule("Factory", "Main");
         if (engine.rootObjects().isEmpty())

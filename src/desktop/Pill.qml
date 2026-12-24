@@ -12,7 +12,7 @@ Button {
     Keys.onReturnPressed: clicked()
     background: Rectangle {
         radius: height / 2
-        color: pill.primary ? (pill.hovered ? "#33373f" : theme.ink) : (pill.hovered ? "#ffffff" : "transparent")
+        color: pill.primary ? (pill.hovered ? theme.quiet : theme.ink) : (pill.hovered ? theme.panel : "transparent")
         border.color: pill.primary ? "transparent" : "#b4b8bf"
         Rectangle {
             visible: pill.visualFocus
@@ -20,14 +20,14 @@ Button {
             anchors.margins: -4
             radius: height / 2
             color: "transparent"
-            border.color: theme.focus
+            border.color: theme.focusRing
             border.width: 2
         }
     }
     contentItem: Copy {
         text: pill.text
         font.weight: Font.Medium
-        color: pill.primary ? "#ffffff" : theme.ink
+        color: pill.primary ? theme.panel : theme.ink
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

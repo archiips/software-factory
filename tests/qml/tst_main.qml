@@ -19,6 +19,17 @@ Item {
     TestCase {
         name: "Switcher"
         when: windowShown
+        function test_appearance() {
+            let toggle = findChild(main.contentItem, "appearance")
+            let before = main.darkMode
+            let previousColor = toggle.contentItem.color.toString()
+            toggle.clicked()
+            compare(main.darkMode, !before)
+            verify(toggle.contentItem.color.toString() !== previousColor)
+            compare(toggle.text, main.darkMode ? "Light mode" : "Dark mode")
+            toggle.clicked()
+            compare(toggle.contentItem.color.toString(), previousColor)
+        }
         function test_switchingLocksDuringRun() {
             tryVerify(() => findChild(main.contentItem, "tab2") !== null)
             let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab2")

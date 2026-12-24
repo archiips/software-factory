@@ -6,9 +6,11 @@ Window {
     id: shell
     required property var controller
     required property var panel
+    property bool use3D: false
     required property string view
-    width: 1040
-    height: 660
+    property bool darkMode: Qt.application.arguments.includes("--dark")
+    width: Math.max(920, Math.min(1280, Screen.desktopAvailableWidth - 64))
+    height: Math.max(600, Math.min(820, Screen.desktopAvailableHeight - 82))
     minimumWidth: 920
     minimumHeight: 600
     visible: true
@@ -17,16 +19,18 @@ Window {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#e9edf2" }
-            GradientStop { position: 0.5; color: "#f4f6f9" }
-            GradientStop { position: 1; color: "#fbfbfa" }
+            GradientStop { position: 0; color: theme.dark ? "#20212a" : "#fdfcfb" }
+            GradientStop { position: 0.5; color: theme.dark ? "#1c1d25" : "#faf9f7" }
+            GradientStop { position: 1; color: theme.dark ? "#14151b" : "#f3f2f0" }
         }
     }
-    Bot { x: 40; y: 20; height: 26; shell: theme.shells[5] }
-    Copy { x: 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
-    Copy { anchors.right: parent.right; anchors.rightMargin: 40; y: 25; text: shell.view === "live" ? "Live agents" : "Sample data"; color: theme.quiet }
     Board {
         visible: shell.view !== "live"
+        use3D: shell.use3D
+        projects: ({
+            "Orbit #7": "Storefront", "Relay #7": "Storefront", "Relay #9": "Storefront",
+            "Orbit #8": "Design system", "Orbit #10": "Design system", "Relay #11": "Design system"
+        })
         office: shell.view === "office"
         anchors.fill: parent
         sessions: shell.controller.sessions
@@ -38,6 +42,18 @@ Window {
         visible: shell.view === "live"
         anchors.fill: parent
         panel: shell.panel
+    }
+    Image { x: shell.view === "office" ? 22 : 38; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
+    Copy { x: shell.view === "office" ? 62 : 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
+    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : "Sample data"; color: theme.quiet }
+    Glyph {
+        objectName: "appearance"
+        anchors.right: parent.right
+        anchors.rightMargin: 20
+        y: 14
+        text: shell.darkMode ? "Light mode" : "Dark mode"
+        drawing: shell.darkMode ? "M10 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M10 1.8v1.4 M10 16.8v1.4 M1.8 10h1.4 M16.8 10h1.4 M4.2 4.2l1 1 M14.8 14.8l1 1 M4.2 15.8l1-1 M14.8 5.2l1-1" : "M16.5 11.8A7 7 0 1 1 8.2 3.5a5.6 5.6 0 0 0 8.3 8.3z"
+        onClicked: shell.darkMode = !shell.darkMode
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -71,11 +87,11 @@ Window {
                     onClicked: shell.view = modelData[1]
                     background: Rectangle {
                         radius: 20
-                        color: tab.current ? theme.ink : tab.hovered ? "#eef1f5" : "transparent"
-                        border.color: tab.visualFocus ? theme.focus : "transparent"
+                        color: tab.current ? theme.ink : tab.hovered ? theme.floor : "transparent"
+                        border.color: tab.visualFocus ? theme.focusRing : "transparent"
                         border.width: 2
                     }
-                    contentItem: Copy { text: tab.text; font.weight: Font.Medium; color: tab.current ? "#ffffff" : theme.ink; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Copy { text: tab.text; font.weight: Font.Medium; color: tab.current ? theme.panel : theme.ink; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
             }
         }
