@@ -252,11 +252,13 @@ FocusScope {
         Copy { visible: root.wide; anchors.right: parent.right; anchors.rightMargin: 18; y: 17; text: root.tasks.length; color: theme.quiet }
     }
     Rectangle {
+        id: card
         visible: root.office
         anchors.right: parent.right
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 16
+        readonly property bool tight: root.width < 1150
+        anchors.bottomMargin: tight ? 84 : 16
         width: 316
         height: brief.height + 26
         radius: 18
@@ -265,13 +267,14 @@ FocusScope {
         border.color: theme.line
         Column {
             id: brief
+            objectName: "brief"
             x: 16
             y: 13
             width: parent.width - 32
             spacing: 3
             Copy { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: root.selected?.job ?? root.notice }
             Copy { visible: root.selected !== null; width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: root.selected?.tone === 0 ? theme.attention : root.selected?.tone === 3 ? theme.danger : theme.quiet; text: root.selected ? root.selected.status + ", " + root.selected.agent : "" }
-            Copy { visible: root.selected !== null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.selected.reason : "" }
+            Copy { visible: root.selected !== null && !card.tight; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.selected.reason : "" }
             Facts { width: parent.width; topPadding: 4; full: false; task: root.selected; onOpened: root.proving = true }
         }
     }
@@ -389,7 +392,7 @@ FocusScope {
     Rectangle {
         id: details
         objectName: "details"
-        readonly property bool compact: height < 400
+        readonly property bool compact: height < 480
         visible: root.plain
         anchors.left: list.right
         anchors.leftMargin: 28

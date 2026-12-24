@@ -14,7 +14,14 @@ View3D {
     readonly property bool lively: motion && visible && stations.some(s => s.task.tone < 2)
     FrameAnimation {
         running: studio.lively
-        onTriggered: studio.time += Math.min(0.05, frameTime)
+        property real pending: 0
+        onTriggered: {
+            pending += Math.min(0.05, frameTime)
+            if (pending < 0.03)
+                return
+            studio.time += pending
+            pending = 0
+        }
     }
     environment: SceneEnvironment {
         backgroundMode: SceneEnvironment.Color

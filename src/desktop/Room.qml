@@ -16,6 +16,9 @@ FocusScope {
     property bool keyed: false
     property bool gliding: false
     property bool explored: false
+    readonly property bool occupied: visible && tasks.length > 0
+    property bool entered: false
+    onOccupiedChanged: if (occupied) entered = true
     readonly property var scene: studio.item
     readonly property Flat flat: still.item as Flat
     readonly property bool rendered: studio.status === Loader.Ready
@@ -121,7 +124,7 @@ FocusScope {
     Loader {
         id: studio
         anchors.fill: parent
-        active: room.use3D && room.visible && layout.stations.length > 0
+        active: room.use3D && room.entered
         onActiveChanged: if (active) raise()
         Component.onCompleted: if (active && !item) raise()
         function raise() {

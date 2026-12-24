@@ -52,12 +52,13 @@ Node {
     component Crew: Node {
         id: crew
         property bool solid: true
+        readonly property real time: solid ? station.time : Math.floor(station.time * 10) / 10
         Worker {
             x: station.stand.x
             z: station.stand.y
             eulerRotation.y: (station.modelData.heading * (1 - station.out) * (station.tone === 2 ? 0.45 : 1)) + (station.yaw + Math.sign(station.modelData.heading) * 12) * station.out
             tone: station.tone
-            time: station.time
+            time: crew.time
             seed: station.look
             motion: station.motion
             solid: crew.solid
@@ -69,7 +70,7 @@ Node {
             eulerRotation.y: station.modelData.heading
             look: station.look
             tone: station.tone
-            time: station.time
+            time: crew.time
             kit: station.kit
             solid: crew.solid
         }

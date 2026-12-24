@@ -69,6 +69,30 @@ Item {
             const home = findChild(board, data.tag === "list" ? "roster" : data.tag === "office" ? "room" : "timeline")
             tryVerify(() => home.activeFocus)
         }
+        function test_nothingIsCutOff_data() {
+            return [[920, 600], [920, 660], [920, 718], [1000, 760], [1139, 820], [1280, 820]].map(([w, h]) => ({tag: w + "x" + h, w, h}))
+        }
+        function test_nothingIsCutOff(data) {
+            host.width = data.w
+            host.height = data.h
+            const tabs = 460
+            for (let i = 0; i < board.tasks.length; ++i) {
+                board.current = i
+                show("list")
+                const card = findChild(board, "details")
+                for (const line of links(card)) {
+                    const facts = line.parent.parent
+                    const end = facts.mapToItem(card, 0, facts.height).y
+                    verify(end <= card.height - 8, board.selected.agent + " ends at " + end + " of " + card.height)
+                }
+                show("office")
+                const brief = findChild(board, "brief")
+                const from = brief.mapToItem(board, 0, 0)
+                const low = from.y + brief.height + 13
+                verify(low <= board.height - 74 || from.x - 16 >= (board.width + tabs) / 2, board.selected.agent + " is under the tabs")
+                verify(from.y > board.height * 0.4, "card starts at " + from.y)
+            }
+        }
         function test_opensTheRule() {
             board.proving = true
             tryVerify(() => findChild(board, "obligations")?.activeFocus)
