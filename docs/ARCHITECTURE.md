@@ -199,6 +199,7 @@ The project menu lists Practice and every folder added in Rules. Sample projects
 
 Codex is chosen for one project at a time, after a sheet says what is sent and to whom. `--codex-agent` starts a small translator. It takes the same task a pretend bot gets, runs `codex exec`, and answers in the same format. `Crew` only knows that a project has a maker, so nothing else depends on the provider.
 
+- On a real project with no maker chosen, Start and Add work open that sheet first, so pretend bots don't run there by accident.
 - Personal Codex settings, plugins, skills, hooks and connected apps are off for these runs. Nothing is saved as a Codex session.
 - A named permission profile lets commands read only the job's copy and basic system files. Bots can write in that copy, and Chief and reviewers can only read. There is no internet.
 - Files such as `.env`, keys and `token*.txt` stay closed, unless a job names that file.

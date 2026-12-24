@@ -100,6 +100,32 @@ Item {
             verify(part("suggest").enabled)
         }
     }
+    QtObject {
+        id: office
+        property var calls: []
+        property bool busy: false
+        property var state: ({ people: ["Ada"], jobs: [], waiting: 1, makers: [{ id: "codex", name: "Codex", company: "OpenAI" }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "" } })
+        function look() {}
+        function hire(id) { calls.push("hire " + id) }
+        function start() { calls.push("start") }
+    }
+    TestCase {
+        name: "Hiring"
+        when: windowShown
+        function test_realWorkAsksFirst() {
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            page.go("start")
+            verify(page.hiring)
+            compare(office.calls, [])
+            findChild(page, "decline").clicked()
+            verify(!page.hiring)
+            compare(office.calls, [])
+            page.go("start")
+            findChild(page, "agree").clicked()
+            compare(office.calls, ["hire codex", "start"])
+            verify(!page.hiring && page.wanted === "")
+        }
+    }
     QtObject { id: agents; property var state: ({}); property bool busy: false }
     Component { id: shell; Main { view: "jobs" } }
     TestCase {

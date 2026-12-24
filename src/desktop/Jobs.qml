@@ -13,6 +13,8 @@ FocusScope {
     property bool adding: false
     property bool asking: false
     property bool hiring: false
+    property string wanted: ""
+    readonly property bool unstaffed: project.real && project.ruled && !project.maker && !!maker
     readonly property var maker: state.makers?.[0] ?? null
     readonly property bool acceptable: !project.real || !!merged && merged.jobs.every(id => !!rows.find(job => job.id === id)?.maker)
     readonly property var project: state.project ?? ({ name: "Practice", real: false, ruled: true })
@@ -37,6 +39,15 @@ FocusScope {
     function engine(job: var): string {
         const known = (state.models ?? []).find(model => model.id === job.model)
         return (known?.name ?? (job.model || job.maker + "'s usual model")) + (job.effort ? ", " + job.effort + " thinking" : "")
+    }
+    function go(step: string): void {
+        if (unstaffed) {
+            wanted = step
+            hiring = true
+        } else if (step === "add")
+            adding = true
+        else if (step === "start")
+            jobs.start()
     }
     function seek(): void {
         const order = rows.map(job => job.id)
@@ -97,15 +108,15 @@ FocusScope {
         anchors.fill: parent
         visible: !page.adding
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
-        Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + " works in copies. Your files change only when you add the work." : "The bots here are pretend." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
-        Link { objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && !!page.maker; enabled: !page.jobs.busy; text: page.project.maker ? "Stop using it" : "Use " + (page.maker?.name ?? ""); onClicked: page.project.maker ? page.jobs.hire("") : page.hiring = true }
+        Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + " works in copies. Your files change only when you add the work." : page.unstaffed ? "Choose " + page.maker.name + " to get real work done here." : "The bots here are pretend." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
+        Link { objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && !!page.maker; enabled: !page.jobs.busy; text: page.project.maker ? "Stop using it" : "Use " + (page.maker?.name ?? ""); onClicked: page.project.maker ? page.jobs.hire("") : page.go("") }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 40
             y: 84
             spacing: 10
             Pill { objectName: "report"; visible: page.rows.some(job => !page.over(job)); enabled: !page.jobs.busy; text: "How's it going?"; onClicked: page.asking = true }
-            Pill { objectName: "add"; visible: page.rows.length > 0 && page.project.ruled; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.adding = true }
+            Pill { objectName: "add"; visible: page.rows.length > 0 && page.project.ruled; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.go("add") }
         }
         ListView {
             id: list
@@ -178,7 +189,7 @@ FocusScope {
                 visible: page.state.people !== undefined
                 spacing: 10
                 Pill { objectName: "ruling"; visible: !page.project.ruled; primary: true; text: "Open its rules"; onClicked: page.rulesWanted(page.project.id) }
-                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: "Add work"; onClicked: page.adding = true }
+                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: "Add work"; onClicked: page.go("add") }
                 Pill { objectName: "try"; visible: !page.project.real; enabled: !page.jobs.busy; text: "Watch five practice jobs"; onClicked: page.practise() }
             }
         }
@@ -220,7 +231,7 @@ FocusScope {
                     width: parent.width
                     spacing: 8
                     visible: together.next !== ""
-                    Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: "Start " + page.many(together.waiting, "job"); onClicked: page.jobs.start() }
+                    Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: "Start " + page.many(together.waiting, "job"); onClicked: page.go("start") }
                     Pill { objectName: "seek"; height: 34; visible: together.needy > 0 && !page.merged && !together.waiting; primary: together.next === "seek"; text: page.needs(page.job ?? {}) && together.needy > 1 ? "Next one" : "Show me"; onClicked: page.seek() }
                     Pill { objectName: "combine"; height: 34; visible: !page.merged && together.complete > 0; primary: together.next === "combine"; enabled: !page.jobs.busy; text: "Put together"; onClicked: page.jobs.combine() }
                     Pill { objectName: "accept"; height: 34; visible: !!page.merged && page.acceptable; primary: true; enabled: page.merged?.check === 0 && !page.jobs.busy; text: "Add to project"; onClicked: page.jobs.accept() }
@@ -361,12 +372,20 @@ FocusScope {
         id: offer
         anchors.fill: parent
         shown: page.hiring
-        onDismissed: { page.hiring = false; list.forceActiveFocus() }
+        onDismissed: { page.hiring = false; page.wanted = ""; list.forceActiveFocus() }
         source: Hire {
             project: page.project.name
             maker: page.maker?.name ?? ""
             onClosed: offer.dismissed()
-            onAgreed: { page.jobs.hire(page.maker.id); offer.dismissed() }
+            onAgreed: {
+                const step = page.wanted
+                page.jobs.hire(page.maker.id)
+                offer.dismissed()
+                if (step === "add")
+                    page.adding = true
+                else if (step === "start")
+                    page.jobs.start()
+            }
         }
     }
 }
