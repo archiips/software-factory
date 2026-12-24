@@ -19,6 +19,22 @@ Item {
     TestCase {
         name: "OfflineBoard"
         when: windowShown
+        function test_headlineAndPose() {
+            compare(board.headline, "1 session needs you.")
+            compare(board.breakdown, "1 running")
+            let list = findChild(board, "roster")
+            let figure = findChild(board, "figure")
+            list.currentIndex = 0
+            verify(figure.raised)
+            board.sessions.setProperty(0, "connected", false)
+            verify(!figure.raised)
+            compare(board.headline, "Nothing needs you.")
+            compare(board.breakdown, "1 running, 1 disconnected")
+            board.sessions.setProperty(0, "connected", true)
+            list.currentIndex = 1
+            verify(!figure.raised)
+            list.currentIndex = 0
+        }
         function test_keyboard() {
             let list = findChild(board, "roster")
             list.forceActiveFocus()

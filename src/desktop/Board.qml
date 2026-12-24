@@ -1,176 +1,133 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQml.Models
 
-Rectangle {
+Item {
     id: root
     required property var sessions
     required property bool busy
     required property string notice
     signal requested
-    readonly property var labels: ["Needs input", "Running", "Finished", "Failed", "Stopped"]
-    readonly property var tones: ["#94520c", "#126054", "#4057a8", "#a33044", "#5c6572"]
-    readonly property var tints: ["#ffebc8", "#d7f2e8", "#e4e8ff", "#fce1e6", "#e8eaef"]
+    readonly property var labels: ["Needs you", "Running", "Finished", "Failed", "Stopped", "Disconnected"]
     readonly property var jobs: ["Review signup flow", "Build navigation", "Check typography", "Run checkout tests", "Export icons", "Index project files"]
-    readonly property var reasons: ["Waiting for a decision in the sample trace. Replay cannot approve a request.", "The last event reported work in progress.", "Execution finished. No verification evidence was recorded.", "The session reported a failure. Late completion events were ignored.", "The session stopped before completion."]
+    readonly property var reasons: ["Waiting for a decision in the sample. Replay cannot approve a request.", "The last event reported work in progress.", "The work finished. Nothing has checked the result yet.", "The session reported a failure. Later completion events were ignored.", "The session stopped before it finished.", "Connection lost while running. The current outcome is unknown."]
     readonly property var selected: list.currentItem
-    color: "#f3f5f7"
-    component Label: Text {
-        textFormat: Text.PlainText
-        font.pixelSize: 14
-        color: "#1c2938"
-        verticalAlignment: Text.AlignVCenter
-    }
-    component Caption: Label {
-        font.pixelSize: 11
-        font.letterSpacing: 1.1
-        font.weight: Font.DemiBold
-        color: "#607082"
-    }
-    component Bot: Rectangle {
-        required property color shell
-        color: shell
-        radius: width * 0.31
-        Rectangle {
-            anchors.centerIn: parent
-            width: parent.width * 0.77
-            height: parent.height * 0.52
-            radius: height / 2
-            color: "#172839"
-            Row {
-                anchors.centerIn: parent
-                spacing: parent.width * 0.2
-                Repeater {
-                    model: 2
-                    Rectangle {
-                        width: parent.parent.width * 0.095
-                        height: width * 1.8
-                        radius: width
-                        color: "#eafff9"
-                    }
-                }
-            }
+    readonly property var tally: {
+        let counts = [0, 0, 0, 0, 0, 0]
+        for (let i = 0; i < states.count; ++i) {
+            let entry = states.objectAt(i) as Standing
+            if (entry)
+                counts[entry.tone]++
         }
+        return counts
     }
-    Rectangle {
-        width: parent.width
-        height: 68
-        color: "#172638"
-        Bot { x: 32; y: 17; width: 36; height: 34; shell: "#78e1c5" }
-        Label { x: 82; height: parent.height; text: "Software Factory"; color: "white"; font.pixelSize: 18; font.weight: Font.DemiBold }
-        Caption { anchors.right: parent.right; anchors.rightMargin: 36; height: parent.height; text: "●   OFFLINE REPLAY"; color: "#89e5c9" }
+    readonly property string headline: tally[0] === 0 ? "Nothing needs you." : tally[0] === 1 ? "1 session needs you." : tally[0] + " sessions need you."
+    readonly property string breakdown: labels.map((label, i) => tally[i] + " " + label.toLowerCase()).filter((text, i) => i > 0 && tally[i] > 0).join(", ")
+    component Standing: QtObject {
+        required property int phase
+        required property bool connected
+        readonly property int tone: connected ? phase : 5
     }
-    Label { x: 34; y: 94; text: "Session monitor"; font.pixelSize: 29; font.bold: true }
-    Label { x: 35; y: 137; text: list.count + " sample sessions   /   2 simulated providers"; color: "#526379" }
-    Rectangle {
-        id: replay
+    Theme { id: theme }
+    Instantiator {
+        id: states
+        model: root.sessions
+        delegate: Standing {}
+    }
+    Copy { x: 40; y: 84; text: root.headline; font.pixelSize: 38; font.weight: Font.Medium; font.letterSpacing: -1.4 }
+    Copy { x: 41; y: 136; text: root.breakdown; font.pixelSize: 16; color: theme.quiet }
+    Pill {
         objectName: "replay"
         anchors.right: parent.right
-        anchors.rightMargin: 34
-        y: 106
-        width: 156
-        height: 42
-        radius: 10
-        activeFocusOnTab: true
+        anchors.rightMargin: 40
+        y: 92
         enabled: !root.busy
-        Accessible.role: Accessible.Button
-        Accessible.name: "Replay sample"
-        Accessible.onPressAction: root.requested()
-        Keys.onSpacePressed: root.requested()
-        Keys.onReturnPressed: root.requested()
-        color: hover.hovered ? "#115147" : "#146b5b"
-        border.width: activeFocus ? 3 : 0
-        border.color: "#74d8c1"
-        Label { anchors.centerIn: parent; text: root.busy ? "Loading…" : "↻   Replay sample"; font.weight: Font.DemiBold; color: "white" }
-        TapHandler { onTapped: root.requested() }
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+        text: root.busy ? "Loading…" : "Replay sample"
+        onClicked: root.requested()
     }
-    Rectangle {
-        id: left
-        x: 34
-        y: 180
-        width: parent.width * 0.61
-        height: root.height - 236
-        radius: 16
-        color: "white"
-        border.color: "#dfe5eb"
-        Caption { x: 24; y: 19; text: "TASK" }
-        Caption { x: parent.width * 0.52; y: 19; text: "PROVIDER" }
-        Caption { x: parent.width - 144; y: 19; text: "STATUS" }
-        ListView {
-            id: list
-            objectName: "roster"
-            x: 9
-            y: 46
-            width: parent.width - 18
-            height: parent.height - 56
-            model: root.sessions
-            focus: true
-            activeFocusOnTab: true
-            clip: true
-            onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
-            delegate: Rectangle {
-                id: entry
-                required property int index
-                required property int phase
-                required property int identity
-                required property string provider
-                required property bool connected
-                readonly property int tone: connected ? phase : 4
-                readonly property string job: root.jobs[index] ?? "Sample task"
-                readonly property string stateLabel: connected ? root.labels[phase] : "Disconnected"
-                readonly property color accent: ["#ffc167","#6ed5b6","#a2aff9","#ff99a9","#9cb3cf","#a7d7ee"][index % 6]
-                width: list.width
-                height: list.height / 6
-                color: ListView.isCurrentItem ? "#ecf8f4" : hot.hovered ? "#f5f7fa" : "transparent"
-                border.color: ListView.isCurrentItem && list.activeFocus ? "#39957c" : "transparent"
-                radius: 10
-                Accessible.role: Accessible.ListItem
-                Accessible.name: job + ", " + provider + " " + identity + ", " + stateLabel
-                Accessible.selected: ListView.isCurrentItem
-                Bot { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 33; height: 30; shell: entry.accent }
-                Label { x: 59; height: parent.height; text: entry.job; font.weight: Font.DemiBold }
-                Label { x: left.width * 0.52 - 9; height: parent.height; text: entry.provider + "  #" + entry.identity; color: "#55657b" }
-                Rectangle {
-                    x: parent.width - 136
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 27
-                    width: status.implicitWidth + 21
-                    color: root.tints[entry.tone]
-                    radius: 14
-                    Label { id: status; anchors.centerIn: parent; text: entry.stateLabel; color: root.tones[entry.tone]; font.weight: Font.Medium; font.pixelSize: 12 }
-                }
-                HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: { list.currentIndex = entry.index; list.forceActiveFocus() } }
+    ListView {
+        id: list
+        objectName: "roster"
+        x: 28
+        y: 182
+        width: Math.round(parent.width * 0.56)
+        height: root.height - y - 92
+        model: root.sessions
+        focus: true
+        activeFocusOnTab: true
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
+        delegate: Rectangle {
+            id: entry
+            required property int index
+            required property int phase
+            required property int identity
+            required property string provider
+            required property bool connected
+            readonly property int tone: connected ? phase : 5
+            readonly property string job: root.jobs[index] ?? "Sample task"
+            readonly property color accent: theme.shells[index % theme.shells.length]
+            width: list.width
+            height: Math.min(76, list.height / Math.max(6, list.count))
+            radius: 14
+            color: ListView.isCurrentItem ? theme.panel : hot.hovered ? "#80ffffff" : "transparent"
+            border.width: ListView.isCurrentItem && list.activeFocus ? 2 : 1
+            border.color: ListView.isCurrentItem ? (list.activeFocus ? theme.focus : theme.line) : "transparent"
+            Accessible.role: Accessible.ListItem
+            Accessible.name: job + ", " + provider + " " + identity + ", " + root.labels[tone]
+            Accessible.selected: ListView.isCurrentItem
+            Bot { x: 14; anchors.verticalCenter: parent.verticalCenter; height: 34; shell: entry.accent; awake: entry.tone < 2 }
+            Copy { x: 70; anchors.bottom: parent.verticalCenter; text: entry.job; font.pixelSize: 15; font.weight: Font.Medium }
+            Copy { x: 70; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: entry.provider + " #" + entry.identity; font.pixelSize: 13; color: theme.quiet }
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: status.implicitWidth + 24
+                height: 28
+                radius: 14
+                color: entry.tone === 0 ? theme.attentionTint : "transparent"
+                Copy { id: status; anchors.centerIn: parent; text: root.labels[entry.tone]; font.pixelSize: 13; font.weight: entry.tone === 0 || entry.tone === 3 ? Font.Medium : Font.Normal; color: entry.tone === 0 ? theme.attention : entry.tone === 3 ? theme.danger : theme.quiet }
             }
+            HoverHandler { id: hot; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: { list.currentIndex = entry.index; list.forceActiveFocus() } }
         }
     }
     Rectangle {
-        anchors.left: left.right
-        anchors.leftMargin: 18
+        id: details
+        anchors.left: list.right
+        anchors.leftMargin: 28
         anchors.right: parent.right
-        anchors.rightMargin: 34
-        y: left.y
-        height: left.height
-        color: "white"
-        radius: 16
-        border.color: "#dfe5eb"
-        Caption { x: 23; y: 19; text: "SESSION DETAILS" }
-        Bot { x: 23; y: 54; width: 61; height: 55; shell: root.selected?.accent ?? "#cad5e1" }
-        Label { x: 23; y: 128; font.pixelSize: 21; font.bold: true; text: root.selected?.job ?? root.notice }
-        Label { x: 23; y: 162; color: "#55657b"; text: root.selected ? root.selected.provider + "  #" + root.selected.identity + "    /    " + root.selected.stateLabel : "" }
-        Label {
-            x: 23
-            y: 205
-            width: parent.width - 46
-            wrapMode: Text.WordWrap
-            lineHeight: 1.3
-            color: "#405169"
-            text: root.selected ? (root.selected.connected ? root.reasons[root.selected.phase] : "Connection lost. Last known state was running. Current outcome unknown.") : ""
+        anchors.rightMargin: 40
+        y: list.y
+        height: list.height
+        radius: 22
+        color: theme.panel
+        border.color: theme.line
+        clip: true
+        Bot {
+            id: figure
+            objectName: "figure"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 18
+            height: Math.max(96, details.height * 0.4)
+            whole: true
+            shell: root.selected?.accent ?? theme.shells[4]
+            awake: (root.selected?.tone ?? 4) < 2
+            raised: root.selected?.tone === 0
         }
-        Rectangle { x: 23; y: parent.height - 86; height: 1; width: parent.width - 46; color: "#dfe5eb" }
-        Caption { x: 23; y: parent.height - 66; text: "VERIFICATION" }
-        Label { x: 23; y: parent.height - 43; text: "No checks recorded"; font.weight: Font.DemiBold }
+        Column {
+            x: 26
+            anchors.top: figure.bottom
+            anchors.topMargin: 18
+            width: parent.width - 52
+            spacing: 6
+            Copy { width: parent.width; title: true; text: root.selected?.job ?? root.notice; elide: Text.ElideRight }
+            Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: root.selected ? root.reasons[root.selected.tone] : "" }
+        }
+        Copy { x: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 20; text: "No checks recorded"; font.weight: Font.Medium }
     }
-    Label { x: 35; y: parent.height - 37; text: "↑ ↓   Select session      Tab   Switch focus"; color: "#526379"; font.pixelSize: 13 }
-    Label { anchors.right: parent.right; anchors.rightMargin: 35; y: parent.height - 37; text: root.notice; color: "#526379"; font.pixelSize: 13 }
+    Copy { x: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: "↑ ↓ to choose, Tab to move"; font.pixelSize: 13; color: theme.quiet }
+    Copy { anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
 }

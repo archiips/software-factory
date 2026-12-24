@@ -41,11 +41,13 @@ Item {
             fake.busy = true
             fake.state = {owner: "Codex", status: "Needs your decision", key: "a", action: "test", directory: "/tmp"}
             verify(!button(view,"Run Codex").enabled)
+            verify(findChild(view, "figure").raised)
             let deny = button(view,"Deny")
             tryCompare(deny,"visible",true)
             deny.forceActiveFocus()
             keyClick(Qt.Key_Space)
             compare(fake.decision,"a:no")
+            verify(!findChild(view, "figure").raised)
             verify(!button(view,"Allow once").visible)
             verify(!button(view,"Start without rules").visible)
             fake.state = {owner: "Codex", status: "Project rules cannot be delivered", unguided: true}

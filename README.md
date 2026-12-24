@@ -3,7 +3,7 @@ A C++23 and Qt 6 desktop workspace for supervising coding agents on Mac. The ses
 
 [Build and run](docs/BUILD.md) · Evidence for [Phase 01](docs/evidence/PHASE01.md) and [Phase 02](docs/evidence/PHASE02.md) · [Roadmap](docs/PLAN.md)
 
-![Offline monitor displaying six synthetic sessions](docs/evidence/offline-replay.png)
+![Session monitor with one sample session raising its hand](docs/evidence/sessions.png)
 
 Use the arrow keys to inspect a session. Tab to Replay sample and press Return to run the fixture again. Replay needs no provider credentials. Live checks use your CLI sign-in and count toward provider usage.
 

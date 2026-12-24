@@ -48,3 +48,7 @@ No installed SAMS app or public Mac installer was found. The [product page](http
 ## Our proposed extension to the office
 
 Give the task inspector an [engineering policy](docs/POLICY.md) summary. Keep the bot’s pose tied to its real activity. A finished run with missing review shows a separate text badge linking to the requirement. A failed check never becomes a raised hand requesting command approval. This is our design proposal, independent of the SAMS observations above.
+
+## What the 2D client borrows
+
+The client uses a pale ground, black pill actions, tight headlines and a floating view switcher. Color stays on the bots. The bot with a factory chimney is our own drawing. It raises a hand only for a live decision and closes its eyes when nothing is running, and every state also appears as text. Shared values live in [Theme.qml](src/desktop/Theme.qml). Type is the macOS system font.
