@@ -24,6 +24,7 @@ class Store final {
     void confirm(const QString &run);
     QString lastReport() const;
     Rows rows() const;
+    std::vector<Event> trace() const;
     Rows replace(const std::vector<Event> &trace);
     int revision(const QString &) const;
     policy::Profile snapshot(const QString &, int) const;

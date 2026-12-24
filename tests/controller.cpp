@@ -29,6 +29,12 @@ class ControllerTest final : public QObject {
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression(".*No such method.*"));
             QVERIFY(!QMetaObject::invokeMethod(&controller, "replaySample", Q_ARG(QString, input)));
         }
+        auto events = controller.events();
+        QCOMPARE(events->rowCount(), 14);
+        QAbstractItemModelTester journal(events, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QCOMPARE(events->index(6, 0).data(Journal::Provider), QVariant("Orbit"));
+        QCOMPARE(events->index(6, 0).data(Journal::Action), QVariant(int(Kind::ask)));
+        QCOMPARE(events->index(7, 0).data(Journal::Result), QVariant(int(Outcome::repeated)));
         QSignalSpy spy(model, &QAbstractItemModel::modelReset);
         controller.replaySample();
         controller.replaySample();
@@ -39,6 +45,10 @@ class ControllerTest final : public QObject {
         Controller restored(file);
         QTRY_VERIFY(!restored.busy());
         QCOMPARE(restored.notice(), QString("Restored from disk"));
+        QCOMPARE(restored.events()->rowCount(), 14);
+        for (int i = 0; i < 14; ++i)
+            for (int role : events->roleNames().keys())
+                QCOMPARE(events->index(i, 0).data(role), restored.events()->index(i, 0).data(role));
         for (int i = 0; i < 6; ++i)
             for (int role : model->roleNames().keys())
                 QCOMPARE(model->index(i, 0).data(role), restored.sessions()->index(i, 0).data(role));

@@ -27,6 +27,15 @@ int main() {
     auto gap = rows;
     CHECK(apply(gap, {{"Orbit", 7}, 9, Kind::ask}, sampleProviders()));
     CHECK(!gap.front().actionable());
+    const auto past = history(trace);
+    CHECK(past.size() == trace.size());
+    CHECK(past[6].outcome == Outcome::accepted && past[7].outcome == Outcome::repeated);
+    CHECK(past[11].outcome == Outcome::accepted);
+    CHECK(past[12].outcome == Outcome::late && past[13].outcome == Outcome::closed);
+    CHECK(history({{{"Orbit", 7}, 1, Kind::start}, {{"Orbit", 7}, 3, Kind::ask}}).back().outcome ==
+          Outcome::gap);
+    CHECK(history({{{"Orbit", 7}, 1, Kind::ask}}).front().outcome == Outcome::unknown);
+    CHECK(history({{{"Nobody", 7}, 1, Kind::start}}).front().outcome == Outcome::unknown);
     auto third = sampleProviders();
     third.emplace("Echo", Capabilities{});
     auto events = trace;

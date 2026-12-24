@@ -6,6 +6,7 @@ Item {
     QtObject {
         id: office
         property var sessions: ListModel {}
+        property var events: ListModel {}
         property bool busy: false
         property string notice: ""
         function replaySample() {}
@@ -31,8 +32,8 @@ Item {
             compare(toggle.contentItem.color.toString(), previousColor)
         }
         function test_switchingLocksDuringRun() {
-            tryVerify(() => findChild(main.contentItem, "tab2") !== null)
-            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab2")
+            tryVerify(() => findChild(main.contentItem, "tab3") !== null)
+            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab3")
             room.clicked()
             compare(main.view, "office")
             verify(findChild(main.contentItem, "room").visible)

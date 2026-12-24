@@ -17,6 +17,7 @@ void Loader::run() {
             info = reset ? "Replay complete" : "Sample loaded";
         } else
             info = "Restored from disk";
+        past = history(db.trace());
         ok = true;
     } catch (const std::exception &) {
         info = "Storage unavailable";
@@ -29,8 +30,10 @@ void Controller::refresh(bool reset) {
     connect(
         loader.get(), &QThread::finished, this,
         [this] {
-            if (loader->ok)
+            if (loader->ok) {
                 roster.replace(std::move(loader->result));
+                journal.replace(std::move(loader->past));
+            }
             message = loader->info;
             loader.release()->deleteLater();
             emit changed();

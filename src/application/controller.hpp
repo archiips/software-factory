@@ -1,4 +1,5 @@
 #pragma once
+#include "journal.hpp"
 #include "roster.hpp"
 #include <QThread>
 namespace office {
@@ -9,6 +10,7 @@ class Loader final : public QThread {
 
   public:
     Rows result;
+    std::vector<Moment> past;
     QString info;
     bool ok = false;
     Loader(QString database, bool replay) : path(std::move(database)), reset(replay) {}
@@ -18,7 +20,9 @@ class Controller final : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString notice READ notice NOTIFY changed)
     Q_PROPERTY(QAbstractItemModel *sessions READ sessions CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *events READ events CONSTANT)
     Roster roster;
+    Journal journal;
     QString path;
     std::unique_ptr<Loader> loader;
     QString message;
@@ -29,6 +33,9 @@ class Controller final : public QObject {
     ~Controller() override;
     QAbstractItemModel *sessions() {
         return &roster;
+    }
+    QAbstractItemModel *events() {
+        return &journal;
     }
     bool busy() const {
         return bool(loader);

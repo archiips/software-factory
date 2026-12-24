@@ -7,6 +7,7 @@ Item {
     readonly property color quiet: dark ? "#b3b6c3" : "#5c5e62"
     readonly property color line: dark ? "#40414b" : "#dcdfe4"
     readonly property color panel: dark ? "#262830" : "#ffffff"
+    readonly property color page: dark ? "#1c1d25" : "#faf9f7"
     readonly property color floor: dark ? "#191a21" : "#e4e9f0"
     readonly property color picked: dark ? "#3a3e4b" : "#e4e9f0"
     readonly property color focusRing: dark ? "#90affe" : "#3e6ae1"

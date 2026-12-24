@@ -50,6 +50,25 @@ bool apply(Rows &rows, const Event &e, const Registry &providers) {
     it->sequence = e.sequence;
     return true;
 }
+std::vector<Moment> history(const std::vector<Event> &trace, const Registry &registry) {
+    using enum Outcome;
+    Rows rows;
+    std::vector<Moment> result;
+    for (const auto &e : trace) {
+        const auto before = std::ranges::find(rows, e.key, &Session::key);
+        auto outcome = unknown;
+        if (before != rows.end())
+            outcome = e.sequence == before->sequence  ? repeated
+                      : e.sequence < before->sequence ? late
+                                                      : closed;
+        if (apply(rows, e, registry)) {
+            const auto &now = *std::ranges::find(rows, e.key, &Session::key);
+            outcome = now.online || e.kind == Kind::disconnect ? accepted : gap;
+        }
+        result.push_back({e, outcome});
+    }
+    return result;
+}
 Rows replay(const std::vector<Event> &trace, const Registry &registry) {
     Rows rows;
     for (const auto &e : trace)

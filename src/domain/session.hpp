@@ -21,6 +21,7 @@ struct Event {
     Key key;
     int sequence;
     Kind kind;
+    bool operator==(const Event &) const = default;
 };
 struct Session {
     Key key;
@@ -33,9 +34,16 @@ struct Session {
     }
     bool operator==(const Session &) const = default;
 };
+enum class Outcome { accepted, gap, repeated, late, closed, unknown };
+struct Moment {
+    Event event;
+    Outcome outcome;
+    bool operator==(const Moment &) const = default;
+};
 using Rows = std::vector<Session>;
 Registry sampleProviders();
 std::vector<Event> sample();
 bool apply(Rows &, const Event &, const Registry &);
+std::vector<Moment> history(const std::vector<Event> &, const Registry & = sampleProviders());
 Rows replay(const std::vector<Event> &, const Registry & = sampleProviders());
 }

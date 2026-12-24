@@ -32,6 +32,8 @@ Window {
             "Orbit #8": "Design system", "Orbit #10": "Design system", "Relay #11": "Design system"
         })
         office: shell.view === "office"
+        timeline: shell.view === "timeline"
+        events: shell.controller.events
         anchors.fill: parent
         sessions: shell.controller.sessions
         busy: shell.controller.busy
@@ -68,7 +70,7 @@ Window {
             id: tabs
             anchors.centerIn: parent
             Repeater {
-                model: [["List", "list"], ["Office", "office"], ["Live checks", "live"]]
+                model: [["List", "list"], ["Office", "office"], ["Timeline", "timeline"], ["Live checks", "live"]]
                 Button {
                     id: tab
                     required property int index

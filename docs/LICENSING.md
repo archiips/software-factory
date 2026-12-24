@@ -2,7 +2,7 @@
 
 # Licensing before distribution
 
-**Status: open.** The owner has not chosen a distribution model. Building and running the app on your own Mac does not need this decision. Giving someone else a copy does. This page records facts and options. It is not legal advice.
+**Status: open source, exact license not chosen.** The owner confirmed on 2026-12-24 that the project is open source. That allows shipping the 3D office under GPLv3 at no license cost. The repository still needs a license file. This page records facts and options. It is not legal advice.
 
 ## What the app links
 
@@ -15,9 +15,9 @@ Read from the license headers in the installed Qt 6.9.3 kit on 2026-12-24.
 | Qt Quick, SQL | Commercial, LGPLv3, GPLv2 or GPLv3 | Every build |
 | Qt Shader Tools | Commercial, LGPLv3, GPLv2 or GPLv3 | 3D office only |
 
-The repository has no license file for its own code yet. Mali uses the SIL Open Font License. Pally may be embedded in the app but its file may not be shared in the repository.
+The repository has no license file for its own code yet. Until it does, others have no clear right to reuse it. A GPLv3 or GPLv3-compatible license such as MIT works, and packages that include the 3D office must be offered under GPLv3 either way. Mali uses the SIL Open Font License. Pally may be embedded in the app but its file may not be shared in the repository.
 
-## Options
+## Options considered
 
 | Choice | What it means |
 | --- | --- |

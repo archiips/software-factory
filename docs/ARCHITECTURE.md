@@ -118,6 +118,10 @@ The sample assigns project names by provider and native ID. Unmatched sessions s
 
 The first appearance of each project determines group order. Members retain roster order within a group. The sidebar and room share the same ordered selection and status text. Page Up and Page Down move between pages, and selecting any sidebar session reveals its page. Motion has no authority over session state.
 
+### Timeline
+
+The store keeps every event it receives, including ones the reducer ignores. `history` in the domain replays them and labels each as accepted, a gap, a repeat, late, after the end or unknown. The journal model carries those labels to QML. Timeline.qml draws one lane per session in arrival order and shares the selection with the list and office. Events carry no clock time, so spacing shows order and never duration. The timeline has no decision controls, and finished work reads as not checked until verification events exist.
+
 ### Office scene
 
 | File | Responsibility |

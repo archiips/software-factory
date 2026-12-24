@@ -22,9 +22,10 @@ int main(int argc, char *argv[]) {
 #ifdef OFFICE_3D
     app.setProperty("office3D", !app.arguments().contains("--flat"));
 #endif
-    QString view = app.arguments().contains("--show-live")     ? "live"
-                   : app.arguments().contains("--show-office") ? "office"
-                                                               : "list";
+    QString view = app.arguments().contains("--show-live")       ? "live"
+                   : app.arguments().contains("--show-office")   ? "office"
+                   : app.arguments().contains("--show-timeline") ? "timeline"
+                                                                 : "list";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;

@@ -112,6 +112,17 @@ Rows Store::rows() const {
     }
     return result;
 }
+std::vector<Event> Store::trace() const {
+    std::vector<Event> result;
+    auto q = sql("SELECT provider,native,seq,kind FROM events ORDER BY id");
+    while (q.next()) {
+        auto kind = q.value(3).toInt();
+        require(kind >= 0 && kind <= int(Kind::disconnect));
+        result.push_back(
+            {{q.value(0).toString().toStdString(), q.value(1).toInt()}, q.value(2).toInt(), Kind(kind)});
+    }
+    return result;
+}
 Rows Store::replace(const std::vector<Event> &trace) {
     Rows next;
     auto registry = sampleProviders();

@@ -33,6 +33,10 @@ Item {
         current = retained >= 0 ? retained : Math.max(0, Math.min(current, tasks.length - 1))
         selection = tasks[current] ?? null
     }
+    property bool timeline: false
+    readonly property bool plain: !office && !timeline
+    property var events: null
+    property var moments: []
     signal requested
     readonly property var labels: ["Needs you", "Running", "Finished", "Failed", "Stopped", "Disconnected"]
     readonly property var jobs: ["Review signup flow", "Build navigation", "Check typography", "Run checkout tests", "Export icons", "Index project files"]
@@ -70,7 +74,36 @@ Item {
     function step(by: int) {
         current = Math.max(0, Math.min(tasks.length - 1, current + by))
     }
+    component Record: QtObject {
+        required property string provider
+        required property int identity
+        required property int kind
+        required property int outcome
+        readonly property string agent: provider + " #" + identity
+    }
+    function gather() {
+        moments = Array.from({length: past.count}, (_, i) => past.objectAt(i)).filter(entry => entry)
+    }
+    Instantiator {
+        id: past
+        model: root.events
+        delegate: Record {}
+        onObjectAdded: Qt.callLater(root.gather)
+        onObjectRemoved: Qt.callLater(root.gather)
+    }
     Theme { id: theme }
+    Timeline {
+        objectName: "timeline"
+        visible: root.timeline
+        focus: root.timeline
+        y: 182
+        width: parent.width
+        height: parent.height - y - 92
+        tasks: root.tasks
+        current: root.current
+        moments: root.moments
+        onChosen: index => root.current = index
+    }
     Instantiator {
         id: states
         model: root.sessions
@@ -203,6 +236,7 @@ Item {
     }
     ListView {
         id: list
+        visible: !root.timeline
         objectName: "roster"
         property int pointed: -1
         x: root.office ? 16 : 28
@@ -227,8 +261,8 @@ Item {
         keyNavigationEnabled: false
         Keys.onUpPressed: root.step(-1)
         Keys.onDownPressed: root.step(1)
-        focus: !root.office
-        activeFocusOnTab: !root.office
+        focus: root.plain
+        activeFocusOnTab: root.plain
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         delegate: Rectangle {
@@ -267,7 +301,7 @@ Item {
     }
     Rectangle {
         id: details
-        visible: !root.office
+        visible: root.plain
         anchors.left: list.right
         anchors.leftMargin: 28
         anchors.right: parent.right
@@ -301,6 +335,6 @@ Item {
         }
         Copy { x: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 20; text: "No checks recorded"; font.weight: Font.Medium }
     }
-    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : "↑ ↓ to choose, Tab to move"; font.pixelSize: 13; color: theme.quiet }
+    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : "↑ ↓ to choose, Tab to move"; font.pixelSize: 13; color: theme.quiet }
     Copy { visible: !root.office; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
 }

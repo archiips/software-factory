@@ -22,6 +22,7 @@ class StorageTests : public QObject {
         }
         Store db(path);
         QVERIFY(db.rows() == replay(sample()));
+        QVERIFY(db.trace() == sample());
         QCOMPARE(db.revision("Amber"), 2);
         QCOMPARE(db.revision("Birch"), 1);
         QCOMPARE(db.revision("Clone"), 0);
