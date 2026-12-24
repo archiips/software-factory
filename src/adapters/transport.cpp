@@ -1,13 +1,21 @@
 #include "transport.hpp"
 #include <QJsonDocument>
+#include <csignal>
+#include <unistd.h>
 namespace live {
 Transport::Transport(QObject *parent) : QObject(parent) {
     timeout.setSingleShot(true);
     connect(&timeout, &QTimer::timeout, this, &Transport::stop);
-    connect(&process, &QProcess::started, this, &Transport::started);
+    process.setChildProcessModifier([] { ::setpgid(0, 0); });
+    connect(&process, &QProcess::started, this, [this] {
+        family = process.processId();
+        emit started();
+    });
     connect(&process, &QProcess::readyReadStandardOutput, this, &Transport::drain);
     connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         drain();
+        signalFamily(SIGKILL);
+        family = 0;
         end(!stopping && buffer.trimmed().isEmpty() && code == 0 && status == QProcess::NormalExit);
     });
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
@@ -17,12 +25,15 @@ Transport::Transport(QObject *parent) : QObject(parent) {
             stop();
     });
 }
-void Transport::launch(const QString &binary, const QStringList &args, const QString &cwd) {
+void Transport::launch(const QString &binary, const QStringList &args, const QString &cwd,
+                       const QStringList &extra) {
     QProcessEnvironment env;
     for (auto key : {"HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "__CF_USER_TEXT_ENCODING"})
         if (qEnvironmentVariableIsSet(key))
             env.insert(key, qEnvironmentVariable(key));
     env.insert("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+    for (const auto &pair : extra)
+        env.insert(pair.section('=', 0, 0), pair.section('=', 1));
     process.setProcessEnvironment(env);
     process.setWorkingDirectory(cwd);
     process.setStandardErrorFile(QProcess::nullDevice());
@@ -78,6 +89,18 @@ void Transport::drain() {
         }
     }
 }
+Transport::~Transport() {
+    process.disconnect(this);
+    signalFamily(SIGKILL);
+    if (process.state() != QProcess::NotRunning)
+        process.waitForFinished(2000);
+}
+void Transport::signalFamily(int signal) {
+    if (family > 1)
+        ::kill(static_cast<pid_t>(-family), signal);
+    else if (process.state() != QProcess::NotRunning)
+        process.kill();
+}
 void Transport::end(bool ok) {
     if (closed)
         return;
@@ -93,10 +116,10 @@ void Transport::stop() {
         end(false);
         return;
     }
-    process.terminate();
+    signalFamily(SIGTERM);
     QTimer::singleShot(1000, this, [this] {
         if (process.state() != QProcess::NotRunning)
-            process.kill();
+            signalFamily(SIGKILL);
     });
 }
 }

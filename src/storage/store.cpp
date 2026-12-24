@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 8);
+            require(v >= 0 && v <= 9);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -134,6 +134,25 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER received BEFORE UPDATE ON receipts BEGIN SELECT "
                     "RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=8");
+            }
+            if (v < 9) {
+                sql("CREATE TABLE works(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT NOT NULL "
+                    "REFERENCES projects(id),title TEXT NOT NULL,goal TEXT NOT NULL,owner TEXT NOT "
+                    "NULL,paths TEXT NOT NULL,phase INTEGER NOT NULL,ending INTEGER NOT NULL,rev "
+                    "INTEGER NOT NULL,space TEXT NOT NULL,fingerprint TEXT NOT NULL,result INTEGER NOT "
+                    "NULL)");
+                sql("CREATE TABLE lineage(id INTEGER PRIMARY KEY AUTOINCREMENT,work INTEGER NOT NULL "
+                    "REFERENCES works(id),who TEXT NOT NULL,event TEXT NOT NULL,created TEXT NOT "
+                    "NULL)");
+                sql("CREATE TRIGGER steady BEFORE UPDATE OF project,title,goal ON works BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER promised BEFORE UPDATE OF rev ON works WHEN OLD.rev<>0 AND "
+                    "NEW.rev<>OLD.rev BEGIN SELECT RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER told BEFORE UPDATE ON lineage BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER retold BEFORE DELETE ON lineage BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=9");
             }
         });
     } catch (...) {
@@ -330,6 +349,64 @@ std::vector<Receipt> Store::receipts() const {
                           policy::Result(outcome),
                           q.value(5).toString()});
     }
+    return result;
+}
+int Store::add(const Work &w) {
+    require(!w.title.trimmed().isEmpty() && !w.owner.isEmpty() && w.phase == Phase::queued);
+    return sql("INSERT INTO works(project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,"
+               "result) VALUES(?,?,?,?,?,?,0,0,'','',?)",
+               {w.project, w.title, w.goal.isNull() ? QString("") : w.goal, w.owner,
+                w.paths.isEmpty() ? QString("") : w.paths.join('\n'), int(w.phase),
+                int(policy::Result::missing)})
+        .lastInsertId()
+        .toInt();
+}
+void Store::save(const Work &w) {
+    const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
+    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=?,result=? "
+                "WHERE id=?",
+                {w.owner, text(w.paths.join('\n')), int(w.phase), int(w.ending), w.revision,
+                 text(w.space), text(w.fingerprint), int(w.check), w.id})
+                .numRowsAffected() == 1);
+}
+std::vector<Work> Store::works() const {
+    std::vector<Work> result;
+    auto q = sql("SELECT id,project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,result "
+                 "FROM works ORDER BY id");
+    while (q.next()) {
+        const auto phase = q.value(6).toInt();
+        const auto ending = q.value(7).toInt();
+        const auto check = q.value(11).toInt();
+        require(phase >= 0 && phase <= int(Phase::ended) && ending >= 0 &&
+                ending <= int(Ending::dropped) && check >= 0 && check <= int(policy::Result::skipped));
+        Work w{q.value(0).toInt(),
+               q.value(1).toString(),
+               q.value(2).toString(),
+               q.value(3).toString(),
+               q.value(4).toString(),
+               q.value(5).toString().split('\n', Qt::SkipEmptyParts),
+               Phase(phase),
+               Ending(ending),
+               q.value(8).toInt(),
+               q.value(9).toString(),
+               q.value(10).toString(),
+               policy::Result(check),
+               {}};
+        for (const auto &n : notes(w.id))
+            if (n.event == "worked" && !w.contributors.contains(n.who))
+                w.contributors.append(n.who);
+        result.push_back(w);
+    }
+    return result;
+}
+void Store::note(int work, const QString &who, const QString &event) {
+    sql("INSERT INTO lineage(work,who,event,created) VALUES(?,?,?,datetime('now'))", {work, who, event});
+}
+std::vector<Note> Store::notes(int work) const {
+    std::vector<Note> result;
+    auto q = sql("SELECT who,event FROM lineage WHERE work=? ORDER BY id", {work});
+    while (q.next())
+        result.push_back({q.value(0).toString(), q.value(1).toString()});
     return result;
 }
 bool Store::activate(const QString &project, int expected, const policy::Draft &overrides,

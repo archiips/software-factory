@@ -1,4 +1,5 @@
 #pragma once
+#include "dispatch.hpp"
 #include "exercise.hpp"
 #include "policy.hpp"
 #include "session.hpp"
@@ -33,6 +34,28 @@ struct Receipt {
     policy::Result result;
     QString source;
     bool operator==(const Receipt &) const = default;
+};
+enum class Ending { none, finished, failed, stopped, unknown, accepted, dropped };
+struct Work {
+    int id = 0;
+    QString project;
+    QString title;
+    QString goal;
+    QString owner;
+    QStringList paths;
+    Phase phase = Phase::queued;
+    Ending ending = Ending::none;
+    int revision = 0;
+    QString space;
+    QString fingerprint;
+    policy::Result check = policy::Result::missing;
+    QStringList contributors;
+    bool operator==(const Work &) const = default;
+};
+struct Note {
+    QString who;
+    QString event;
+    bool operator==(const Note &) const = default;
 };
 class Store final {
     QSqlDatabase db;
@@ -72,5 +95,10 @@ class Store final {
     void record(const Receipt &);
     std::vector<Task> tasks() const;
     std::vector<Receipt> receipts() const;
+    int add(const Work &);
+    void save(const Work &);
+    std::vector<Work> works() const;
+    void note(int work, const QString &who, const QString &event);
+    std::vector<Note> notes(int work) const;
 };
 }

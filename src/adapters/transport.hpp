@@ -11,12 +11,16 @@ class Transport final : public QObject {
     bool stopping = false, closed = false;
     int lines = 0;
     qint64 total = 0;
+    qint64 family = 0;
+    void signalFamily(int signal);
     void drain();
     void end(bool);
 
   public:
     explicit Transport(QObject *parent = nullptr);
-    void launch(const QString &, const QStringList &, const QString &);
+    ~Transport() override;
+    Q_DISABLE_COPY_MOVE(Transport)
+    void launch(const QString &, const QStringList &, const QString &, const QStringList &extra = {});
     bool send(const QJsonObject &);
     void stop();
   signals:

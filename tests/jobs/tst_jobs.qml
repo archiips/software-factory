@@ -1,0 +1,128 @@
+import QtQuick
+import QtTest
+import "../../src/desktop"
+
+Item {
+    id: root
+    width: 920
+    height: 600
+    Component { id: screen; Jobs { width: 920; height: 600; focus: true } }
+    TestCase {
+        id: suite
+        name: "Jobs"
+        when: windowShown
+        property var page: null
+        function open(pause) {
+            page = createTemporaryObject(screen, root, { jobs: workshop.freshJobs(pause) })
+            tryVerify(() => page.state.people !== undefined)
+        }
+        function part(name) { return findChild(page, name) }
+        function press(name) {
+            const pill = part(name)
+            verify(pill !== null, name)
+            tryVerify(() => pill.visible && pill.enabled, 5000, name)
+            for (let item = pill; item && item !== page; item = item.parent)
+                if (isPolishScheduled(item))
+                    waitForItemPolished(item)
+            mouseClick(pill)
+        }
+        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && !page.jobs.busy, 8000) }
+        function test_wholeStory() {
+            open("0")
+            compare(part("begin").text, "Add practice jobs")
+            press("begin")
+            tryCompare(part("jobs"), "count", 4)
+            compare(part("begin").text, "Start jobs")
+            page.chosen = 3
+            compare(part("status").text, "Waiting for \"Write the welcome note\"")
+            press("begin")
+            settle()
+            verify(!part("begin").enabled)
+            page.chosen = 2
+            compare(part("status").text, "Changed files it wasn't given")
+            verify(part("reason").text.includes("README.md"))
+            press("combine")
+            tryVerify(() => part("news").text.startsWith("Two jobs changed welcome.md"))
+            page.chosen = 3
+            press("drop")
+            tryVerify(() => page.job.ending === 6)
+            compare(page.rows[3].id, 3)
+            page.chosen = 2
+            press("widen")
+            tryVerify(() => page.job.ready)
+            press("combine")
+            tryVerify(() => part("news").text.startsWith("Put together and checked: README.md"))
+            verify(part("news").text.endsWith("Your project hasn't changed yet."))
+            press("accept")
+            tryCompare(part("status"), "text", "In the project")
+            compare(part("begin").text, "Add practice jobs")
+        }
+        function test_pauseAndHandOver() {
+            open("700")
+            page.jobs.add("One", "", "Ada", ["one.md"])
+            tryCompare(part("jobs"), "count", 1)
+            press("begin")
+            press("pause")
+            tryCompare(part("status"), "text", "Paused")
+            tryVerify(() => part("handBo") !== null)
+            press("handBo")
+            tryVerify(() => page.job.owner === "Bo")
+            press("resume")
+            settle()
+            compare(part("status").text, "Done and checked")
+            compare(page.job.contributors.length, 2)
+        }
+        function test_newJob() {
+            open("0")
+            press("newJob")
+            tryVerify(() => part("name") !== null && part("name").activeFocus)
+            verify(!part("addJob").enabled)
+            part("name").text = "Plan"
+            part("files").text = "../outside"
+            mouseClick(part("agentCleo"))
+            press("addJob")
+            tryVerify(() => page.state.trouble.length > 0)
+            verify(page.adding)
+            compare(part("name").text, "Plan")
+            part("files").text = "a.md, b/c.md"
+            press("addJob")
+            tryVerify(() => !page.adding)
+            compare(page.job.paths, ["a.md", "b/c.md"])
+            compare(page.job.owner, "Cleo")
+            compare(part("news").text, "Finished jobs can be put together here.")
+        }
+        function test_keyboard() {
+            open("0")
+            press("begin")
+            tryCompare(part("jobs"), "count", 4)
+            part("jobs").forceActiveFocus()
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            compare(page.job.id, 3)
+            compare(part("jobs").currentIndex, 2)
+            keyClick(Qt.Key_Up)
+            compare(page.job.id, 2)
+            press("begin")
+            settle()
+            compare(page.job.id, 2)
+            compare(part("jobs").currentIndex, 1)
+            verify(part("jobs").activeFocus)
+        }
+        function test_nothingOverlaps() {
+            open("0")
+            press("begin")
+            tryCompare(part("jobs"), "count", 4)
+            press("begin")
+            settle()
+            press("combine")
+            tryVerify(() => part("news").text.startsWith("Two jobs"))
+            wait(50)
+            const list = part("jobs"), box = part("together"), card = part("card")
+            verify(list.height >= 62 * 2)
+            verify(list.y + list.height <= box.y)
+            verify(box.y + box.height <= 600 - 80)
+            verify(card.y + card.height <= 600 - 80)
+            verify(part("drop").mapToItem(card, 0, 0).y + 36 <= card.height)
+        }
+    }
+}

@@ -66,8 +66,8 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
-            for (auto table :
-                 {"receipts", "tasks", "rounds", "comparisons", "settings", "revisions", "projects"})
+            for (auto table : {"lineage", "works", "receipts", "tasks", "rounds", "comparisons",
+                               "settings", "revisions", "projects"})
                 QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }

@@ -14,6 +14,8 @@ namespace live {
 namespace {
 constexpr int firstPort = 41000;
 constexpr int portStep = 10;
+const QStringList author{"-c", "user.name=Software Factory", "-c", "user.email=factory@localhost",
+                         "-c", "commit.gpgsign=false"};
 struct Output {
     bool ok;
     QByteArray text;
@@ -170,13 +172,15 @@ QString Workspaces::fingerprint(const Space &space) const {
     }
     return QString::fromLatin1(hash.result().toHex());
 }
-Refusal Workspaces::release(const Space &space) const {
+bool Workspaces::ours(const Space &space) const {
     if (find(space.id) != space || QFileInfo(space.tree).canonicalFilePath() != space.tree)
-        return Refusal::notOurs;
+        return false;
     const auto listed = git(space.source, {"worktree", "list", "--porcelain", "-z"});
-    if (!listed.ok || !entries(listed.text).contains("worktree " + space.tree))
-        return Refusal::notOurs;
-    if (line(git(space.tree, {"symbolic-ref", "HEAD"})) != "refs/heads/" + space.branch)
+    return listed.ok && entries(listed.text).contains("worktree " + space.tree) &&
+           line(git(space.tree, {"symbolic-ref", "HEAD"})) == "refs/heads/" + space.branch;
+}
+Refusal Workspaces::release(const Space &space) const {
+    if (!ours(space))
         return Refusal::notOurs;
     const auto status =
         git(space.tree, {"status", "--porcelain", "-z", "--untracked-files=all", "--ignored"});
@@ -191,5 +195,70 @@ Refusal Workspaces::release(const Space &space) const {
     return home.rmdir("data") && QFile::remove(home.filePath("space.json")) && QDir(root).rmdir(space.id)
                ? Refusal::none
                : Refusal::failed;
+}
+Refusal Workspaces::commit(const Space &space, const QString &message) const {
+    if (!ours(space))
+        return Refusal::notOurs;
+    if (!git(space.tree, {"add", "--all"}).ok)
+        return Refusal::failed;
+    if (git(space.tree, {"diff", "--cached", "--quiet"}).ok)
+        return Refusal::none;
+    return git(space.tree, author + QStringList{"commit", "--quiet", "--no-verify", "-m", message}).ok
+               ? Refusal::none
+               : Refusal::failed;
+}
+Refusal Workspaces::combine(const QString &source, const QString &id, const std::vector<Space> &parts,
+                            Space &made, QStringList &conflicts) const {
+    conflicts.clear();
+    for (const auto &part : parts) {
+        if (!ours(part) || part.source != QFileInfo(source).canonicalFilePath())
+            return Refusal::notOurs;
+        const auto status = git(part.tree, {"status", "--porcelain", "-z", "--untracked-files=all"});
+        if (!status.ok || !status.text.isEmpty())
+            return Refusal::unsaved;
+    }
+    Space space;
+    if (const auto refusal = prepare(source, id, space); refusal != Refusal::none)
+        return refusal;
+    for (const auto &part : parts) {
+        if (git(space.tree, author + QStringList{"merge", "--quiet", "--no-ff", "--no-verify", "-m",
+                                                 "Combine " + part.id, part.branch})
+                .ok)
+            continue;
+        const auto clash = git(space.tree, {"diff", "--name-only", "--diff-filter=U", "-z"});
+        conflicts = entries(clash.text);
+        git(space.tree, {"merge", "--abort"});
+        git(space.tree, {"reset", "--quiet", "--hard", space.base});
+        if (release(space) == Refusal::none)
+            git(space.source, {"branch", "--quiet", "-d", space.branch});
+        return conflicts.isEmpty() ? Refusal::failed : Refusal::conflict;
+    }
+    made = space;
+    return Refusal::none;
+}
+Refusal Workspaces::accept(const Space &space) const {
+    if (!ours(space))
+        return Refusal::notOurs;
+    if (line(git(space.source, {"rev-parse", "HEAD"})) != space.base)
+        return Refusal::moved;
+    for (const auto &folder : {space.source, space.tree}) {
+        const auto status = git(folder, {"status", "--porcelain", "-z", "--untracked-files=all"});
+        if (!status.ok || !status.text.isEmpty())
+            return Refusal::unsaved;
+    }
+    return git(space.source, {"merge", "--quiet", "--ff-only", space.branch}).ok ? Refusal::none
+                                                                                 : Refusal::failed;
+}
+bool Workspaces::sample(const QString &folder, const QString &file, const QByteArray &text) {
+    if (QFileInfo::exists(folder + "/.git"))
+        return git(folder, {"rev-parse", "--verify", "HEAD"}).ok;
+    if (!QDir().mkpath(folder) || !QDir(folder).isEmpty() ||
+        !git(folder, {"init", "--quiet", "--initial-branch", "main"}).ok)
+        return false;
+    QFile first(folder + "/" + file);
+    if (!first.open(QIODevice::WriteOnly) || first.write(text) != text.size() || !first.flush())
+        return false;
+    return git(folder, {"add", "--all"}).ok &&
+           git(folder, author + QStringList{"commit", "--quiet", "--no-verify", "-m", "Start"}).ok;
 }
 }

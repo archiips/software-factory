@@ -7,6 +7,7 @@ Window {
     required property var controller
     required property var panel
     required property var arena
+    required property var jobs
     required property var rules
     property bool use3D: false
     required property string view
@@ -62,6 +63,13 @@ Window {
         rules: shell.rules
         running: board.tasks.reduce((all, task) => { if (task.tone < 2) all[task.project] = (all[task.project] ?? 0) + 1; return all }, {})
     }
+    Jobs {
+        objectName: "practice"
+        visible: shell.view === "jobs"
+        focus: visible
+        anchors.fill: parent
+        jobs: shell.jobs
+    }
     Loader {
         id: contest
         anchors.fill: parent
@@ -77,7 +85,7 @@ Window {
     }
     Image { x: shell.view === "office" ? 22 : 38; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
     Copy { x: shell.view === "office" ? 62 : 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
-    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : ["contest", "rules"].includes(shell.view) ? "" : "Sample data"; color: theme.quiet }
+    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : ["contest", "rules", "jobs"].includes(shell.view) ? "" : "Sample data"; color: theme.quiet }
     Pill {
         objectName: "compare"
         visible: shell.view === "list" || shell.view === "timeline"
@@ -114,7 +122,7 @@ Window {
             id: tabs
             anchors.centerIn: parent
             Repeater {
-                model: [["List", "list"], ["Office", "office"], ["Timeline", "timeline"], ["Rules", "rules"], ["Live checks", "live"]]
+                model: [["List", "list"], ["Office", "office"], ["Timeline", "timeline"], ["Jobs", "jobs"], ["Rules", "rules"], ["Live checks", "live"]]
                 Button {
                     id: tab
                     required property int index

@@ -114,6 +114,35 @@ class WorkspaceTest final : public QObject {
         QCOMPARE(all.release(space), Refusal::none);
         QCOMPARE(git(repo, {"show", "factory/one:shared.txt"}), QString("better"));
     }
+    void combinesAndAccepts() {
+        const Workspaces all(root());
+        Space one, two, rival, both;
+        QStringList clash;
+        QCOMPARE(all.prepare(repo, "one", one), Refusal::none);
+        QCOMPARE(all.prepare(repo, "two", two), Refusal::none);
+        QCOMPARE(all.prepare(repo, "rival", rival), Refusal::none);
+        write(one.tree + "/shared.txt", "from one\n");
+        write(two.tree + "/new.txt", "from two\n");
+        write(rival.tree + "/shared.txt", "from rival\n");
+        QCOMPARE(all.combine(repo, "both", {one, two}, both, clash), Refusal::unsaved);
+        for (const auto &space : {one, two, rival})
+            QCOMPARE(all.commit(space, "work"), Refusal::none);
+        QCOMPARE(all.commit(one, "nothing new"), Refusal::none);
+        QCOMPARE(all.combine(repo, "both", {one, two, rival}, both, clash), Refusal::conflict);
+        QCOMPARE(clash, QStringList{"shared.txt"});
+        QVERIFY(!all.find("both"));
+        QCOMPARE(read(rival.tree + "/shared.txt"), QByteArray("from rival\n"));
+        QCOMPARE(all.combine(repo, "both", {one, two}, both, clash), Refusal::none);
+        QCOMPARE(*all.changed(both), (QStringList{"new.txt", "shared.txt"}));
+        QCOMPARE(read(repo + "/shared.txt"), QByteArray("original\n"));
+        write(repo + "/mine.txt", "mine");
+        QCOMPARE(all.accept(both), Refusal::unsaved);
+        QVERIFY(QFile::remove(repo + "/mine.txt"));
+        QCOMPARE(all.accept(both), Refusal::none);
+        QCOMPARE(read(repo + "/shared.txt"), QByteArray("from one\n"));
+        QCOMPARE(all.accept(both), Refusal::moved);
+        QCOMPARE(git(repo, {"log", "-1", "--format=%ae"}), QString("factory@localhost"));
+    }
     void onlyReleasesItsOwn() {
         const Workspaces all(root());
         const auto other = dir->path() + "/other";

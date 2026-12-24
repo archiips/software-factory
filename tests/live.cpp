@@ -2,6 +2,7 @@
 #include "store.hpp"
 #include "transport.hpp"
 #include <QtTest>
+#include <csignal>
 using namespace live;
 class LiveTest : public QObject {
     Q_OBJECT
@@ -85,6 +86,39 @@ class LiveTest : public QObject {
             QVERIFY(db.lastReport().contains("Verified"));
             QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.confirm(provider));
         }
+    }
+    void stopReachesHelpersOnly_data() {
+        QTest::addColumn<QString>("script");
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("stopped") << "sleep 6 & echo $! > helper; wait" << true;
+        QTest::newRow("stubborn") << "trap '' TERM; sh -c \"trap '' TERM; while :; do sleep 0.1; "
+                                     "done\" & echo $! > helper; while :; do sleep 0.1; done"
+                                  << true;
+        QTest::newRow("left behind") << "sleep 6 >/dev/null 2>&1 & echo $! > helper" << false;
+    }
+    void stopReachesHelpersOnly() {
+        QFETCH(QString, script);
+        QFETCH(bool, stop);
+        QTemporaryDir one, two;
+        const auto helper = [](const QTemporaryDir &dir) {
+            QFile f(dir.filePath("helper"));
+            return f.open(QFile::ReadOnly) ? f.readAll().trimmed().toInt() : 0;
+        };
+        const auto alive = [](int pid) { return ::kill(pid, 0) == 0; };
+        Transport first, second;
+        QSignalSpy ended(&first, &Transport::ended);
+        first.launch("/bin/sh", {"-c", script}, one.path());
+        second.launch("/bin/sh", {"-c", "sleep 6 & echo $! > helper; wait"}, two.path());
+        QTRY_VERIFY(helper(one) > 0 && helper(two) > 0);
+        const int mine = helper(one);
+        const int other = helper(two);
+        if (stop)
+            first.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 4000);
+        QTRY_VERIFY(!alive(mine));
+        QVERIFY(alive(other));
+        second.stop();
+        QTRY_VERIFY(!alive(other));
     }
     void claimFailure() {
         QTemporaryDir dir;

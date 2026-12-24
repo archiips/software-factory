@@ -1,6 +1,8 @@
 #include "arena.hpp"
 #include "controller.hpp"
+#include "jobs.hpp"
 #include "live.hpp"
+#include "practice.hpp"
 #include "rules.hpp"
 #include <QDebug>
 #include <QDir>
@@ -13,7 +15,10 @@
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTimer>
+#include <string_view>
 int main(int argc, char *argv[]) {
+    if (argc == 3 && std::string_view(argv[1]) == "--practice-agent")
+        return live::practice(argv[2]);
     QElapsedTimer timer;
     timer.start();
     QGuiApplication app(argc, argv);
@@ -30,11 +35,13 @@ int main(int argc, char *argv[]) {
                    : app.arguments().contains("--show-timeline") ? "timeline"
                    : app.arguments().contains("--show-compare")  ? "contest"
                    : app.arguments().contains("--show-rules")    ? "rules"
+                   : app.arguments().contains("--show-jobs")     ? "jobs"
                                                                  : "";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
     std::unique_ptr<office::Controller> controller;
     std::unique_ptr<live::Panel> panel;
+    std::unique_ptr<live::Jobs> jobs;
     std::unique_ptr<office::Arena> arena;
     std::unique_ptr<office::Rules> rules;
     QDirIterator fonts(":/assets/fonts", {"*.ttf", "*.otf"}, QDir::Files, QDirIterator::Subdirectories);
@@ -56,12 +63,16 @@ int main(int argc, char *argv[]) {
         QObject::connect(rules.get(), &office::Rules::activated, controller.get(),
                          &office::Controller::reassess);
         panel = std::make_unique<live::Panel>(dir + "/trials.sqlite");
+        jobs = std::make_unique<live::Jobs>(
+            dir + "/jobs.sqlite", dir + "/practice",
+            live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}});
         arena = std::make_unique<office::Arena>(dir + "/offline.sqlite",
                                                 QRandomGenerator::global()->generate());
         if (view.isEmpty())
             view = probe || arena->home().isEmpty() ? "list" : arena->home();
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
+                                     {"jobs", QVariant::fromValue(jobs.get())},
                                      {"arena", QVariant::fromValue(arena.get())},
                                      {"rules", QVariant::fromValue(rules.get())},
                                      {"use3D", app.property("office3D").toBool()},

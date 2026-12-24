@@ -160,10 +160,16 @@ The waiting bot steps out from its desk and waves. A running bot types. Finished
 
 ## Running jobs side by side
 
-These parts are tested but no agent uses them yet.
+The Jobs screen uses these parts with a built-in practice agent. Real providers do not use them yet.
 
 `dispatch` decides which queued jobs may start. Two jobs in one project overlap when one path contains the other, ignoring letter case. A job without paths, or with a path that climbs out of the project, counts as touching everything. A paused job keeps its paths. A job waits behind an earlier queued job it overlaps, so it cannot be skipped forever. Ownership moves only while a job is queued or paused, and everyone who worked on it is barred from reviewing it.
 
-`Workspaces` gives each job a git worktree on its own `factory/` branch, a private data folder and ten ports. It refuses a repository with unsaved changes and never changes the original checkout. Repository hooks are turned off for the commands it runs. Filters set up in the repository still run, so only use projects you trust.
+`Workspaces` gives each job a git worktree on its own `factory/` branch, a private data folder and ten ports. It refuses a repository with unsaved changes. The original checkout changes only when the operator accepts combined work. Repository hooks are turned off for the commands it runs. Filters set up in the repository still run, so only use projects you trust.
 
 Releasing a workspace refuses if anything is uncommitted, ignored by git or left in the data folder. Commits stay on the branch. The fingerprint covers the base commit and the path, contents and executable bit of every changed file, but not files git ignores.
+
+`Transport` starts every agent in its own process group. Stopping it signals the whole group, first politely and then for certain after one second, so helper programs end with their agent. A helper that starts its own group can still escape.
+
+`Crew` joins these for the Jobs screen. It saves each job in `jobs.sqlite`, starts what `dispatch` allows, and marks a job checked only for the exact fingerprint it read back. The check confirms that changed files are readable, not empty and not half merged. It does not judge the writing. A job that changes files it was not given cannot be combined until the operator allows them. This is found after the job ends. The folder is separate, but nothing stops a program from writing elsewhere on the Mac.
+
+Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. Only the built-in practice agent uses `Crew`. It contacts no provider.

@@ -1,4 +1,5 @@
 #include "controller.hpp"
+#include "jobs.hpp"
 #include "rules.hpp"
 #include <QDirIterator>
 #include <QFontDatabase>
@@ -24,6 +25,15 @@ class Workshop final : public QObject {
     Q_INVOKABLE QObject *freshOffice() {
         ++number;
         return open<office::Controller>();
+    }
+    Q_INVOKABLE QObject *freshJobs(const QString &pause) {
+        ++number;
+        auto *made =
+            new live::Jobs(folder.filePath(QString::number(number) + ".sqlite"),
+                           folder.filePath(QString::number(number)),
+                           {QCoreApplication::applicationDirPath() + "/practice_agent", {pause}});
+        QQmlEngine::setObjectOwnership(made, QQmlEngine::JavaScriptOwnership);
+        return made;
     }
     Q_INVOKABLE QObject *sameOffice() {
         return open<office::Controller>();
