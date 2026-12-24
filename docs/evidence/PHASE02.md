@@ -4,20 +4,30 @@
 
 Tested 23 December 2026 on Apple silicon with macOS 26.2 and Qt 6.9.3.
 
-**Status: open.** Claude Code passed live. Codex reached its account usage limit, so its live baseline and both live decisions still need a recorded run. The dual-provider milestone stays blocked until then.
+**Status: complete.** Both providers passed the response check live. Codex also passed one real denial and one real grant. Every run was repeated in a new process.
 
 ![Live checks screen before a run](live-checks.png)
 
 ## Live runs
 
-Each run is a separate `provider_probe` process with a new temporary folder and database.
+Each run is a separate `provider_probe` process with a new temporary folder and database, so every repeat starts from a restart.
 
-| Run | Result |
-|---|---|
-| Claude Code 2.1.357, response check | Finished · exact match, 5 s |
-| Codex 0.178.0, response check | Provider failed · usage limit reached |
-| Codex 0.178.0, deny | Not reached, usage limit |
-| Codex 0.178.0, allow | Not reached, usage limit |
+| Run | First pass | Repeat |
+|---|---|---|
+| Claude Code 2.1.357, response check | Finished · exact match, 5 s | Finished · exact match, 5 s, twice |
+| Codex 0.178.0, response check | Finished · exact match | Finished · exact match |
+| Codex 0.178.0, deny | Denial sent, acknowledged, Denied · check incomplete | same |
+| Codex 0.178.0, allow | Grant sent, acknowledged, Finished · exact match | same |
+
+The live results use the same outcome text the offline cases assert. The allow result also requires the marker file to exist and the denial requires it to be absent. Claude Code offers no decisions, and its refusal is covered offline.
+
+Earlier attempts that did not pass:
+
+| Attempt | Result | Cause |
+|---|---|---|
+| Codex response check, three times | Provider failed · usage limit reached | Account limit, since reset |
+| Codex response check | Provider failed | The Mac woke briefly from sleep without a network |
+| Claude Code repeat | Outcome unknown after two minutes | The Mac slept two seconds into the run |
 
 ## Offline record
 
@@ -38,4 +48,4 @@ Two defects were found and fixed while writing these tests. A request whose agen
 
 ## Limits
 
-The check covers one fixed task in a temporary folder. There is no project selection, resume or history. The 120 second run timeout is not exercised by a test.
+The check covers one fixed task in a temporary folder. There is no project selection, resume or history. The 120 second run timeout is not exercised by a test. A Mac that sleeps during a run can end it as failed or unknown, and the app does not name sleep or a lost network as the reason.

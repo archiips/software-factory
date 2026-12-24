@@ -51,4 +51,4 @@ Use the [Amber and Birch policy examples](POLICY.md) alongside the session fixtu
 
 Record project ID, policy revision, snapshot, per-rule reasons, case ID, OS and hardware, provider and app versions, fixture seed, revision and dirty fingerprint, exact steps or command, expected and observed behavior, redacted artifact location and unresolved exceptions. Label blocked checks explicitly. For a visual trial, record first correct selection time, mistaken selections and whether the operator can explain the proposed action.
 
-See the [Phase 01 record](evidence/PHASE01.md) for tested offline behavior and the [Phase 02 record](evidence/PHASE02.md) for live checks. Live Codex runs remain pending.
+See the [Phase 01 record](evidence/PHASE01.md) for tested offline behavior and the [Phase 02 record](evidence/PHASE02.md) for live checks.
