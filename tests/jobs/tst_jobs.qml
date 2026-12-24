@@ -26,12 +26,13 @@ Item {
                     waitForItemPolished(item)
             mouseClick(pill)
         }
-        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && !page.jobs.busy, 8000) }
+        function settle() { tryVerify(() => page.state.running === 0 && page.state.waiting === 0 && !page.jobs.busy, 20000) }
         function test_wholeStory() {
             open("0")
-            compare(part("begin").text, "Add practice jobs")
-            press("begin")
+            verify(!part("begin").visible)
+            page.jobs.addPractice()
             tryCompare(part("jobs"), "count", 4)
+            verify(!part("try").visible)
             compare(part("begin").text, "Start jobs")
             press("limit")
             tryCompare(part("limit"), "text", "3 at once")
@@ -64,7 +65,14 @@ Item {
             verify(part("news").text.endsWith("Your project hasn't changed yet."))
             press("accept")
             tryCompare(part("status"), "text", "In the project")
-            compare(part("begin").text, "Add practice jobs")
+            compare(part("begin").text, "Practice again")
+        }
+        function test_oneButtonRunsEverything() {
+            open("0")
+            press("try")
+            tryCompare(part("jobs"), "count", 4)
+            settle()
+            verify(page.rows.every(job => job.ending === 1))
         }
         function test_pauseAndHandOver() {
             open("700")
@@ -104,7 +112,7 @@ Item {
         }
         function test_keyboard() {
             open("0")
-            press("begin")
+            page.jobs.addPractice()
             tryCompare(part("jobs"), "count", 4)
             part("jobs").forceActiveFocus()
             keyClick(Qt.Key_Down)
@@ -121,7 +129,7 @@ Item {
         }
         function test_nothingOverlaps() {
             open("0")
-            press("begin")
+            page.jobs.addPractice()
             tryCompare(part("jobs"), "count", 4)
             press("begin")
             settle()

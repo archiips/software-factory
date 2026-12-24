@@ -12,22 +12,16 @@ Item {
         property var verdicts: ({})
         property var seats: ({})
         function replaySample() {}
+        property int tours: 0
         function keepSeats(seats) {}
+        function finishTour() { tours++ }
     }
     QtObject {
         id: agents
         property var state: ({})
         property bool busy: false
     }
-    QtObject {
-        id: trial
-        property var state: ({stage: "intro"})
-        property var sessions: ListModel {}
-        property var events: ListModel {}
-        property string home: ""
-        function leave() {}
-    }
-    Main { id: main; controller: office; panel: agents; arena: trial; jobs: QtObject { property var state: ({}); property bool busy: false; function open() {} } rules: QtObject { property var state: ({projects: [], rules: []}) } view: "list" }
+    Main { id: main; controller: office; panel: agents; jobs: QtObject { property var state: ({}); property bool busy: false; function open() {} } rules: QtObject { property var state: ({projects: [], rules: []}) } view: "list" }
     TestCase {
         name: "Switcher"
         when: windowShown
@@ -42,9 +36,64 @@ Item {
             toggle.clicked()
             compare(toggle.contentItem.color.toString(), previousColor)
         }
+        function part(name) { return findChild(main.contentItem, name) }
+        function begin() {
+            main.requestActivate()
+            tryVerify(() => main.active && part("tab5") !== null)
+            main.view = "office"
+            part("help").clicked()
+            verify(part("tour").shown)
+        }
+        function test_tourVisitsEveryPlace() {
+            begin()
+            const tour = part("tour"), views = [], seen = office.tours
+            while (tour.shown) {
+                const card = part("tourCard"), spot = tour.spot
+                views.push(main.view)
+                verify(part("tourNext").activeFocus, "step " + tour.at + " focus on " + main.activeFocusItem)
+                if (isPolishScheduled(card))
+                    waitForItemPolished(card)
+                verify(card.x >= 0 && card.y >= 0 && card.x + card.width <= tour.width && card.y + card.height <= tour.height, "step " + tour.at)
+                compare(tour.pointing, tour.at > 0 && !tour.last)
+                if (tour.pointing)
+                    verify(card.y + card.height <= spot.y || card.y >= spot.y + spot.height, "step " + tour.at)
+                keyClick(Qt.Key_Return)
+            }
+            compare(views, ["office", "office", "list", "jobs", "rules", "office"])
+            compare(main.view, "jobs")
+            compare(office.tours, seen + 1)
+        }
+        function test_topButtonsDontOverlap() {
+            main.view = "office"
+            const row = part("controls"), help = part("help"), look = part("appearance")
+            if (isPolishScheduled(row))
+                waitForItemPolished(row)
+            verify(row.width > 0 && row.x + row.width <= help.x)
+            verify(help.x + help.width <= look.x)
+        }
+        function test_tourCanBeLeft() {
+            const seen = office.tours
+            begin()
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Right)
+            compare(main.view, "list")
+            keyClick(Qt.Key_Left)
+            compare(main.view, "office")
+            keyClick(Qt.Key_Tab)
+            verify(part("tourSkip").activeFocus)
+            keyClick(Qt.Key_Tab)
+            verify(part("tourNext").activeFocus)
+            keyClick(Qt.Key_Escape)
+            verify(!part("tour").shown)
+            compare(main.view, "office")
+            compare(office.tours, seen + 1)
+            begin()
+            mouseClick(part("tourSkip"))
+            verify(!part("tour").shown)
+        }
         function test_switchingLocksDuringRun() {
             tryVerify(() => findChild(main.contentItem, "tab5") !== null)
-            let sessions = findChild(main.contentItem, "tab0"), room = findChild(main.contentItem, "tab1"), live = findChild(main.contentItem, "tab5")
+            let sessions = findChild(main.contentItem, "tab1"), room = findChild(main.contentItem, "tab0"), live = findChild(main.contentItem, "tab5")
             room.clicked()
             compare(main.view, "office")
             verify(findChild(main.contentItem, "room").visible)

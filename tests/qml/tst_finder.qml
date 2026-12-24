@@ -56,7 +56,7 @@ Item {
         }
         function test_projectsByKeyboard() {
             keyClick(Qt.Key_Right)
-            compare(names(), ["Orbit #1", "Relay #1"])
+            compare(names(), ["Relay #1", "Orbit #1"])
             keyClick(Qt.Key_Right)
             compare(names(), ["Orbit #2", "Relay #2"])
             compare(board.current, 2)
@@ -77,7 +77,21 @@ Item {
             keyClick(Qt.Key_End)
             compare(board.current, 3)
             keyClick(Qt.Key_Home)
-            compare(board.current, 0)
+            compare(board.current, 1)
+        }
+        function test_nextWaitingInTheOffice() {
+            board.office = true
+            board.current = 0
+            part("room").forceActiveFocus()
+            keyClick(Qt.Key_N)
+            compare(board.current, 1)
+            board.office = false
+        }
+        function test_whoeverNeedsYouIsOnTop() {
+            compare(names(), ["Relay #1", "Orbit #2", "Orbit #1", "Relay #2"])
+            tryVerify(() => headings().includes("Needs you"))
+            rows.setProperty(1, "phase", 1)
+            compare(names(), ["Orbit #2", "Orbit #1", "Relay #1", "Relay #2"])
         }
         function test_clickInFilteredListPicksThatSession() {
             mouseClick(part("chip Design system"))
@@ -120,9 +134,11 @@ Item {
             compare(part("fact Project").text, "Storefront")
             compare(part("fact Agent").text, "Relay")
             compare(part("fact Session").text, "#1")
-            compare(part("fact Approvals").text, "Not supported")
+            compare(part("fact Answer").text, "In Relay's own app")
             board.current = 0
-            compare(part("fact Approvals").text, "Supported, off here")
+            compare(part("fact Answer"), null)
+            rows.setProperty(0, "phase", 0)
+            compare(part("fact Answer").text, "Here in the app")
         }
         function headings(owner = board, name = "roster") {
             const found = []

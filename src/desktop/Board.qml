@@ -13,14 +13,14 @@ FocusScope {
     property bool wide: false
     readonly property bool slim: office && !wide
     property bool motion: !Qt.application.arguments.includes("--reduce-motion")
-    property bool bare: false
+    property bool hushed: false
+    readonly property Item brief: card
     property var projects: ({})
     property var verdicts: ({})
     property var seats: ({})
     property bool proving: false
     signal seated(var seats)
     signal visited(string project, int rule)
-    property var duties: ({})
     property var members: []
     readonly property var tasks: {
         const groups = new Map()
@@ -49,7 +49,7 @@ FocusScope {
     signal requested
     readonly property var labels: ["Needs you", "Running", "Finished", "Failed", "Stopped", "Disconnected"]
     readonly property var jobs: ["Review signup flow", "Build navigation", "Check typography", "Run checkout tests", "Export icons", "Index project files"]
-    readonly property var reasons: ["Waiting for a decision in the sample. Replay cannot approve a request.", "The last event reported work in progress.", "The work finished. Nothing has checked the result yet.", "The session reported a failure. Later completion events were ignored.", "The session stopped before it finished.", "Connection lost while running. The current outcome is unknown."]
+    readonly property var reasons: ["Waiting for your answer. This one is only a sample.", "The last event reported work in progress.", "The work finished. Nothing has checked the result yet.", "The session reported a failure. Later completion events were ignored.", "The session stopped before it finished.", "Connection lost while running. The current outcome is unknown."]
     readonly property var selected: tasks[current] ?? null
     readonly property var tally: {
         let counts = [0, 0, 0, 0, 0, 0]
@@ -72,7 +72,7 @@ FocusScope {
         readonly property var proof: root.verdicts[agent] ?? null
         readonly property string project: proof?.project ?? (root.projects[agent] || "Unassigned")
         readonly property bool settled: proof?.ended ?? false
-        readonly property string job: root.duties[agent] ?? root.jobs[index] ?? "Sample task"
+        readonly property string job: root.jobs[index] ?? "Sample task"
         readonly property string status: root.labels[tone]
         readonly property string reason: tone === 2 && proof ? proof.verdict === 0 ? "The work finished and every required check passed." : "The work finished, but it isn't proven yet." : root.reasons[tone]
         readonly property color accent: theme.shells[Math.max(0, index) % theme.shells.length]
@@ -85,7 +85,16 @@ FocusScope {
                 found.push(states.objectAt(i))
         members = found
     }
-    readonly property var shown: plain ? finder.shown : tasks
+    readonly property var shown: plain ? finder.shown.filter(task => task.tone === 0).concat(finder.shown.filter(task => task.tone !== 0)) : tasks
+    function group(task: var): string {
+        return plain && task.tone === 0 ? "Needs you" : task.project
+    }
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_N || event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier))
+            return
+        seek()
+        event.accepted = true
+    }
     readonly property var inspected: shown.includes(selected) ? selected : null
     function pick(at: int) {
         if (shown.length)
@@ -173,7 +182,7 @@ FocusScope {
     Copy { visible: !root.office; x: 41; y: 136; text: root.breakdown; font.pixelSize: 16; color: theme.quiet }
     Pill {
         objectName: "replay"
-        visible: !root.office && !root.bare
+        visible: !root.office
         anchors.right: parent.right
         anchors.rightMargin: 40
         y: 92
@@ -194,9 +203,10 @@ FocusScope {
         }
     }
     Row {
+        objectName: "controls"
         visible: root.office
         anchors.right: parent.right
-        anchors.rightMargin: root.bare ? 98 : 60
+        anchors.rightMargin: 98
         y: 14
         spacing: 2
         Glyph {
@@ -221,7 +231,6 @@ FocusScope {
             onClicked: root.motion = !root.motion
         }
         Glyph {
-            visible: !root.bare
             enabled: !root.busy
             text: "Replay sample"
             drawing: "M4 10a6 6 0 1 0 2-4.5 M6 2.5v3.2h3.2"
@@ -291,7 +300,7 @@ FocusScope {
     }
     Shortcut {
         sequences: [StandardKey.Find]
-        enabled: root.visible && root.plain
+        enabled: root.visible && root.plain && !root.hushed
         onActivated: finder.search()
     }
     ListView {
@@ -318,8 +327,6 @@ FocusScope {
                 root.pick(0)
             else if (event.key === Qt.Key_End)
                 root.pick(root.shown.length - 1)
-            else if (event.key === Qt.Key_N)
-                root.seek()
             else if (event.key === Qt.Key_Slash)
                 finder.search()
             else
@@ -334,8 +341,8 @@ FocusScope {
             id: slot
             required property int index
             required property var modelData
-            readonly property string section: modelData.project
-            readonly property bool first: root.shown[index - 1]?.project !== section
+            readonly property string section: root.group(modelData)
+            readonly property bool first: index === 0 || !root.shown[index - 1] || root.group(root.shown[index - 1]) !== section
             readonly property int lead: !first ? 0 : root.slim ? 13 : 24
             width: list.width
             height: lead + entry.height
@@ -346,7 +353,7 @@ FocusScope {
                 height: slot.lead
                 width: parent.width
                 leftPadding: 10
-                text: section + "   " + root.shown.filter(task => task.project === section).length
+                text: section + "   " + root.shown.filter(task => root.group(task) === section).length
                 font.weight: Font.DemiBold
                 font.pixelSize: 12
                 color: theme.quiet
@@ -372,7 +379,7 @@ FocusScope {
                 Image { x: 4; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; mipmap: true; source: "art/studio/" + entry.tone + ".png" }
                 Rectangle { visible: root.slim && entry.tone === 0; x: 36; y: 6; width: 11; height: 11; radius: 5.5; color: "#f0a13a"; border.width: 2; border.color: theme.panel }
                 Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.bottom: parent.verticalCenter; text: entry.modelData.job; font.pixelSize: 15; font.weight: Font.Medium }
-                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : entry.modelData.agent + (entry.modelData.settled ? ", " + words.verdicts[entry.modelData.proof.verdict].toLowerCase() : ""); font.pixelSize: 13; color: theme.quiet }
+                Copy { visible: !root.slim; x: 54; width: parent.width - 62; elide: Text.ElideRight; anchors.top: parent.verticalCenter; anchors.topMargin: 1; text: root.office ? entry.modelData.status + ", " + entry.modelData.agent : (entry.tone === 0 ? entry.modelData.project + ", " : "") + entry.modelData.agent + (entry.modelData.settled ? ", " + words.verdicts[entry.modelData.proof.verdict].toLowerCase() : ""); font.pixelSize: 13; color: theme.quiet }
                 Rectangle {
                     anchors.right: parent.right
                     visible: !root.office
@@ -437,8 +444,8 @@ FocusScope {
             Pill { objectName: "reset"; anchors.horizontalCenter: parent.horizontalCenter; visible: finder.narrowed; text: "Clear filters"; onClicked: { finder.clear(); list.forceActiveFocus() } }
         }
     }
-    Copy { x: root.office ? 24 : 40; visible: !root.bare && (!root.office || room.rendered && !room.explored); anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
-    Copy { visible: !root.office && !root.bare; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
+    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
+    Copy { visible: !root.office; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
     Sheet {
         objectName: "proofSheet"
         anchors.fill: parent

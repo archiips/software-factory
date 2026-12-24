@@ -17,8 +17,18 @@ FocusScope {
     function few(files: var): string {
         return files.slice(0, 4).join(", ") + (files.length > 4 ? " and " + (files.length - 4) + " more" : "")
     }
-    function shade(name: string): color {
-        return theme.shells[[5, 1, 3][Math.max(0, (state.people ?? []).indexOf(name))]]
+    function pose(job: var): int {
+        if (job.phase === 0)
+            return 4
+        if (job.phase === 1)
+            return 1
+        if (job.phase === 2)
+            return job.ending === 3 ? 4 : 5
+        return job.ending === 6 ? 4 : job.ending === 5 || job.ready ? 2 : job.ending === 1 && job.strays.length ? 0 : 3
+    }
+    function practise(): void {
+        jobs.addPractice()
+        jobs.start()
     }
     function status(job: var): string {
         if (job.phase === 0)
@@ -33,7 +43,7 @@ FocusScope {
     }
     function explain(job: var): string {
         if (job.phase === 0)
-            return job.hold === 2 ? "Both jobs use the same file, so they take turns." : job.hold === 1 ? page.state.limit === 1 ? "One job runs at a time." : page.state.limit + " jobs can run at once." : "Press Start jobs when you're ready."
+            return job.hold === 2 ? "Both jobs use the same file, so they take turns." : job.hold === 1 ? page.state.limit === 1 ? "One job runs at a time." : page.state.limit + " jobs can run at once." : page.state.flowing ? "It starts as soon as it can." : "Press Start jobs when you're ready."
         if (job.phase === 1)
             return "Working in its own copy of the project."
         if (job.phase === 2)
@@ -71,9 +81,10 @@ FocusScope {
             objectName: "begin"
             readonly property bool empty: !page.rows.some(job => !page.over(job) && job.ending !== 2)
             primary: true
-            text: empty ? "Add practice jobs" : "Start jobs"
+            visible: page.rows.length > 0
+            text: empty ? "Practice again" : "Start jobs"
             enabled: !page.jobs.busy && page.state.people !== undefined && (empty || (!page.state.flowing && page.state.waiting > 0))
-            onClicked: empty ? page.jobs.addPractice() : page.jobs.start()
+            onClicked: empty ? page.practise() : page.jobs.start()
         }
     }
     ListView {
@@ -112,7 +123,7 @@ FocusScope {
             border.color: theme.focusRing
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData.title + ", " + modelData.owner + ", " + page.status(modelData)
-            Bot { x: 12; anchors.verticalCenter: parent.verticalCenter; height: 42; shell: page.shade(row.modelData.owner); awake: row.modelData.phase === 1 }
+            Image { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 50; height: 50; mipmap: true; source: "art/studio/" + page.pose(row.modelData) + ".png" }
             Copy { x: 66; anchors.bottom: parent.verticalCenter; width: parent.width - 80; elide: Text.ElideRight; font.weight: Font.Medium; text: row.modelData.title }
             Copy {
                 x: 66
@@ -127,14 +138,22 @@ FocusScope {
             TapHandler { onTapped: { page.chosen = row.modelData.id; list.forceActiveFocus() } }
         }
     }
-    Copy {
+    Column {
         visible: list.count === 0
-        x: 42
-        y: 194
-        width: list.width - 20
-        wrapMode: Text.WordWrap
-        color: theme.quiet
-        text: page.state.people === undefined ? page.state.trouble ?? "Opening" : "Add four practice jobs and watch how they share the work. One goes outside its files and two want the same file, so you'll have something to decide."
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 182 + Math.max(0, (parent.height - 274 - height) / 2)
+        width: Math.min(520, parent.width - 80)
+        spacing: 12
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            Repeater {
+                model: [1, 0, 2]
+                Image { required property int modelData; width: 120; height: 120; mipmap: true; source: "art/studio/" + modelData + ".png" }
+            }
+        }
+        Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; title: true; wrapMode: Text.WordWrap; text: page.state.people !== undefined ? "Three bots, four jobs, one shared project." : page.state.trouble ?? "Opening" }
+        Copy { visible: page.state.people !== undefined; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: page.state.trouble || "One bot will change a file it wasn't given, and two will want the same file. You decide what to keep." }
+        Pill { objectName: "try"; anchors.horizontalCenter: parent.horizontalCenter; visible: page.state.people !== undefined; enabled: !page.jobs.busy; primary: true; text: "Try it"; onClicked: page.practise() }
     }
     Rectangle {
         id: together
@@ -202,8 +221,8 @@ FocusScope {
                 spacing: 6
                 Item {
                     width: parent.width
-                    height: Math.max(86, heading.height)
-                    Bot { id: figure; width: 74; height: 86; whole: true; pad: false; shell: page.shade(page.job?.owner ?? ""); awake: page.job?.phase === 1; raised: (page.job?.strays.length ?? 0) > 0 }
+                    height: Math.max(92, heading.height)
+                    Image { id: figure; width: 92; height: 92; mipmap: true; source: "art/studio/" + (page.job ? page.pose(page.job) : 4) + ".png" }
                     Column {
                         id: heading
                         anchors.left: figure.right

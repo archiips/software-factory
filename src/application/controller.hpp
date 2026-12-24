@@ -32,6 +32,7 @@ class Controller final : public QObject {
     QString message;
     QVariantMap outcomes;
     QVariantMap places;
+    bool guided = false;
     void refresh(bool reset);
 
   public:
@@ -55,7 +56,11 @@ class Controller final : public QObject {
     QVariantMap seats() const {
         return places;
     }
+    bool toured() const {
+        return guided;
+    }
     void reassess();
+    Q_INVOKABLE void finishTour();
     Q_INVOKABLE void keepSeats(const QVariantMap &seats);
     Q_INVOKABLE void replaySample() {
         refresh(true);

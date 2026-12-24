@@ -122,11 +122,11 @@ The first appearance of each project determines group order. Members retain rost
 
 Finder.qml filters the ordered sessions by words, project and whether they need you. Every word must match the job, agent, project or status. Filters apply only to the list, so the office and timeline always show everything. When a session stops matching a filter, the details panel empties instead of moving to another session. The user then chooses again, which prevents acting on the wrong one. Rows draw their own project headings because Qt's list sections can repeat a heading when data and selection change in the same frame.
 
-### Comparing the views
+Sessions that need you form their own group at the top of the list. The office and timeline keep project order.
 
-`exercise` in the domain builds one round from a seed. Every round has ten sessions over three projects with the same mix of states. Two sessions wait for a decision and share a number, but only one belongs to the project in the question. The first session is never waiting, so no view starts on the answer. `order` shows the views forwards then backwards and starts from a different view each time, which spreads out practice effects.
+### Tour
 
-Arena runs the clock, counts wrong picks and asks which agent it was and whether it supports approvals. A view can only be suggested if it had no wrong picks and no missed questions. The fastest of those wins. Every round is saved with its seed, so any result can be replayed.
+Tour.qml dims the real screens and points at real controls, so it cannot drift from the app the way pictures would. Each step names a view and the items to outline, which are looked up when the step is shown. Escape or Skip leaves at any point. Finishing or skipping saves `toured`, and the ? button replays it.
 
 ## Project rules
 

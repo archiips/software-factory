@@ -225,41 +225,6 @@ void Store::setting(const QString &name, const QString &value) {
     sql("INSERT INTO settings VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
         {name, value});
 }
-int Store::comparisons() const {
-    auto q = sql("SELECT COALESCE(MAX(id),0) FROM comparisons");
-    require(q.next());
-    return q.value(0).toInt();
-}
-int Store::compare(const std::vector<Round> &rounds, const QString &favorite) {
-    int id = 0;
-    transaction([&] {
-        id = comparisons() + 1;
-        sql("INSERT INTO comparisons VALUES(?,?,datetime('now'))", {id, favorite});
-        int place = 0;
-        for (const auto &r : rounds)
-            sql("INSERT INTO rounds VALUES(?,?,?,?,?,?,?,?)",
-                {id, ++place, int(r.view), r.seed, r.milliseconds, r.wrong, int(r.named),
-                 int(r.scoped)});
-    });
-    return id;
-}
-std::vector<Round> Store::rounds(int comparison) const {
-    std::vector<Round> result;
-    auto q = sql("SELECT view,seed,milliseconds,wrong,named,scoped FROM rounds WHERE comparison=? "
-                 "ORDER BY place",
-                 {comparison});
-    while (q.next()) {
-        const auto view = q.value(0).toInt();
-        require(view >= 0 && view <= int(View::timeline));
-        result.push_back({View(view), q.value(1).toUInt(), q.value(2).toInt(), q.value(3).toInt(),
-                          q.value(4).toBool(), q.value(5).toBool()});
-    }
-    return result;
-}
-QString Store::favorite(int comparison) const {
-    auto q = sql("SELECT favorite FROM comparisons WHERE id=?", {comparison});
-    return q.next() ? q.value(0).toString() : QString();
-}
 int Store::revision(const QString &project) const {
     auto q = sql("SELECT rev FROM active WHERE project=?", {project});
     return q.next() ? q.value(0).toInt() : 0;

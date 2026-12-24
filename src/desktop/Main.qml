@@ -6,7 +6,7 @@ Window {
     id: shell
     required property var controller
     required property var panel
-    required property var arena
+    property bool greet: false
     required property var jobs
     required property var rules
     property bool use3D: false
@@ -32,6 +32,7 @@ Window {
         visible: ["list", "office", "timeline"].includes(shell.view)
         focus: visible
         use3D: shell.use3D
+        hushed: tour.shown
         verdicts: shell.controller.verdicts
         seats: shell.controller.seats
         onSeated: seats => shell.controller.keepSeats(seats)
@@ -64,40 +65,25 @@ Window {
         running: board.tasks.reduce((all, task) => { if (task.tone < 2) all[task.project] = (all[task.project] ?? 0) + 1; return all }, {})
     }
     Jobs {
+        id: practice
         objectName: "practice"
         visible: shell.view === "jobs"
         focus: visible
         anchors.fill: parent
         jobs: shell.jobs
     }
-    Loader {
-        id: contest
-        anchors.fill: parent
-        active: shell.view === "contest"
-        focus: active
-        sourceComponent: Contest {
-            objectName: "contest"
-            focus: true
-            arena: shell.arena
-            use3D: shell.use3D
-            onClosed: shell.view = shell.arena.home || "list"
-        }
-    }
     Image { x: shell.view === "office" ? 22 : 38; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
     Copy { x: shell.view === "office" ? 62 : 78; y: 24; title: true; text: "Software Factory"; font.pixelSize: 17 }
-    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 66 : shell.use3D ? 224 : 148; y: 25; text: shell.view === "live" ? "Live agents" : ["contest", "rules", "jobs"].includes(shell.view) ? "" : "Sample data"; color: theme.quiet }
-    Pill {
-        objectName: "compare"
-        visible: shell.view === "list" || shell.view === "timeline"
+    Copy { anchors.right: parent.right; anchors.rightMargin: shell.view !== "office" ? 104 : shell.use3D ? 262 : 186; y: 25; text: shell.view === "live" ? "Live agents" : ["rules", "jobs"].includes(shell.view) ? "" : "Sample data"; color: theme.quiet }
+    Glyph {
+        objectName: "help"
         anchors.right: parent.right
-        anchors.rightMargin: 172
-        y: 17
-        height: 32
-        leftPadding: 14
-        rightPadding: 14
+        anchors.rightMargin: 58
+        y: 14
         enabled: !shell.panel.busy
-        text: "Compare views"
-        onClicked: shell.view = "contest"
+        text: "Show me around"
+        drawing: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z M7.8 8a2.2 2.2 0 1 1 3.3 1.9c-.8.5-1.1.9-1.1 1.7 M10 14.2v.1"
+        onClicked: tour.start()
     }
     Glyph {
         objectName: "appearance"
@@ -112,7 +98,6 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 22
-        visible: shell.view !== "contest"
         width: tabs.width + 8
         height: 48
         radius: 24
@@ -122,7 +107,8 @@ Window {
             id: tabs
             anchors.centerIn: parent
             Repeater {
-                model: [["List", "list"], ["Office", "office"], ["Timeline", "timeline"], ["Jobs", "jobs"], ["Rules", "rules"], ["Live checks", "live"]]
+                id: places
+                model: [["Office", "office"], ["List", "list"], ["Timeline", "timeline"], ["Jobs", "jobs"], ["Rules", "rules"], ["Live checks", "live"]]
                 Button {
                     id: tab
                     required property int index
@@ -149,5 +135,31 @@ Window {
                 }
             }
         }
+    }
+    Tour {
+        id: tour
+        objectName: "tour"
+        anchors.fill: parent
+        steps: [
+            { title: "Welcome to your office.", body: "Every bot is an agent working on a task. Want a quick look around? It takes under a minute.", view: "office", pose: 0, go: "Show me around" },
+            { title: "Hand up? It needs you.", body: "Orange bots are waiting for an answer. This card says what they're doing and where to answer. Press N to jump to the next one.", view: "office", pose: 0, seek: true, marks: () => [board.brief] },
+            { title: "Two more ways to look.", body: "List puts whoever needs you at the top. Timeline shows what happened, in order.", view: "list", pose: 1, marks: () => [places.itemAt(1), places.itemAt(2)] },
+            { title: "Put bots to work.", body: "In Jobs, practice bots share small jobs in a safe folder. You decide what gets kept.", view: "jobs", pose: 5, marks: () => [places.itemAt(3)] },
+            { title: "You set the rules.", body: "Rules decides what a bot has to prove before its work counts as done.", view: "rules", pose: 4, marks: () => [places.itemAt(4)] },
+            { title: "That's the tour.", body: "The office is showing sample bots, so click anything you like. Only Live checks uses your real AI accounts. The ? up top brings this back.", view: "office", pose: 2, go: "Try practice jobs" }
+        ]
+        onEntered: step => {
+            shell.view = step.view
+            if (step.seek && board.selected?.tone !== 0)
+                board.seek()
+        }
+        onFinished: choice => {
+            shell.controller.finishTour()
+            if (choice)
+                shell.view = choice
+            const page = shell.view === "jobs" ? practice : shell.view === "rules" ? policies : board
+            page.forceActiveFocus()
+        }
+        Component.onCompleted: if (shell.greet) start()
     }
 }

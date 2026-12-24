@@ -1,4 +1,3 @@
-#include "arena.hpp"
 #include "controller.hpp"
 #include "jobs.hpp"
 #include "live.hpp"
@@ -12,7 +11,6 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
-#include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTimer>
 #include <string_view>
@@ -33,7 +31,7 @@ int main(int argc, char *argv[]) {
     QString view = app.arguments().contains("--show-live")       ? "live"
                    : app.arguments().contains("--show-office")   ? "office"
                    : app.arguments().contains("--show-timeline") ? "timeline"
-                   : app.arguments().contains("--show-compare")  ? "contest"
+                   : app.arguments().contains("--show-list")     ? "list"
                    : app.arguments().contains("--show-rules")    ? "rules"
                    : app.arguments().contains("--show-jobs")     ? "jobs"
                                                                  : "";
@@ -42,7 +40,6 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<office::Controller> controller;
     std::unique_ptr<live::Panel> panel;
     std::unique_ptr<live::Jobs> jobs;
-    std::unique_ptr<office::Arena> arena;
     std::unique_ptr<office::Rules> rules;
     QDirIterator fonts(":/assets/fonts", {"*.ttf", "*.otf"}, QDir::Files, QDirIterator::Subdirectories);
     while (fonts.hasNext())
@@ -66,16 +63,16 @@ int main(int argc, char *argv[]) {
         jobs = std::make_unique<live::Jobs>(
             dir + "/jobs.sqlite", dir + "/practice",
             live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}});
-        arena = std::make_unique<office::Arena>(dir + "/offline.sqlite",
-                                                QRandomGenerator::global()->generate());
-        if (view.isEmpty())
-            view = probe || arena->home().isEmpty() ? "list" : arena->home();
+        const bool greet = app.arguments().contains("--show-tour") ||
+                           (view.isEmpty() && !probe && !controller->toured());
+        if (view.isEmpty() || greet)
+            view = greet || !probe ? "office" : "list";
         engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
                                      {"panel", QVariant::fromValue(panel.get())},
                                      {"jobs", QVariant::fromValue(jobs.get())},
-                                     {"arena", QVariant::fromValue(arena.get())},
                                      {"rules", QVariant::fromValue(rules.get())},
                                      {"use3D", app.property("office3D").toBool()},
+                                     {"greet", greet},
                                      {"view", view}});
         engine.loadFromModule("Factory", "Main");
         if (engine.rootObjects().isEmpty())

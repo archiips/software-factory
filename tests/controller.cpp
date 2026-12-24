@@ -27,7 +27,7 @@ class ControllerTest final : public QObject {
         for (int i = meta.methodOffset(); i < meta.methodCount(); ++i) {
             auto method = meta.method(i);
             if (method.methodType() != QMetaMethod::Signal)
-                QVERIFY(QByteArrayList({"replaySample()", "keepSeats(QVariantMap)"})
+                QVERIFY(QByteArrayList({"replaySample()", "keepSeats(QVariantMap)", "finishTour()"})
                             .contains(method.methodSignature()));
         }
         for (const auto &input : QStringList{"../../outside", "Relay/7", "run: untrusted-command"}) {
@@ -93,6 +93,17 @@ class ControllerTest final : public QObject {
         QCOMPARE(of("Orbit #8")["revision"], QVariant(2));
         QCOMPARE(of("Orbit #8")["verdict"], QVariant(int(policy::Verdict::verified)));
         QVERIFY(of("Orbit #8")["warning"].toBool());
+    }
+    void tourShowsOnce() {
+        QTemporaryDir dir;
+        const auto file = dir.filePath("a.sqlite");
+        {
+            Controller controller(file);
+            QVERIFY(!controller.toured());
+            controller.finishTour();
+            QVERIFY(controller.toured());
+        }
+        QVERIFY(Controller(file).toured());
     }
     void seatsSurviveRestart() {
         QTemporaryDir dir;

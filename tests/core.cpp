@@ -1,5 +1,4 @@
 #include "dispatch.hpp"
-#include "exercise.hpp"
 #include "policy.hpp"
 #include "session.hpp"
 #include <algorithm>
@@ -40,58 +39,6 @@ int main() {
           Outcome::gap);
     CHECK(history({{{"Orbit", 7}, 1, Kind::ask}}).front().outcome == Outcome::unknown);
     CHECK(history({{{"Nobody", 7}, 1, Kind::start}}).front().outcome == Outcome::unknown);
-    std::set<Key> answers;
-    std::set<std::string> asked;
-    for (std::uint32_t seed = 0; seed < 500; ++seed) {
-        const auto made = exercise(seed);
-        CHECK(made.trace == exercise(seed).trace && made.answer == exercise(seed).answer);
-        const auto team = replay(made.trace);
-        CHECK(team.size() == 10 && made.team.size() == 10);
-        std::map<State, int> states;
-        int offline = 0;
-        int matching = 0;
-        for (size_t i = 0; i < team.size(); ++i) {
-            CHECK(team[i].key == made.team[i].key);
-            offline += !team[i].online;
-            if (!team[i].online)
-                continue;
-            ++states[team[i].state];
-            if (team[i].state == State::waiting && made.team[i].project == made.project) {
-                ++matching;
-                CHECK(team[i].key == made.answer);
-            }
-        }
-        CHECK(matching == 1 && offline == 1);
-        CHECK((states == std::map<State, int>{{State::waiting, 2},
-                                              {State::running, 4},
-                                              {State::finished, 1},
-                                              {State::failed, 1},
-                                              {State::stopped, 1}}));
-        CHECK(made.team.front().project != made.project && team.front().state == State::running);
-        CHECK(std::ranges::count(made.choices, made.answer) == 1);
-        for (const auto &m : history(made.trace))
-            CHECK(m.outcome == Outcome::accepted);
-        answers.insert(made.answer);
-        asked.insert(made.project);
-    }
-    CHECK(answers.size() == 18 && asked.size() == 6);
-    for (int run = 0; run < 6; ++run) {
-        const auto views = order(run);
-        for (auto view : {View::list, View::office, View::timeline}) {
-            const auto first = std::ranges::find(views, view) - views.begin();
-            CHECK(views[static_cast<size_t>(first)] == view && first < 3);
-            CHECK(views[static_cast<size_t>(5 - first)] == view);
-        }
-    }
-    CHECK(order(0)[0] != order(1)[0] && order(1)[0] != order(2)[0] && order(0) == order(3));
-    const std::vector<Round> fair{{View::list, 1, 4000, 0, true, true},
-                                  {View::office, 2, 1000, 1, true, true},
-                                  {View::timeline, 3, 3000, 0, true, true},
-                                  {View::list, 4, 2000, 0, true, true}};
-    CHECK((score(fair, View::list) == Score{3000, 0, 2, 2}));
-    CHECK(suggest(fair) == View::list);
-    CHECK(!suggest(std::vector<Round>{{View::office, 1, 10, 0, true, false}}));
-    CHECK(!suggest(std::vector<Round>{}));
     auto third = sampleProviders();
     third.emplace("Echo", Capabilities{});
     auto events = trace;

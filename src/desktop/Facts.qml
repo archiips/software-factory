@@ -13,7 +13,7 @@ Column {
         ["Project", task.project, false],
         ["Agent", task.provider, true],
         ["Session", "#" + task.identity, true],
-        ["Approvals", task.decisions ? "Supported, off here" : "Not supported", false],
+        ["Answer", task.tone !== 0 ? "" : task.decisions ? "Here in the app" : "In " + task.provider + "'s own app", false],
         proof ? ["Proof", words.verdict(proof), false] : ["Checks", "None recorded", false],
         ["To do", proof?.ended && proof.next >= 0 ? words.next(proof) : "", false]
     ].filter(line => line[1] && (full || !line[2]))

@@ -6,11 +6,24 @@
 namespace office {
 Controller::Controller(QString database) : path(std::move(database)) {
     try {
-        places = QJsonDocument::fromJson(Store(path).setting("seats").toUtf8()).object().toVariantMap();
+        const Store db(path);
+        places = QJsonDocument::fromJson(db.setting("seats").toUtf8()).object().toVariantMap();
+        guided = db.setting("toured") == "yes";
     } catch (const std::exception &) {
         places.clear();
     }
     refresh(false);
+}
+void Controller::finishTour() {
+    if (guided)
+        return;
+    guided = true;
+    try {
+        Store(path).setting("toured", "yes");
+    } catch (const std::exception &) {
+        message = "The tour will show again next time.";
+        emit changed();
+    }
 }
 void Controller::keepSeats(const QVariantMap &seats) {
     const auto text = QJsonDocument(QJsonObject::fromVariantMap(seats)).toJson(QJsonDocument::Compact);
