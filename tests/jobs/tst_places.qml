@@ -108,6 +108,8 @@ Item {
         function look() {}
         function hire(id) { calls.push("hire " + id) }
         function start() { calls.push("start") }
+        function check(id) { calls.push("check " + id) }
+        function redo(id) { calls.push("redo " + id) }
     }
     Component { id: planner; Compose { width: 920; height: 600; focus: true } }
     QtObject {
@@ -155,6 +157,20 @@ Item {
     TestCase {
         name: "Waiting"
         when: windowShown
+        function test_stoppedJobOffersAWayOn() {
+            const old = office.state
+            office.calls = []
+            office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 7, title: "Sign in", goal: "", owner: "Ada", project: "Shop", phase: 3, ending: 2, standing: "failed", maker: "Codex", model: "", effort: "", paths: [], strays: [], proof: [], log: [], contributors: [], expects: [], steps: [], story: [{ who: "Ada", event: "said: Tests need packages." }, { who: "Ada", event: "failed" }] }] })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            compare(findChild(page, "note").text, "Ada: Tests need packages.")
+            verify(findChild(page, "reason").text.includes("have it checked"))
+            verify(findChild(page, "trust").visible && findChild(page, "retry").visible)
+            findChild(page, "trust").clicked()
+            findChild(page, "retry").clicked()
+            compare(office.calls, ["check 7", "redo 7"])
+            office.calls = []
+            office.state = old
+        }
         function test_planIsEasyToFind() {
             const old = office.state
             office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 1, title: "Old", owner: "Ada", phase: 3, ending: 5, paths: [], findings: [], events: [], contributors: [], expects: [] }], plan: { own: false, jobs: [{ title: "New" }] } })

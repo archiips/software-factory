@@ -112,6 +112,22 @@ class CodexTest final : public Bench {
         QCOMPARE(whole(space, {"README.md", "gone.txt"}), Result::pass);
         QCOMPARE(whole(space, {}), Result::missing);
     }
+    void unfinishedWorkCanBeCheckedOrRetried() {
+        begin("short");
+        crew->hire("codex");
+        for (const auto &name : {"One", "Two"})
+            crew->add({{"title", name}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}});
+        crew->start();
+        const auto stopped = QVariant(int(Ending::failed));
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["ending"], stopped, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(job(2)["ending"], stopped, 30000);
+        QVERIFY(!job(1)["ready"].toBool());
+        crew->check(1);
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        crew->redo(2);
+        QTRY_COMPARE_WITH_TIMEOUT(job(2)["ending"], stopped, 30000);
+        QVERIFY(!QFile::exists(shop + "/hours.md"));
+    }
     void limitPausesInsteadOfFailing() {
         begin("limit");
         crew->hire("codex");

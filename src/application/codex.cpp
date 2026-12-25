@@ -69,8 +69,10 @@ std::optional<Order> codexOrder(const QJsonObject &task) {
                              {"problems a reviewer found last time", task["fixes"]}}) +
             "\nProject rules: " + task["rules"].toString().toUtf8() +
             "\n\nMake the smallest change that fully does the job. Changing any other file "
-            "gets the work rejected. Don't leave extra files behind. If you can't finish it "
-            "properly, set done to false and say why.\n";
+            "gets the work rejected. Don't leave extra files behind. Set done to true "
+            "once the work itself is complete. Missing packages, internet or passwords can stop you "
+            "from testing it here. That is fine: keep done true and say in the summary what still "
+            "needs testing. Set done to false only if part of the work is missing, and say which.\n";
         order.shape = shape({{"done", flag}, {"summary", words}});
     } else if (asked == "review") {
         order.prompt =
@@ -265,7 +267,7 @@ int codex(const QString &binary) {
     bool ok = true;
     if (asked.isEmpty()) {
         ok = answer["done"].toBool();
-        say({{"type", "summary"}, {"text", plain(answer["summary"].toString(), 400)}});
+        say({{"type", "summary"}, {"text", plain(answer["summary"].toString(), 900)}});
     } else if (asked == "plan") {
         auto plan = answer;
         plan["type"] = "plan";

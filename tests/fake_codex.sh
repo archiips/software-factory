@@ -38,6 +38,10 @@ case "$ask" in
   else
     echo Open > hours.md
   fi
+  if [ "$(cat "$here/work")" = short ]; then
+    say '{\"done\":false,\"summary\":\"Written, but I could not run the tests.\"}'
+    exit 0
+  fi
   say '{\"done\":true,\"summary\":\"I listed the hours.\"}'
   ;;
 esac

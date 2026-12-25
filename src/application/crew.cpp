@@ -363,7 +363,7 @@ bool Crew::launch(int id) {
         } else if (type == "trouble")
             found->second.trouble = plain(frame["text"].toString(), 200);
         else if (type == "summary")
-            store.note(id, w->owner, "said: " + plain(frame["text"].toString(), 400));
+            store.note(id, w->owner, "said: " + plain(frame["text"].toString(), 900));
         else if (type == "done") {
             found->second.finished = frame["ok"].toBool();
             found->second.failed = !frame["ok"].toBool();
@@ -505,7 +505,8 @@ void Crew::drop(int id) {
 }
 void Crew::redo(int id) {
     auto *w = find(id);
-    if (!w || !open(*w) || repairs(*w).isEmpty())
+    const bool gaveUp = w && w->phase == Phase::ended && w->ending == Ending::failed;
+    if (!gaveUp && (!w || !open(*w) || repairs(*w).isEmpty()))
         return;
     trouble.clear();
     clash.clear();
@@ -517,7 +518,7 @@ void Crew::redo(int id) {
             trouble = "There's no free spot, or another job needs those files first.";
         return publish();
     }
-    store.note(id, "You", "sent back");
+    store.note(id, "You", gaveUp ? "asked again" : "sent back");
     if (merged["jobs"].toList().contains(id))
         forget();
     publish();

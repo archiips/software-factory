@@ -228,6 +228,10 @@ void Crew::answered(Work &w) {
 }
 void Crew::check(int id) {
     auto *w = find(id);
+    if (w && w->phase == Phase::ended && w->ending == Ending::failed) {
+        w->ending = Ending::finished;
+        store.note(id, "You", "asked for a check");
+    }
     if (!w || !open(*w))
         return;
     trouble.clear();

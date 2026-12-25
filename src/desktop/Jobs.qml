@@ -94,12 +94,16 @@ FocusScope {
             return (job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. Continue, or hand it to someone else."
         if (job.ending === 1)
             return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : reasons[job.standing]
-        return job.ending === 5 ? "You added this work to the project." : job.ending === 6 ? "Its files are kept in its own folder, not in the project." : "The agent said it couldn't do this. Leave it out and try a new job."
+        return job.ending === 5 ? "You added this work to the project." : job.ending === 6 ? "Its files are kept in its own folder, not in the project." : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
+    }
+    function note(job: var): string {
+        const last = (job.story ?? []).filter(entry => entry.event.startsWith("said: ")).pop()
+        return last ? told(last) : ""
     }
     function told(entry: var): string {
         if (entry.event.startsWith("said: "))
             return entry.who + ": " + entry.event.slice(6)
-        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "accepted": "added it to the project" }
+        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project" }
         return entry.who + " " + (words[entry.event] ?? entry.event)
     }
     onVisibleChanged: if (visible) jobs.look()
@@ -284,6 +288,7 @@ FocusScope {
                         }
                     }
                     Copy { objectName: "reason"; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; bottomPadding: 6; text: page.job ? page.explain(page.job) : "" }
+                    Copy { id: summary; objectName: "note"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; bottomPadding: 6; text: page.job && (page.job.ending === 1 || page.job.ending === 2) ? page.note(page.job) : "" }
                     Checks {
                         objectName: "checks"
                         width: parent.width
@@ -310,6 +315,7 @@ FocusScope {
                         Copy {
                             required property int index
                             width: words.width
+                            visible: text !== summary.text
                             wrapMode: Text.WordWrap
                             font.pixelSize: 13
                             color: theme.quiet
@@ -329,6 +335,8 @@ FocusScope {
                 Pill { objectName: "resume"; height: 36; visible: page.job?.phase === 2; enabled: !page.jobs.busy; primary: true; text: "Continue"; onClicked: page.jobs.resume(page.job.id) }
                 Pill { objectName: "widen"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 1 && page.job?.strays.length > 0; enabled: !page.jobs.busy; primary: true; text: "Allow these files"; onClicked: page.jobs.widen(page.job.id) }
                 Pill { objectName: "redo"; height: 36; visible: page.job?.ending === 1 && page.job.standing !== "checking" && page.job.proof.some(rule => rule.parts.some(part => part.result === 1)); enabled: !page.jobs.busy; primary: page.job?.standing === "broken"; text: "Send back"; onClicked: page.jobs.redo(page.job.id) }
+                Pill { objectName: "trust"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; primary: true; text: "Have it checked"; onClicked: page.jobs.check(page.job.id) }
+                Pill { objectName: "retry"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; text: "Try again"; onClicked: page.jobs.redo(page.job.id) }
                 Pill { objectName: "recheck"; height: 36; visible: page.job?.standing === "unchecked"; enabled: !page.jobs.busy; primary: true; text: "Check again"; onClicked: page.jobs.check(page.job.id) }
                 Repeater {
                     model: page.job && (page.job.phase === 0 || page.job.phase === 2) ? page.state.people.filter(name => name !== page.job.owner) : []
