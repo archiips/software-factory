@@ -34,9 +34,9 @@ const QStringList &Crew::people() {
     return names;
 }
 Crew::Crew(const QString &database, const QString &root, Runtime program, const QString &rules,
-           std::vector<Maker> hands)
+           std::vector<Maker> hands, Post courierPost)
     : store(database), spaces(root + "/jobs"), folder(root + "/practice"), agent(std::move(program)),
-      makers(std::move(hands)) {
+      makers(std::move(hands)), post(std::move(courierPost)) {
     if (!Workspaces::sample(folder, "README.md", "# Practice\n\nA safe place to try jobs.\n"))
         trouble = "The practice project could not be created.";
     folder = QFileInfo(folder).canonicalFilePath();
@@ -77,6 +77,10 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
             space && w.phase == Phase::ended && w.ending == Ending::finished)
             if (const auto files = spaces.changed(*space))
                 notice(w, *files);
+    connect(&beat, &QTimer::timeout, this, &Crew::follow);
+    beat.start(61000);
+    follow();
+    gather();
 }
 Crew::~Crew() {
     halt();
@@ -125,7 +129,13 @@ void Crew::settleIn() {
     clash.clear();
     recall();
     merged = QJsonDocument::fromJson(store.setting(slot("combined")).toUtf8()).object().toVariantMap();
+    pulls = recorded(project);
+    round = 0;
+    lately.clear();
+    if (trip.watching)
+        courier.reset();
     learn();
+    weigh();
 }
 QString Crew::hired() const {
     const auto id = practising(project) ? QString() : store.setting(slot("maker"));
@@ -161,6 +171,8 @@ void Crew::hire(const QString &maker) {
 }
 void Crew::look() {
     survey();
+    weigh();
+    follow();
     publish();
 }
 void Crew::choose(const QString &where) {
@@ -172,6 +184,8 @@ void Crew::choose(const QString &where) {
     project = where;
     store.setting("project", project);
     settleIn();
+    follow();
+    gather();
     publish();
 }
 Work *Crew::find(int id) {
@@ -482,7 +496,8 @@ void Crew::widen(int id) {
 }
 void Crew::drop(int id) {
     auto *w = find(id);
-    if (!w || w->phase == Phase::running || w->ending == Ending::accepted)
+    if (!w || w->phase == Phase::running || w->ending == Ending::accepted ||
+        w->ending == Ending::proposed)
         return;
     trouble.clear();
     clash.clear();
@@ -498,7 +513,7 @@ void Crew::drop(int id) {
     w->ending = Ending::dropped;
     store.save(*w);
     store.note(id, "You", "left out");
-    if (merged["jobs"].toList().contains(id)) {
+    if (merged.value("jobs").toList().contains(id)) {
         forget();
     }
     pump();
@@ -519,7 +534,7 @@ void Crew::redo(int id) {
         return publish();
     }
     store.note(id, "You", gaveUp ? "asked again" : "sent back");
-    if (merged["jobs"].toList().contains(id))
+    if (merged.value("jobs").toList().contains(id))
         forget();
     publish();
 }
@@ -528,7 +543,7 @@ void Crew::remember() {
                   QJsonDocument(QJsonObject::fromVariantMap(merged)).toJson(QJsonDocument::Compact));
 }
 void Crew::forget() {
-    if (const auto space = spaces.find(merged["space"].toString()))
+    if (const auto space = spaces.find(merged.value("space").toString()))
         spaces.release(*space);
     merged.clear();
     remember();
@@ -572,39 +587,51 @@ void Crew::combine() {
               {"revision", shelf(project).revision(project)},
               {"fingerprint", spaces.fingerprint(made)}};
     remember();
+    if (delivering())
+        return offer();
     publish();
 }
-void Crew::accept() {
+std::optional<Space> Crew::sound() {
     trouble.clear();
-    const auto space = spaces.find(merged["space"].toString());
+    const auto space = spaces.find(merged.value("space").toString());
     if (!space)
-        return;
-    if (!practising(project) && std::ranges::any_of(merged["jobs"].toList(), [&](const QVariant &id) {
+        return std::nullopt;
+    if (!practising(project) &&
+        std::ranges::any_of(merged.value("jobs").toList(), [&](const QVariant &id) {
             const auto *w = find(id.toInt());
             return !w || w->maker.isEmpty();
         })) {
         trouble = "These bots are pretend, so their work can't be added to a real project.";
-        return publish();
+        publish();
+        return std::nullopt;
     }
-    const auto reset = [&](const QString &reason) {
+    const auto reset = [&](const QString &reason) -> std::optional<Space> {
         trouble = reason;
         forget();
         publish();
+        return std::nullopt;
     };
-    if (merged["revision"].toInt() != shelf(project).revision(project))
+    if (merged.value("revision").toInt() != shelf(project).revision(project))
         return reset("The project rules changed. Combine again to check against the new ones.");
     const auto fingerprint = spaces.fingerprint(*space);
-    if (fingerprint.isEmpty() || fingerprint != merged["fingerprint"].toString())
+    if (fingerprint.isEmpty() || fingerprint != merged.value("fingerprint").toString())
         return reset("The combined files changed after they were checked. Combine again.");
-    if (merged["check"].toInt() != int(Result::pass))
-        return;
+    if (merged.value("check").toInt() != int(Result::pass))
+        return std::nullopt;
+    return space;
+}
+bool Crew::accept() {
+    const auto space = sound();
+    if (!space)
+        return false;
     if (const auto refusal = spaces.accept(*space); refusal != Refusal::none) {
         if (refusal == Refusal::moved)
-            return reset(explain(refusal));
+            forget();
         trouble = explain(refusal);
-        return publish();
+        publish();
+        return false;
     }
-    for (const auto &id : merged["jobs"].toList())
+    for (const auto &id : merged.value("jobs").toList())
         if (auto *w = find(id.toInt())) {
             w->ending = Ending::accepted;
             store.save(*w);
@@ -613,12 +640,15 @@ void Crew::accept() {
                 spaces.release(*part);
         }
     forget();
+    weigh();
     publish();
+    return true;
 }
 void Crew::halt() {
     flows.clear();
     reviews.clear();
     chief.errand.reset();
+    courier.reset();
     for (auto &[id, run] : runs) {
         run.pipe.reset();
         if (auto *w = find(id)) {
@@ -694,6 +724,7 @@ QVariantMap Crew::state() const {
                                 {"proof", proof(w)},
                                 {"verdict", int(verdict(w).verdict)},
                                 {"ready", ready(w)},
+                                {"link", link(w.id)},
                                 {"revision", w.revision},
                                 {"contributors", w.contributors},
                                 {"folder", space ? space->tree : QString()},
@@ -731,6 +762,7 @@ QVariantMap Crew::state() const {
             {"checking", checking},
             {"plan", proposal()},
             {"update", report()},
+            {"github", github()},
             {"running", running}};
 }
 }

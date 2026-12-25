@@ -34,7 +34,7 @@ struct Receipt {
     QString source;
     bool operator==(const Receipt &) const = default;
 };
-enum class Ending { none, finished, failed, stopped, unknown, accepted, dropped };
+enum class Ending { none, finished, failed, stopped, unknown, accepted, dropped, proposed };
 struct Work {
     int id = 0;
     QString project;

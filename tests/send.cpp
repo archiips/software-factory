@@ -1,0 +1,236 @@
+#include "bench.hpp"
+class SendTest final : public Bench {
+    Q_OBJECT
+    QString shop;
+    QString here;
+    static QByteArray git(const QString &folder, const QStringList &args) {
+        QProcess process;
+        process.start("/usr/bin/git",
+                      QStringList{"-C", folder, "-c", "user.name=Me", "-c", "user.email=me@localhost"} +
+                          args);
+        process.waitForFinished(20000);
+        return process.readAllStandardOutput().trimmed();
+    }
+    QString hub() const {
+        return here + "/hub/me/shop.git";
+    }
+    QByteArray heads() const {
+        return git(hub(), {"for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"});
+    }
+    QByteArray text(const QString &name) const {
+        QFile file(here + "/" + name);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    QVariantMap github() const {
+        return crew->state()["github"].toMap();
+    }
+    void copy(const QString &from, const QString &to) {
+        QVERIFY(QFile::copy(QStringLiteral(QT_TESTCASE_SOURCEDIR "/tests/") + from, here + "/" + to));
+        QVERIFY(QFile::setPermissions(here + "/" + to, QFile::ReadOwner | QFile::ExeOwner));
+    }
+    void open() {
+        crew.reset();
+        crew = std::make_unique<Crew>(
+            here + "/jobs.sqlite", here + "/root",
+            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {"0"}},
+            here + "/offline.sqlite",
+            std::vector<Maker>{{"codex",
+                                "Codex",
+                                "OpenAI",
+                                {QCoreApplication::applicationDirPath() + "/codex_agent",
+                                 {here + "/codex"},
+                                 true,
+                                 60000}}},
+            Post{here + "/gh", "file://" + here + "/hub/"});
+        crew->choose("shop");
+        crew->hire("codex");
+    }
+    void plan() {
+        crew->add({{"title", "List the hours"},
+                   {"goal", "Ask @someone, see #4"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}}});
+        crew->start();
+    }
+    void work() {
+        plan();
+        QTRY_VERIFY_WITH_TIMEOUT(!crew->state()["merged"].toMap().isEmpty(), 30000);
+    }
+    void save(const QString &file, const QByteArray &what) {
+        write(shop + "/" + file, what);
+        git(shop, {"add", "-f", file});
+        git(shop, {"commit", "-qm", "Mine"});
+    }
+  private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+        here = QFileInfo(dir->path()).canonicalFilePath();
+        shop = here + "/shop";
+        QVERIFY(Workspaces::sample(shop, "README.md", "Mine\n"));
+        QVERIFY(QDir().mkpath(hub()));
+        git(hub(), {"init", "-q", "--bare", "--initial-branch", "main"});
+        git(shop, {"remote", "add", "origin", "file://" + hub()});
+        git(shop, {"push", "-q", "origin", "main"});
+        copy("fake_codex.sh", "codex");
+        copy("fake_gh.sh", "gh");
+        write(here + "/work", "write");
+        office::Store db(here + "/offline.sqlite");
+        db.enroll({"shop", "Shop", shop, false});
+        policy::Draft draft;
+        draft[policy::Id::tests] = {policy::Mode::guide, policy::Check::none};
+        QVERIFY(db.activate("shop", 0, draft, "Start"));
+        open();
+    }
+    void cleanup() {
+        crew.reset();
+    }
+    void endToEnd() {
+        const auto before = git(hub(), {"rev-parse", "main"});
+        const auto mine = git(shop, {"rev-parse", "HEAD"});
+        QCOMPARE(github()["repo"], QVariant("me/shop"));
+        QCOMPARE(github()["chosen"], QVariant(false));
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        QCOMPARE(trouble(), QString());
+        QVERIFY(job(1)["link"].toString().endsWith("/pull/1"));
+        QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        QCOMPARE(git(hub(), {"rev-parse", "main"}), before);
+        QCOMPARE(git(shop, {"rev-parse", "HEAD"}), mine);
+        QVERIFY(!QFile::exists(shop + "/hours.md"));
+        QVERIFY(heads().contains("software-factory/list-the-hours-"));
+        const auto body = text("body");
+        QVERIFY(body.contains("Checked by") && body.contains("- [x]") && body.contains("Ada"));
+        QVERIFY(!body.contains("@someone") && !body.contains("#4"));
+        const auto branch = heads().split('\n').last();
+        git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + branch});
+        write(here + "/pull", "MERGED");
+        open();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
+        QVERIFY(QFile::exists(shop + "/hours.md"));
+        QVERIFY(github()["news"].toString().contains("up to date"));
+        QVERIFY(github()["links"].toStringList().isEmpty());
+        crew->add({{"title", "Again"},
+                   {"owner", "Bo"},
+                   {"paths", QStringList{"empty.txt", "README.md", "logo.png"}}});
+        write(here + "/work", "mixed");
+        write(here + "/pull", "OPEN");
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(2), int(Ending::proposed), 30000);
+        QVERIFY(QFile::exists(shop + "/README.md"));
+    }
+    void closedWorkIsLeftOut() {
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        write(here + "/pull", "CLOSED");
+        open();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::dropped), 30000);
+        QVERIFY(!QFile::exists(shop + "/hours.md"));
+    }
+    void unsavedFilesAreLeftAlone() {
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + heads().split('\n').last()});
+        write(here + "/pull", "MERGED");
+        write(shop + "/README.md", "Half written\n");
+        open();
+        QTRY_VERIFY_WITH_TIMEOUT(github()["news"].toString().contains("git pull"), 30000);
+        QCOMPARE(read(shop + "/README.md"), QByteArray("Half written\n"));
+    }
+    void asksFirst() {
+        crew->deliver(false);
+        work();
+        QVERIFY(!text("ghcalls").contains("pr "));
+        QCOMPARE(ending(1), int(Ending::finished));
+        write(here + "/pull", "OFFLINE");
+        crew->offer();
+        QTRY_VERIFY_WITH_TIMEOUT(trouble().contains("didn't answer"), 30000);
+        QCOMPARE(ending(1), int(Ending::finished));
+        write(here + "/pull", "OPEN");
+        crew->offer();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+    }
+    void earlierRequestsAreKept() {
+        crew.reset();
+        office::Store(here + "/jobs.sqlite")
+            .setting("sent:shop", "{\"head\":\"x\",\"link\":\"file:///a/pull/9\"}");
+        open();
+        QCOMPARE(github()["links"], QVariant(QStringList{"file:///a/pull/9"}));
+    }
+    void moreWorkJoinsTheOpenRequest() {
+        save("a.md", "One\n");
+        open();
+        crew->send();
+        QTRY_VERIFY_WITH_TIMEOUT(github()["sent"].toBool(), 30000);
+        save("b.md", "Two\n");
+        open();
+        QVERIFY(!github()["sent"].toBool());
+        crew->send();
+        QTRY_VERIFY_WITH_TIMEOUT(github()["sent"].toBool(), 30000);
+        QCOMPARE(heads().split('\n').size(), 2);
+        QCOMPARE(text("ghcalls").count("pr create"), 1);
+    }
+    void mergedWorkIsNoticed() {
+        save("a.md", "One\n");
+        open();
+        crew->send();
+        QTRY_VERIFY_WITH_TIMEOUT(github()["sent"].toBool(), 30000);
+        git(shop, {"push", "-q", "file://" + hub(), "main"});
+        write(here + "/pull", "MERGED");
+        open();
+        QTRY_VERIFY_WITH_TIMEOUT(github()["news"].toString().contains("Merged"), 30000);
+        QCOMPARE(github()["ahead"], QVariant(0));
+    }
+    void secretsStayHome_data() {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QByteArray>("what");
+        QTest::newRow("token") << "a.txt" << QByteArray("x = ghp_") + QByteArray(36, 'a');
+        QTest::newRow("name") << "token.txt" << QByteArray("hello");
+        QTest::newRow("value from .env") << "a.py" << QByteArray("p = 'correct horse'");
+        QTest::newRow("database") << "b.py" << QByteArray("postgres://me:hunter2x@db/x");
+    }
+    void secretsStayHome() {
+        QFETCH(QString, file);
+        QFETCH(QByteArray, what);
+        write(shop + "/.git/info/exclude", ".env\n");
+        write(shop + "/.env", "DB_PASSWORD=\"correct horse\"\n");
+        save(file, what);
+        git(shop, {"rm", "-q", file});
+        git(shop, {"commit", "-qm", "Gone"});
+        save("fine.md", "Fine\n");
+        open();
+        crew->send();
+        QTRY_VERIFY_WITH_TIMEOUT(!crew->state()["trouble"].toString().isEmpty(), 30000);
+        const auto said = crew->state()["trouble"].toString();
+        QVERIFY2(said.startsWith("Nothing was sent") && said.contains(file), qPrintable(said));
+        QVERIFY(!said.contains(QString::fromUtf8(what)));
+        QCOMPARE(heads(), QByteArray("main"));
+        QVERIFY(!text("ghcalls").contains("pr "));
+    }
+    void offlineChangesNothing() {
+        write(here + "/pull", "OFFLINE");
+        save("a.md", "One\n");
+        open();
+        crew->send();
+        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["trouble"].toString().contains("didn't answer"), 30000);
+        QCOMPARE(heads(), QByteArray("main"));
+        QCOMPARE(github()["ahead"], QVariant(1));
+    }
+    void onlyRealAddressesCount() {
+        const Post real{"gh"};
+        for (const auto &[address, name] :
+             std::vector<std::pair<QString, QString>>{{"https://github.com/me/shop.git", "me/shop"},
+                                                      {"git@github.com:me/shop.git", "me/shop"},
+                                                      {"https://key@github.com/me/shop", "me/shop"},
+                                                      {"https://github.com.evil.example/me/shop", ""},
+                                                      {"https://gitlab.com/me/shop", ""}}) {
+            git(shop, {"remote", "set-url", "origin", address});
+            const auto found = outgoing(shop, real);
+            QCOMPARE(found ? found->repo : QString(), name);
+        }
+    }
+};
+QTEST_GUILESS_MAIN(SendTest)
+#include "send.moc"

@@ -179,7 +179,7 @@ Combining merges finished branches in a new worktree and checks the result. The 
 There is one way in: Add work. You say what you want and Chief decides whether it is one job or several. A quiet link skips Chief. Both lead to the same page, where every job can be changed before it starts. Starting is one press, or the jobs can be saved for later.
 
 - The project is named on the list, on both Add work pages and on each job.
-- The panel under the list says what is going on and offers the next step: start, look at a job that needs you, put finished work together, then add it to the project.
+- The panel under the list says what is going on and offers the next step: start, look at a job that needs you, then finish.
 - The app decides how many bots work at once: up to three, one for each name. There is no setting for it, because nobody can know the right number up front.
 - Less common choices stay closed until asked for, such as limiting which files bots may change. This follows [progressive disclosure](https://nngroup.com/articles/progressive-disclosure/).
 
@@ -208,6 +208,22 @@ Codex is chosen for one project at a time, after a sheet says what is sent and t
 - The model and maker are fixed on the job when it starts. A usage limit, sign-in problem or lost connection pauses the job instead of failing it.
 
 `tests/fake_codex.sh` stands in for Codex, so the tests never contact a provider.
+
+### End to end
+
+A person decides twice: once on the plan, and once on the pull request. Everything between is the bots' work.
+
+On a project with GitHub, a sheet asks once if the app may open pull requests by itself. After that, `Crew::gather` puts finished and checked work together in a copy, and `Crew::offer` opens the pull request. The project on this Mac doesn't change yet. Choosing "Ask me first" adds a Finish button instead, which can also keep the work on this Mac only.
+
+`Courier` does the sending, never a bot. It uses the [GitHub CLI](https://cli.github.com) and its sign-in, and only appears when that is installed and the project's `origin` is on GitHub.
+
+- It sends to a new `software-factory/` branch. It never forces a push or touches the default branch.
+- It fixes the commit first, then reads every change GitHub doesn't have, including files that were added and later deleted. A key shape, a secret file name or a value from the project's own `.env` files stops the send. The message names the file, never the value.
+- The pull request lists each job, who did it, who checked it, each check's result and the bot's note.
+- While a pull request is open, the app asks GitHub about it at most once a minute.
+- After a merge, the project is fast-forwarded if it is on the default branch with nothing unsaved. Otherwise the app says to run `git pull`. Closing the pull request leaves the work out.
+
+`tests/fake_gh.sh` and a local bare repository stand in for GitHub.
 
 ## Rules that check themselves
 

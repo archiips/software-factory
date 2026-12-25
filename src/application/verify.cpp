@@ -208,6 +208,7 @@ void Crew::reviewed(int id, int turn, bool ok) {
     review.errand.release()->deleteLater();
     judge(round);
     store.note(id, review.who, ok && same ? "checked" : "could not check");
+    gather();
     publish();
 }
 bool Crew::open(const Work &w) const {
@@ -223,7 +224,7 @@ bool Crew::unchanged(Work &w) {
 }
 void Crew::answered(Work &w) {
     store.note(w.id, "You", "answered");
-    if (!ready(w) && merged["jobs"].toList().contains(w.id))
+    if (!ready(w) && merged.value("jobs").toList().contains(w.id))
         forget();
 }
 void Crew::check(int id) {
@@ -236,7 +237,7 @@ void Crew::check(int id) {
         return;
     trouble.clear();
     examine(*w);
-    if (merged["jobs"].toList().contains(id))
+    if (merged.value("jobs").toList().contains(id))
         forget();
     publish();
 }
@@ -253,6 +254,7 @@ void Crew::settle(int id, int rule, int part, bool met) {
     if (unchanged(*w)) {
         judge({finding(*w, Id(rule), part, met ? Result::pass : Result::fail, "You")});
         answered(*w);
+        gather();
     }
     publish();
 }
@@ -279,12 +281,13 @@ void Crew::tick(int id, int step, bool worked) {
 policy::Decision Crew::verdict(const Work &w) const {
     if (!w.revision)
         return {policy::Verdict::unverified, false};
-    const auto run = w.phase == Phase::running     ? policy::Run::running
-                     : w.ending == Ending::failed  ? policy::Run::failed
-                     : w.ending == Ending::stopped ? policy::Run::cancelled
-                     : w.ending == Ending::finished || w.ending == Ending::accepted
-                         ? policy::Run::succeeded
-                         : policy::Run::unknown;
+    const auto run =
+        w.phase == Phase::running     ? policy::Run::running
+        : w.ending == Ending::failed  ? policy::Run::failed
+        : w.ending == Ending::stopped ? policy::Run::cancelled
+        : w.ending == Ending::finished || w.ending == Ending::accepted || w.ending == Ending::proposed
+            ? policy::Run::succeeded
+            : policy::Run::unknown;
     const auto &rules = book(w).profile;
     policy::Findings all;
     for (const auto id : policy::checked(rules, scope(w)))
@@ -302,9 +305,10 @@ QString Crew::standing(const Work &w) const {
     if (w.phase == Phase::paused)
         return w.ending == Ending::stopped ? "paused" : "lost";
     if (w.ending != Ending::finished)
-        return w.ending == Ending::accepted  ? "kept"
-               : w.ending == Ending::dropped ? "left out"
-                                             : "failed";
+        return w.ending == Ending::accepted   ? "kept"
+               : w.ending == Ending::proposed ? "reviewing"
+               : w.ending == Ending::dropped  ? "left out"
+                                              : "failed";
     if (reviews.contains(w.id))
         return "checking";
     if (strays.contains(w.id))

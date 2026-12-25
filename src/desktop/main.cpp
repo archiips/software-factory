@@ -73,7 +73,9 @@ int main(int argc, char *argv[]) {
                                       {QCoreApplication::applicationFilePath(),
                                        {"--codex-agent", live::installed(live::Provider::Codex).binary},
                                        true,
-                                       1800000}}});
+                                       1800000}}},
+            live::Post{QStandardPaths::findExecutable(
+                "gh", {"/opt/homebrew/bin", "/usr/local/bin", QDir::homePath() + "/.local/bin"})});
         const bool greet = app.arguments().contains("--show-tour") ||
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)

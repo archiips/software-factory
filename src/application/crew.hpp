@@ -1,11 +1,14 @@
 #pragma once
 #include "chief.hpp"
+#include "courier.hpp"
 #include "errand.hpp"
 #include "review.hpp"
 #include "store.hpp"
 #include "transport.hpp"
 #include "trial.hpp"
 #include "workspace.hpp"
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QVariantMap>
 #include <map>
 #include <memory>
@@ -123,13 +126,50 @@ class Crew final : public QObject {
     QVariantMap proposal() const;
     QVariantMap report() const;
 
+    struct Pull {
+        QString link;
+        QString head;
+        QList<int> jobs;
+        bool local = false;
+    };
+    struct Trip {
+        QString where;
+        QString head;
+        QList<int> jobs;
+        QString space;
+        bool watching = false;
+    };
+    Post post;
+    std::unique_ptr<Courier> courier;
+    Trip trip;
+    std::optional<Outgoing> parcel;
+    std::vector<Pull> pulls;
+    size_t round = 0;
+    QString lately;
+    QElapsedTimer asked;
+    QTimer beat;
+    std::vector<Pull> recorded(const QString &where) const;
+    void record(const QString &where, const std::vector<Pull> &);
+    bool delivering() const;
+    std::optional<Space> sound();
+    void weigh();
+    void gather();
+    Parcel wrap(const Outgoing &, const QString &link) const;
+    void carry(const Outgoing &, const QString &link, const QString &space);
+    void carried();
+    void sent(const Courier &);
+    void seen(const Courier &);
+    void follow();
+    QString link(int job) const;
+    QVariantMap github() const;
+
     void remember();
     void forget();
     void publish();
 
   public:
     Crew(const QString &database, const QString &root, Runtime program, const QString &rules = {},
-         std::vector<Maker> hands = {});
+         std::vector<Maker> hands = {}, Post post = {});
     ~Crew() override;
     Q_DISABLE_COPY_MOVE(Crew)
     QVariantMap state() const;
@@ -150,7 +190,10 @@ class Crew final : public QObject {
     void tick(int id, int step, bool worked);
     void redo(int id);
     void combine();
-    void accept();
+    bool accept();
+    void deliver(bool on);
+    void offer();
+    void send();
     void propose(const QString &goal, const QStringList &limits);
     void sketch(const QString &goal, const QStringList &limits);
     bool amend(const QVariantList &jobs, const QStringList &limits);

@@ -270,6 +270,13 @@ Refusal Workspaces::accept(const Space &space) const {
     return git(space.source, {"merge", "--quiet", "--ff-only", space.branch}).ok ? Refusal::none
                                                                                  : Refusal::failed;
 }
+QString Workspaces::tip(const Space &space) const {
+    if (!ours(space))
+        return {};
+    const auto status = git(space.tree, {"status", "--porcelain", "-z", "--untracked-files=all"});
+    return status.ok && status.text.isEmpty() ? line(git(space.tree, {"rev-parse", "HEAD^{commit}"}))
+                                              : QString();
+}
 bool Workspaces::peek(const QString &source, const QString &target) {
     return git(source, {"clone", "--quiet", "--depth", "1", "--no-tags",
                         "--template=", "file://" + source, target})

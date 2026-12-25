@@ -110,6 +110,10 @@ Item {
         function start() { calls.push("start") }
         function check(id) { calls.push("check " + id) }
         function redo(id) { calls.push("redo " + id) }
+        function accept() { calls.push("accept") }
+        function offer() { calls.push("offer") }
+        function deliver(on) { calls.push("deliver " + on) }
+        function send() { calls.push("send") }
     }
     Component { id: planner; Compose { width: 920; height: 600; focus: true } }
     QtObject {
@@ -171,9 +175,53 @@ Item {
             office.calls = []
             office.state = old
         }
+        function test_endToEnd() {
+            const old = office.state
+            const job = { id: 7, title: "Sign in", goal: "", owner: "Ada", project: "Shop", phase: 0, ending: 0, standing: "waiting", ready: false, link: "", maker: "Codex", model: "", effort: "", paths: [], strays: [], proof: [], log: [], contributors: [], expects: [], steps: [], story: [] }
+            const shop = Object.assign({}, old.project, { maker: "Codex" })
+            const show = (github, more) => office.state = Object.assign({}, old, { waiting: 0, project: shop, jobs: [job], github: Object.assign({ repo: "me/shop", ahead: 0, files: [], links: [] }, github) }, more)
+            office.calls = []
+            show({}, { waiting: 1 })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            const part = name => findChild(page, name)
+            part("begin").clicked()
+            verify(page.delivering)
+            compare(office.calls, [])
+            part("end").clicked()
+            compare(office.calls, ["deliver true", "start"])
+            verify(!page.delivering && page.wanted === "")
+            show({ chosen: true, deliver: true }, { waiting: 1 })
+            part("begin").clicked()
+            compare(office.calls, ["deliver true", "start", "start"])
+            const merged = { space: "together-1", check: 0, jobs: [7], files: ["a.md", "b.md"], base: "1234" }
+            show({ chosen: true, deliver: true, sending: true }, { merged, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
+            verify(part("news").text.includes("Opening a pull request"))
+            verify(!part("accept").visible)
+            show({ chosen: true, deliver: true, links: ["https://one", "https://two"] }, { jobs: [Object.assign({}, job, { phase: 3, ending: 7, standing: "reviewing", link: "https://two" })] })
+            verify(part("news").text.includes("2 pull requests are waiting"))
+            verify(part("visit").visible && part("visit").primary && !part("drop").visible)
+            compare(page.link, "https://two")
+            office.calls = []
+            show({ chosen: true, deliver: false }, { merged, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
+            part("accept").clicked()
+            verify(page.sending)
+            part("wait").clicked()
+            compare(office.calls, [])
+            part("accept").clicked()
+            part("keep").clicked()
+            part("accept").clicked()
+            part("carry").clicked()
+            compare(office.calls, ["accept", "offer"])
+            show({ chosen: true, ahead: 1 }, {})
+            part("send").clicked()
+            part("carry").clicked()
+            compare(office.calls, ["accept", "offer", "send"])
+            office.calls = []
+            office.state = old
+        }
         function test_planIsEasyToFind() {
             const old = office.state
-            office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 1, title: "Old", owner: "Ada", phase: 3, ending: 5, paths: [], findings: [], events: [], contributors: [], expects: [] }], plan: { own: false, jobs: [{ title: "New" }] } })
+            office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 1, title: "Old", owner: "Ada", phase: 3, ending: 5, paths: [], story: [], strays: [], proof: [], steps: [], contributors: [], expects: [] }], plan: { own: false, jobs: [{ title: "New" }] } })
             const page = createTemporaryObject(screen, root, { jobs: office })
             verify(findChild(page, "news").text.includes("Chief's plan is ready"))
             verify(!findChild(page, "news").text.includes("All done"))

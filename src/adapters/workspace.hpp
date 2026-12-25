@@ -49,6 +49,7 @@ class Workspaces {
     Refusal combine(const QString &source, const QString &id, const std::vector<Space> &, Space &made,
                     QStringList &conflicts) const;
     Refusal accept(const Space &) const;
+    QString tip(const Space &) const;
     static bool peek(const QString &source, const QString &target);
     static bool sample(const QString &folder, const QString &file, const QByteArray &text);
 };

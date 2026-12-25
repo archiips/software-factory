@@ -1,9 +1,10 @@
 #include "jobs.hpp"
 #include <QTimer>
 namespace live {
-Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook, std::vector<Maker> hands)
+Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook, std::vector<Maker> hands,
+           Post courier)
     : database(std::move(path)), root(std::move(folder)), program(std::move(agent)),
-      rules(std::move(rulebook)), makers(std::move(hands)) {
+      rules(std::move(rulebook)), makers(std::move(hands)), post(std::move(courier)) {
     worker.moveToThread(&thread);
     thread.start();
 }
@@ -16,7 +17,7 @@ void Jobs::open() {
     QTimer::singleShot(0, &worker, [this] {
         QVariantMap first;
         try {
-            crew = std::make_unique<Crew>(database, root, program, rules, makers);
+            crew = std::make_unique<Crew>(database, root, program, rules, makers, post);
             connect(
                 crew.get(), &Crew::changed, this,
                 [this](const QVariantMap &state) {
@@ -113,6 +114,15 @@ void Jobs::redo(int id) {
 }
 void Jobs::combine() {
     ask([](Crew &c) { c.combine(); });
+}
+void Jobs::deliver(bool on) {
+    ask([on](Crew &c) { c.deliver(on); });
+}
+void Jobs::offer() {
+    ask([](Crew &c) { c.offer(); });
+}
+void Jobs::send() {
+    ask([](Crew &c) { c.send(); });
 }
 void Jobs::accept() {
     ask([](Crew &c) { c.accept(); });

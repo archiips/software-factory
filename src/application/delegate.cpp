@@ -148,7 +148,8 @@ void Crew::dismiss() {
 std::vector<Fact> Crew::facts() const {
     std::vector<Fact> all;
     for (const auto &w : works) {
-        if (w.project != project || w.ending == Ending::accepted || w.ending == Ending::dropped)
+        if (w.project != project || w.ending == Ending::accepted || w.ending == Ending::dropped ||
+            w.ending == Ending::proposed)
             continue;
         Fact fact{w.id, w.title, w.owner, standing(w), {}};
         if (w.revision && w.phase == Phase::ended)

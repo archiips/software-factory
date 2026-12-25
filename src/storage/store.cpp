@@ -368,7 +368,7 @@ std::vector<Work> Store::works() const {
         const auto phase = q.value(6).toInt();
         const auto ending = q.value(7).toInt();
         require(phase >= 0 && phase <= int(Phase::ended) && ending >= 0 &&
-                ending <= int(Ending::dropped));
+                ending <= int(Ending::proposed));
         Work w{q.value(0).toInt(),
                q.value(1).toString(),
                q.value(2).toString(),
