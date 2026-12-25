@@ -209,7 +209,8 @@ bool Crew::enlist(const std::vector<Draft> &drafts, bool planned) {
             w.expects = draft.expects;
             w.bug = draft.bug;
             auto choice = draft;
-            fit(choice, models[hired()]);
+            if (const auto &known = models[hired()]; !known.empty() || hired().isEmpty())
+                fit(choice, known);
             w.model = choice.model;
             w.effort = choice.effort;
             w.id = store.add(w);

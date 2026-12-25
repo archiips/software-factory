@@ -109,6 +109,67 @@ Item {
         function hire(id) { calls.push("hire " + id) }
         function start() { calls.push("start") }
     }
+    Component { id: planner; Compose { width: 920; height: 600; focus: true } }
+    QtObject {
+        id: chief
+        property var amended: []
+        property var approved: []
+        property bool busy: false
+        readonly property var tidy: ({ title: "Fix sign in", goal: "One. ".repeat(80), owner: "Ada", paths: ["frontend/signin.html", "frontend/signup.html", "frontend/index.html", "frontend/script.js", "backend/auth.py"], expects: ["a", "b", "c", "d", "e", "f", "g", "h", "i"], bug: true, model: "sol", effort: "medium", why: "Enough for this.", flaw: "", behind: "" })
+        property var state: ({ people: ["Ada", "Bo"], jobs: [], projects: [], models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"] }, { id: "luna", name: "Luna", about: "", efforts: ["low"] }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "Codex" }, plan: { goal: "Fix it", number: 1, outcome: "It works.", bounds: "", limits: [], rules: [], own: false, jobs: [tidy] } })
+        function amend(jobs, room) { amended = jobs }
+        function approve(jobs, room, go) { approved = jobs }
+    }
+    TestCase {
+        name: "Choices"
+        when: windowShown
+        function test_chiefsChoiceIsShownAndKept() {
+            const page = createTemporaryObject(planner, root, { jobs: chief })
+            const part = name => findChild(page, name)
+            tryVerify(() => part("engine") !== null)
+            compare(part("engine").text, "Sol")
+            compare(part("effort").text, "Medium")
+            compare(part("why").text, "Enough for this.")
+            verify(part("why").visible)
+            wait(50)
+            compare(part("files").cursorPosition, 0)
+            compare(part("goal").flick.contentY, 0)
+            compare(part("expects").flick.contentY, 0)
+            part("approve").clicked()
+            compare(chief.approved[0].model, "sol")
+            compare(chief.approved[0].effort, "medium")
+            part("tune").clicked()
+            part("effortxhigh").clicked()
+            verify(!part("why").visible)
+            page.save()
+            compare(chief.amended[0].model, "sol")
+            compare(chief.amended[0].effort, "xhigh")
+            part("modelluna").clicked()
+            page.save()
+            compare(chief.amended[0].model, "luna")
+            compare(chief.amended[0].effort, "low")
+            page.another()
+            compare(part("engine").text, "Not picked, so Codex uses its default")
+        }
+    }
+    TestCase {
+        name: "Waiting"
+        when: windowShown
+        function test_planIsEasyToFind() {
+            const old = office.state
+            office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 1, title: "Old", owner: "Ada", phase: 3, ending: 5, paths: [], findings: [], events: [], contributors: [], expects: [] }], plan: { own: false, jobs: [{ title: "New" }] } })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            verify(findChild(page, "news").text.includes("Chief's plan is ready"))
+            verify(!findChild(page, "news").text.includes("All done"))
+            verify(findChild(page, "plan").visible && findChild(page, "plan").primary)
+            verify(!findChild(page, "add").visible)
+            office.state = Object.assign({}, office.state, { plan: { thinking: true } })
+            compare(findChild(page, "news").text, "Chief is making a plan.")
+            office.state = Object.assign({}, office.state, { plan: {} })
+            verify(!findChild(page, "plan").visible && findChild(page, "add").visible)
+            office.state = old
+        }
+    }
     TestCase {
         name: "Hiring"
         when: windowShown

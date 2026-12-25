@@ -24,7 +24,7 @@ FocusScope {
         return text.split(",").map(part => part.trim()).filter(part => part)
     }
     function take(): void {
-        drafts = (plan.jobs ?? []).map(job => ({ title: job.title, goal: job.goal, owner: job.owner, paths: job.paths, expects: job.expects, bug: job.bug }))
+        drafts = (plan.jobs ?? []).map(job => ({ title: job.title, goal: job.goal, owner: job.owner, paths: job.paths, expects: job.expects, bug: job.bug, model: job.model ?? "", effort: job.effort ?? "", why: job.why ?? "" }))
         choose(0)
     }
     function choose(index: int): void {
@@ -247,7 +247,7 @@ FocusScope {
                         id: editor
                         readonly property int turn: page.fresh
                         width: parent.width
-                        sourceComponent: JobForm { people: page.state.people; models: page.state.project?.maker ? page.state.models ?? [] : []; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
+                        sourceComponent: JobForm { people: page.state.people; maker: page.state.project?.maker ?? ""; models: page.state.project?.maker ? page.state.models ?? [] : []; job: page.drafts[page.chosen] ?? ({}); onEdited: job => page.edit(job) }
                         onTurnChanged: { active = false; active = true }
                     }
                     Copy { id: rules; objectName: "ruled"; y: editor.height + 14; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Checked against the " + (page.state.project?.name ?? "") + " rules: " + (page.plan.rules ?? []).map(rule => words.rules[rule].toLowerCase()).join(", ") + (page.plan.own ? "." : ". Chief can't change those.") }

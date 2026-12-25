@@ -11,6 +11,8 @@ FocusScope {
     readonly property var merged: state.merged?.space ? state.merged : null
     readonly property int outside: merged ? rows.filter(entry => !over(entry) && !merged.jobs.includes(entry.id)).length : 0
     property bool adding: false
+    readonly property bool drafting: !!state.plan?.thinking
+    readonly property bool planned: drafting || (state.plan?.jobs ?? []).length > 0
     property bool asking: false
     property bool hiring: false
     property string wanted: ""
@@ -116,7 +118,7 @@ FocusScope {
             y: 84
             spacing: 10
             Pill { objectName: "report"; visible: page.rows.some(job => !page.over(job)); enabled: !page.jobs.busy; text: "How's it going?"; onClicked: page.asking = true }
-            Pill { objectName: "add"; visible: page.rows.length > 0 && page.project.ruled; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.go("add") }
+            Pill { objectName: "add"; visible: page.rows.length > 0 && page.project.ruled && !page.planned; primary: !together.next; text: "Add work"; enabled: page.state.people !== undefined; onClicked: page.go("add") }
         }
         ListView {
             id: list
@@ -189,7 +191,7 @@ FocusScope {
                 visible: page.state.people !== undefined
                 spacing: 10
                 Pill { objectName: "ruling"; visible: !page.project.ruled; primary: true; text: "Open its rules"; onClicked: page.rulesWanted(page.project.id) }
-                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: "Add work"; onClicked: page.go("add") }
+                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: page.planned ? "See the plan" : "Add work"; onClicked: page.go("add") }
                 Pill { objectName: "try"; visible: !page.project.real; enabled: !page.jobs.busy; text: "Watch five practice jobs"; onClicked: page.practise() }
             }
         }
@@ -201,8 +203,8 @@ FocusScope {
             readonly property int waiting: page.state.flowing ? 0 : page.state.waiting ?? 0
             readonly property int needy: page.needy.length
             readonly property int complete: page.state.complete ?? 0
-            readonly property string next: page.merged ? (page.merged.check !== 0 ? "again" : page.acceptable ? "accept" : "") : waiting > 0 ? "begin" : needy > 0 ? "seek" : complete > 0 ? "combine" : page.settled && !page.project.real ? "practise" : ""
-            readonly property string tally: [page.state.running > 0 ? page.many(page.state.running, "bot") + " working." : "", page.state.checking > 0 ? page.many(page.state.checking, "job") + " being checked." : "", !waiting && page.state.waiting > 0 ? page.many(page.state.waiting, "job") + " waiting." : "", waiting ? page.many(waiting, "job") + " ready to start." : "", needy ? page.many(needy, "job") + (needy === 1 ? " needs you." : " need you.") : "", complete ? page.many(complete, "job") + " ready to put together." : "", page.state.elsewhere > 0 ? page.many(page.state.elsewhere, "job") + " running in another project." : ""].filter(line => line).join(" ")
+            readonly property string next: page.merged ? (page.merged.check !== 0 ? "again" : page.acceptable ? "accept" : "") : waiting > 0 ? "begin" : needy > 0 ? "seek" : complete > 0 ? "combine" : page.planned ? "plan" : page.settled && !page.project.real ? "practise" : ""
+            readonly property string tally: [page.state.running > 0 ? page.many(page.state.running, "bot") + " working." : "", page.state.checking > 0 ? page.many(page.state.checking, "job") + " being checked." : "", !waiting && page.state.waiting > 0 ? page.many(page.state.waiting, "job") + " waiting." : "", waiting ? page.many(waiting, "job") + " ready to start." : "", needy ? page.many(needy, "job") + (needy === 1 ? " needs you." : " need you.") : "", complete ? page.many(complete, "job") + " ready to put together." : "", page.state.elsewhere > 0 ? page.many(page.state.elsewhere, "job") + " running in another project." : "", page.drafting ? "Chief is making a plan." : page.planned ? (page.state.plan.own ? "Your" : "Chief's") + " plan is ready for you to check." : ""].filter(line => line).join(" ")
             visible: list.count > 0
             x: 40
             width: list.width
@@ -230,13 +232,14 @@ FocusScope {
                 Flow {
                     width: parent.width
                     spacing: 8
-                    visible: together.next !== ""
+                    visible: together.next !== "" || page.planned
                     Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: "Start " + page.many(together.waiting, "job"); onClicked: page.go("start") }
                     Pill { objectName: "seek"; height: 34; visible: together.needy > 0 && !page.merged && !together.waiting; primary: together.next === "seek"; text: page.needs(page.job ?? {}) && together.needy > 1 ? "Next one" : "Show me"; onClicked: page.seek() }
                     Pill { objectName: "combine"; height: 34; visible: !page.merged && together.complete > 0; primary: together.next === "combine"; enabled: !page.jobs.busy; text: "Put together"; onClicked: page.jobs.combine() }
                     Pill { objectName: "accept"; height: 34; visible: !!page.merged && page.acceptable; primary: true; enabled: page.merged?.check === 0 && !page.jobs.busy; text: "Add to project"; onClicked: page.jobs.accept() }
                     Pill { objectName: "again"; height: 34; visible: !!page.merged; enabled: !page.jobs.busy; text: "Put together again"; onClicked: page.jobs.combine() }
-                    Pill { objectName: "practise"; height: 34; visible: page.settled && !page.project.real; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
+                    Pill { objectName: "plan"; height: 34; visible: page.planned; primary: together.next === "plan"; text: "See the plan"; onClicked: page.go("add") }
+                    Pill { objectName: "practise"; height: 34; visible: page.settled && !page.planned && !page.project.real; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
                 }
             }
         }

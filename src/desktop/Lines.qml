@@ -10,10 +10,15 @@ ScrollView {
     readonly property bool writing: area.activeFocus
     signal edited
     signal submitted
+    function rewind(): void {
+        area.cursorPosition = 0
+        flick.contentY = 0
+    }
+    readonly property Flickable flick: contentItem as Flickable
     function write(): void {
         area.forceActiveFocus()
     }
-    implicitHeight: 62
+    implicitHeight: Math.max(62, Math.min(134, area.contentHeight + 18))
     clip: true
     Theme { id: theme }
     background: Rectangle {
