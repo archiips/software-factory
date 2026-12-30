@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -21,6 +22,22 @@ struct Added {
     bool deleted = false;
     std::vector<std::pair<int, QString>> removed{};
     bool partial = false;
+};
+struct Copy {
+    QString id;
+    QString tip;
+    QString tree;
+    QString seal;
+    bool folder = false;
+    bool stuck = false;
+    bool kept = false;
+    qint64 bytes = 0;
+    QStringList files{};
+    QStringList unsaved{};
+    QStringList extras{};
+    bool safe() const {
+        return kept && !stuck && unsaved.isEmpty() && extras.isEmpty();
+    }
 };
 enum class Refusal {
     none,
@@ -52,6 +69,9 @@ class Workspaces {
                     QStringList &conflicts) const;
     Refusal accept(const Space &) const;
     QString tip(const Space &) const;
+    std::optional<std::vector<Copy>> copies(const QString &source,
+                                            const std::function<bool(QString)> &wanted) const;
+    Refusal purge(const QString &source, const Copy &) const;
     static bool peek(const QString &source, const QString &target);
     static bool sample(const QString &folder, const QString &file, const QByteArray &text);
 };

@@ -154,6 +154,8 @@ void Crew::choose(const QString &where) {
         return publish();
     trouble.clear();
     project = where;
+    browsing = false;
+    attic.clear();
     store.setting("project", project);
     settleIn();
     follow();
@@ -806,6 +808,7 @@ QVariantMap Crew::state() const {
                                 {"others", spare},
                                 {"used", bill(notes)},
                                 {"welcome", welcome || !w.revision},
+                                {"copy", !w.space.isEmpty()},
                                 {"model", w.model},
                                 {"effort", w.effort},
                                 {"standing", standing(w)},
@@ -853,6 +856,7 @@ QVariantMap Crew::state() const {
             {"checking", checking},
             {"plan", proposal()},
             {"update", report()},
+            {"copies", shelves()},
             {"github", github()},
             {"running", running}};
 }

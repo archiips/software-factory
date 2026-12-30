@@ -151,4 +151,13 @@ void Jobs::dismiss() {
 void Jobs::report() {
     ask([](Crew &c) { c.ask(); });
 }
+void Jobs::browse() {
+    ask([](Crew &c) { c.browse(); });
+}
+void Jobs::clear() {
+    ask([](Crew &c) { c.clear(); });
+}
+void Jobs::discard(QString copy, QString seal) {
+    ask([=](Crew &c) { c.discard(copy, seal); });
+}
 }

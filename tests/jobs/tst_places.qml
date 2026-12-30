@@ -132,6 +132,46 @@ Item {
         function correct(text) { meant = text }
         function dismiss() { dismissals++ }
     }
+    Component { id: broom; Tidy { width: 500; focus: true } }
+    QtObject {
+        id: attic
+        property var calls: []
+        property bool busy: false
+        property var state: ({ trouble: "", copies: { old: 3 } })
+        function browse() { calls = calls.concat(["browse"]) }
+        function clear() { calls = calls.concat(["clear"]) }
+        function discard(id, seal) { calls = calls.concat(["discard " + id + " " + seal]) }
+    }
+    TestCase {
+        name: "Tidy"
+        when: windowShown
+        function test_nothingGoesWithoutTwoClicks() {
+            attic.calls = []
+            const page = createTemporaryObject(broom, root, { jobs: attic })
+            const part = name => findChild(page, name)
+            compare(attic.calls, ["browse"])
+            verify(!part("clear").visible)
+            attic.state = { trouble: "", copies: { old: 3, looked: true, safe: 2, freed: 5e6, total: 6e6, asks: [{ id: "job-4", title: "Skip", about: "Not in your project: a.md.", bytes: 1e6, folder: "/x", stuck: false, seal: "s4" }, { id: "job-5", title: "Odd", about: "Moved.", bytes: 0, folder: "/y", stuck: true, seal: "s5" }] } }
+            compare(part("clear").text, "Remove 2 copies")
+            verify(part("summary").text.includes("6 MB"))
+            tryVerify(() => part("removejob-4")?.visible)
+            tryVerify(() => part("removejob-5") !== null)
+            verify(!part("removejob-5").visible)
+            part("removejob-4").clicked()
+            compare(attic.calls, ["browse"])
+            verify(part("surejob-4").visible)
+            part("keepjob-4").clicked()
+            verify(!part("surejob-4").visible)
+            part("removejob-4").clicked()
+            part("surejob-4").clicked()
+            compare(attic.calls, ["browse", "discard job-4 s4"])
+            part("clear").clicked()
+            compare(attic.calls[2], "clear")
+            attic.state = { trouble: "", copies: { old: 0, looked: true, safe: 0, freed: 0, total: 0, asks: [] } }
+            verify(part("summary").text.startsWith("All tidy"))
+            compare([999, 45000, 3.2e6, 2.45e9].map(page.size), ["less than 1 KB", "45 KB", "3 MB", "2.5 GB"])
+        }
+    }
     TestCase {
         name: "Choices"
         when: windowShown

@@ -61,6 +61,9 @@ class Jobs final : public QObject {
     Q_INVOKABLE void approve(QVariantList jobs, QStringList limits, bool go = false);
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void report();
+    Q_INVOKABLE void browse();
+    Q_INVOKABLE void clear();
+    Q_INVOKABLE void discard(QString copy, QString seal);
   signals:
     void changed();
 };

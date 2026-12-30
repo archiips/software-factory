@@ -103,6 +103,12 @@ class Crew final : public QObject {
     QString judgedBy(const office::Work &) const;
     QJsonObject handover(const office::Work &, const Space &) const;
     QVariantList roster() const;
+    std::vector<Copy> attic;
+    bool browsing = false;
+    bool past(const office::Work &) const;
+    void rummage();
+    bool toss(const Copy &);
+    QVariantMap shelves() const;
     QStringList corrections() const;
     void meter(int id, const QString &who, const QString &what, const QString &maker,
                const QElapsedTimer &, const QJsonObject &usage);
@@ -247,6 +253,9 @@ class Crew final : public QObject {
     void sketch(const QString &goal, const QStringList &limits);
     static QVariantList bill(const std::vector<office::Note> &);
     void correct(const QString &meant);
+    void browse();
+    void clear();
+    void discard(const QString &id, const QString &seal);
     bool amend(const QVariantList &jobs, const QStringList &limits);
     void approve(const QVariantList &jobs, const QStringList &limits, bool go = false);
     void dismiss();

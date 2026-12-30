@@ -266,6 +266,15 @@ Sending work back starts the same agent with the rule and the places that failed
 
 The Practice rules live in `jobs.sqlite` with the jobs. Rules opens that file next to its own, so they can be edited like any other project.
 
+## Old copies
+
+Only jobs that were added or left out are considered. Open jobs, open pull requests and `factory/` branches the app has no record of are never listed.
+
+- A copy can be removed with others in one click only when its branch is contained in the branch you have checked out, and its folder has no unsaved, ignored or temporary files.
+- Combined work counts as safe when every change in it is also in your project or in a job's own copy.
+- Anything else is listed by name with what would be lost, and takes two clicks each.
+- `Copy::seal` identifies what was shown. `Workspaces::purge` looks again and refuses if anything differs, if the folder was moved, or if its data folder is a link.
+
 ## Chief
 
 Chief is an `Errand` too. It gets your words, the files you allowed and the names of the bots, and works in an empty folder. `readPlan` keeps only names, goals, agents, files, "done when" lines and the bug flag. Anything else in the reply is ignored, so Chief cannot name a rule, a version or a wider limit.

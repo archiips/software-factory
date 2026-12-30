@@ -21,6 +21,7 @@ FocusScope {
     readonly property bool planned: drafting || (state.plan?.jobs ?? []).length > 0
     property bool asking: false
     property bool hiring: false
+    property bool tidying: false
     property string wanted: ""
     readonly property bool unstaffed: project.real && project.ruled && !project.maker && makers.length > 0
     readonly property var makers: state.makers ?? []
@@ -121,7 +122,7 @@ FocusScope {
             return (job.why ? job.why + " " : job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. " + (job.others?.length ? job.others[0].name + " can carry on from where it stopped." : job.welcome === false ? "Choose who works here to carry on." : "Continue, or hand it to someone else.")
         if (job.ending === 1)
             return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : reasons[job.standing]
-        return job.ending === 7 ? "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? "This work is in the project." : job.ending === 6 ? "Its files are kept in its own folder, not in the project." : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
+        return job.ending === 7 ? "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
     }
     function note(job: var): string {
         const last = (job.story ?? []).filter(entry => entry.event.startsWith("said: ")).pop()
@@ -136,6 +137,8 @@ FocusScope {
             return entry.who + " started working with " + entry.event.slice(12)
         if (entry.event.startsWith("checked with "))
             return entry.who + " checked it with " + entry.event.slice(13)
+        if (entry.event.startsWith("removed copy"))
+            return "You removed its old copy"
         if (entry.event.startsWith("moved to "))
             return "This job moved to " + entry.event.slice(9)
         const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project", "merged": "merged it on GitHub", "closed": "closed the pull request" }
@@ -181,6 +184,11 @@ FocusScope {
             onCountChanged: follow()
             Keys.onUpPressed: page.chosen = page.rows[Math.max(0, place - 1)]?.id ?? 0
             Keys.onDownPressed: page.chosen = page.rows[Math.min(count - 1, place + 1)]?.id ?? 0
+            footer: Item {
+                width: list.width
+                height: tidy.visible ? 44 : 0
+                Link { id: tidy; objectName: "tidy"; x: 14; y: 12; visible: (page.state.copies?.old ?? 0) > 0; text: "Tidy up old copies"; onClicked: page.tidying = true }
+            }
             delegate: Rectangle {
                 id: row
                 required property int index
@@ -430,6 +438,13 @@ FocusScope {
             onClosed: sheet.dismissed()
             onVisited: job => { page.chosen = job; sheet.dismissed() }
         }
+    }
+    Sheet {
+        id: attic
+        anchors.fill: parent
+        shown: page.tidying
+        onDismissed: { page.tidying = false; list.forceActiveFocus() }
+        source: Tidy { jobs: page.jobs; onClosed: attic.dismissed() }
     }
     Sheet {
         id: offer

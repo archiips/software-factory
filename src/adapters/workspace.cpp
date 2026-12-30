@@ -2,6 +2,7 @@
 #include "courier.hpp"
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -10,6 +11,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTcpServer>
+#include <map>
 #include <set>
 namespace live {
 namespace {
@@ -296,6 +298,111 @@ QString Workspaces::tip(const Space &space) const {
     const auto status = git(space.tree, {"status", "--porcelain", "-z", "--untracked-files=all"});
     return status.ok && status.text.isEmpty() ? line(git(space.tree, {"rev-parse", "HEAD^{commit}"}))
                                               : QString();
+}
+std::optional<std::vector<Copy>> Workspaces::copies(const QString &source,
+                                                    const std::function<bool(QString)> &wanted) const {
+    const auto origin = QFileInfo(source).canonicalFilePath();
+    if (root.isEmpty() || origin.isEmpty() ||
+        line(git(origin, {"rev-parse", "--verify", "HEAD^{commit}"})).isEmpty())
+        return {};
+    const auto refs = [&](const QStringList &more) {
+        return git(origin, QStringList{"for-each-ref", "--format=%(objectname) %(refname:lstrip=3)"} +
+                               more + QStringList{"refs/heads/factory/"});
+    };
+    const auto current = line(git(origin, {"symbolic-ref", "--quiet", "HEAD"}));
+    const bool steady = !current.isEmpty() && !current.startsWith("refs/heads/factory/");
+    const auto known = refs({});
+    if (!known.ok)
+        return {};
+    std::set<QString> reached;
+    if (steady)
+        for (const auto &row : refs({"--merged=HEAD"}).text.split('\n'))
+            reached.insert(QString::fromUtf8(row).section(' ', 1));
+    std::map<QString, QString> tips;
+    QStringList others{"^HEAD"};
+    for (const auto &row : known.text.split('\n')) {
+        const auto name = QString::fromUtf8(row).section(' ', 1);
+        if (!named(name))
+            continue;
+        tips[name] = QString::fromUtf8(row).section(' ', 0, 0);
+        if (!name.startsWith("together-"))
+            others.append("^" + tips[name]);
+    }
+    std::set<QString> names;
+    for (const auto &[name, tip] : tips)
+        names.insert(name);
+    for (const auto &name : QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        if (const auto space = find(name); space && space->source == origin)
+            names.insert(name);
+    std::vector<Copy> all;
+    for (const auto &name : names) {
+        if (!wanted(name))
+            continue;
+        Copy copy{name, tips.contains(name) ? tips.at(name) : QString(), {}, {}};
+        copy.kept = copy.tip.isEmpty() || reached.contains(name);
+        if (!copy.kept && steady && name.startsWith("together-")) {
+            const auto own =
+                git(origin, QStringList{"rev-list", "--count", "--no-merges", copy.tip} + others);
+            copy.kept = line(own) == "0";
+        }
+        if (!copy.kept)
+            copy.files = entries(git(origin, {"diff", "--name-only", "--no-renames", "--no-ext-diff",
+                                              "-z", "HEAD..." + copy.tip})
+                                     .text);
+        QByteArray state = copy.tip.toUtf8();
+        if (const auto space = find(name); space && space->source == origin) {
+            copy.folder = true;
+            copy.tree = space->tree;
+            const auto status = git(space->tree, {"status", "--porcelain", "-z", "--no-renames",
+                                                  "--untracked-files=all", "--ignored=matching"});
+            copy.stuck = copy.tip.isEmpty() || !ours(*space) || !status.ok ||
+                         QFileInfo(space->data).canonicalFilePath() != space->data;
+            for (const auto &entry : entries(status.text)) {
+                const auto file = entry.mid(3);
+                if (file != ".DS_Store" && !file.endsWith("/.DS_Store"))
+                    (entry.startsWith("!!") ? copy.extras : copy.unsaved).append(file);
+            }
+            if (!copy.stuck)
+                copy.extras += QDir(space->data)
+                                   .entryList(QDir::AllEntries | QDir::Hidden | QDir::System |
+                                              QDir::NoDotAndDotDot);
+            state += '\0' + status.text + copy.extras.join('/').toUtf8();
+            QDirIterator walk(root + "/" + name,
+                              QDir::Files | QDir::Hidden | QDir::System | QDir::NoSymLinks,
+                              QDirIterator::Subdirectories);
+            while (walk.hasNext())
+                copy.bytes += walk.nextFileInfo().size();
+        }
+        copy.seal = QString::fromLatin1(
+            QCryptographicHash::hash(state, QCryptographicHash::Sha256).toHex().left(32));
+        all.push_back(std::move(copy));
+    }
+    return all;
+}
+Refusal Workspaces::purge(const QString &source, const Copy &copy) const {
+    const auto found = copies(source, [&](const QString &id) { return id == copy.id; });
+    if (!found)
+        return Refusal::failed;
+    const auto &now = *found;
+    if (now.size() != 1 || now[0].seal != copy.seal || now[0].kept != copy.kept)
+        return Refusal::moved;
+    if (now[0].stuck)
+        return Refusal::notOurs;
+    if (now[0].folder) {
+        const auto space = find(copy.id);
+        if (!space || !git(space->source, {"worktree", "remove", "--force", space->tree}).ok)
+            return Refusal::failed;
+        const QDir home(root + "/" + space->id);
+        if (!QDir(space->data).removeRecursively() || !QFile::remove(home.filePath("space.json")))
+            return Refusal::failed;
+        QFile::remove(home.filePath(".DS_Store"));
+        if (!QDir(root).rmdir(space->id))
+            return Refusal::failed;
+    }
+    const auto origin = QFileInfo(source).canonicalFilePath();
+    return copy.tip.isEmpty() || git(origin, {"branch", "--quiet", "-D", "factory/" + copy.id}).ok
+               ? Refusal::none
+               : Refusal::failed;
 }
 bool Workspaces::peek(const QString &source, const QString &target) {
     return git(source, {"clone", "--quiet", "--depth", "1", "--no-tags",
