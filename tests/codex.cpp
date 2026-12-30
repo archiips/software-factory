@@ -59,12 +59,19 @@ class CodexTest final : public Bench {
         for (const auto &needed :
              {"--ignore-user-config", "--ignore-rules", "--ephemeral", "\":root\"=\"deny\"",
               "\"**/.env\"=\"deny\"", "\"**/token*.txt\"=\"deny\"", "-m big", "web_search=\"disabled\"",
-              "--disable plugins", "\".\"=\"write\""})
+              "--disable plugins", "\".\"=\"write\"", "AGENTS.md"})
+
             QVERIFY2(all.contains(needed), needed);
         QVERIFY(!all.contains("--sandbox") && !all.contains("bypass"));
         const auto named = args({{"title", "Remove"}, {"paths", QJsonArray{"token.txt"}}});
         QVERIFY(!named.contains("token*") && named.contains("\"**/.env\"=\"deny\""));
         QVERIFY(args({{"ask", "review"}}).contains("\".\"=\"read\""));
+        QVERIFY(args({{"ask", "review"}}).contains("Only the assignment"));
+        const Room room{"/w", "/s", "/s/f"};
+        QVERIFY(codex().order(*brief({{"title", "Tidy"}}), room).ending.contains("tools first"));
+        QVERIFY(codex().order(*brief({{"ask", "review"}}), room).ending.isEmpty());
+        QVERIFY(!all.contains("--output-schema") &&
+                args({{"ask", "review"}}).contains("--output-schema /s/f"));
         QVERIFY(brief({{"ask", "review"}})->prompt.contains("removed lines"));
         const auto fresh = brief({{"title", "Tidy"}, {"sofar", QJsonObject{}}})->prompt;
         QVERIFY(!fresh.contains("start over"));
@@ -155,6 +162,35 @@ class CodexTest final : public Bench {
         crew->redo(2);
         QTRY_COMPARE_WITH_TIMEOUT(job(2)["ending"], stopped, 30000);
         QVERIFY(!QFile::exists(shop + "/hours.md"));
+    }
+    void givingUpGetsOneMoreTryWithMoreThought_data() {
+        both();
+    }
+    void givingUpGetsOneMoreTryWithMoreThought() {
+        QFETCH(QString, id);
+        const bool codexes = id == "codex";
+        const auto one = [&](const QByteArray &work) {
+            begin(id, work);
+            crew->hire({id});
+            QTRY_VERIFY_WITH_TIMEOUT(!crew->state()["models"].toList().isEmpty(), 30000);
+            crew->add({{"title", "List"},
+                       {"goal", "Write them."},
+                       {"owner", "Ada"},
+                       {"paths", QStringList{"hours.md"}},
+                       {"expects", QStringList{"Listed"}},
+                       {"model", codexes ? "big" : "opus"},
+                       {"effort", "low"}});
+            crew->start();
+        };
+        one("shy");
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        QCOMPARE(job(1)["effort"], QVariant(codexes ? "high" : "medium"));
+        crew->drop(1);
+        one("never");
+        QTRY_COMPARE_WITH_TIMEOUT(job(2)["ending"], QVariant(int(Ending::failed)), 30000);
+        QTest::qWait(300);
+        QCOMPARE(job(2)["ending"], QVariant(int(Ending::failed)));
+        QCOMPARE(job(2)["effort"], QVariant(codexes ? "high" : "medium"));
     }
     void limitPausesInsteadOfFailing_data() {
         both();

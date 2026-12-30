@@ -26,16 +26,18 @@ QJsonObject Crew::entry(const Tried &one, const QString &place) {
                    ? name
                    : QString();
     };
-    return {{"title", one.title},
-            {"result", int(one.result)},
-            {"step", one.result == Result::fail ? one.step : QString()},
-            {"note", one.note},
-            {"change", one.change},
-            {"steps", one.steps},
-            {"complaints", QJsonArray::fromStringList(one.complaints)},
-            {"screen", one.screen},
-            {"picture", saved(one.picture, place)},
-            {"earlier", saved(one.earlier, place.chopped(4) + "-before.png")}};
+    return {
+        {"title", one.title},
+        {"result", int(one.result)},
+        {"step", one.result == Result::fail ? one.step : QString()},
+        {"note", one.note},
+        {"change", one.change},
+        {"steps", one.steps},
+        {"complaints", QJsonArray::fromStringList(one.complaints)},
+        {"screen", one.screen},
+        {"printed", one.screen.contains("ran") ? one.screen["text"].toString().left(1500) : QString()},
+        {"picture", saved(one.picture, place)},
+        {"earlier", saved(one.earlier, place.chopped(4) + "-before.png")}};
 }
 QJsonObject Crew::keep(int id, const Tryout &seen, const QString &fingerprint) const {
     const auto place = album(id);
@@ -153,13 +155,19 @@ void Crew::introduce() {
               "start is the one command that starts the project. The app sets the PORT environment "
               "variable, so the project should listen on it. If it always uses its own port, add "
               "\"port\": with that number. ready is a page that answers once it's usable.\n"
+              "If it's a command-line tool and not a website, write {\"run\": \"node cli.js\"} instead. "
+              "run is how the tool is called, without any of its own words. The tool can't be asked "
+              "questions while it runs.\n"
               "2. .factory/features/, with one Markdown page for each of the three to five main "
               "features. Start with \"# \" and the feature's name, then one sentence about what it "
               "does. Then \"## Try it\" with a list of steps. Then \"## Traps\" with anything that "
               "often goes wrong.\n"
-              "Only these steps work, one per line, each starting with \"- \":\n" +
-                  QString(vocabulary) +
-                  "The first step opens a page, and at least one step says what the user should see. "
+              "Only these steps work, one per line, each starting with \"- \". For a website:\n" +
+                  QString(vocabulary(false)) + "For a command-line tool:\n" + vocabulary(true) +
+                  "run passes its words to the tool, and see looks at what the latest run printed. "
+                  "The steps of one page share one copy of the project, and every page starts clean.\n"
+                  "The first step opens a page or runs the tool, and at least one step says what the "
+                  "user should see. "
                   "Copy button text and labels exactly from the code. Everything must work without the "
                   "internet, an account or a secret. Leave out features that need those, and say so in "
                   "your summary.\n"

@@ -12,14 +12,14 @@ constexpr int full = 10;
 bool runnable(int result) {
     return result == int(Result::pass) || result == int(Result::unsure);
 }
-std::vector<Try> repeated(const QJsonArray &known) {
+std::vector<Try> repeated(const QJsonArray &known, bool tool) {
     std::vector<Try> all;
     for (const auto &one : known) {
         Feature page{{}, one[u"title"].toString()};
         for (const auto &line : one[u"lines"].toArray())
             if (const auto act = readAct(line.toString()))
                 page.acts.push_back(*act);
-        if (flaw(page.acts).isEmpty())
+        if (flaw(page.acts, tool).isEmpty())
             all.push_back({one[u"about"].toString(), page});
     }
     return all;
@@ -60,7 +60,7 @@ bool Crew::probe(Work &w) {
                     files,
                     (*record)["opening"].toObject(),
                     {},
-                    repeated((*record)["known"].toArray())};
+                    repeated((*record)["known"].toArray(), next.subject.guide.tool)};
     std::erase_if(mission.journey.guide.features, [&](const Feature &page) {
         return std::ranges::none_of(items, [&](const QJsonValue &item) {
             return item[u"title"].toString() == page.title &&
@@ -73,7 +73,8 @@ bool Crew::probe(Work &w) {
         one.screen = item[u"screen"].toObject();
         mission.screens.push_back(one);
     }
-    mission.journey.chrome = window();
+    if (!mission.journey.guide.tool)
+        mission.journey.chrome = window();
     auto &going = probes[w.id];
     going.turn = ++turns;
     going.who = other == fresh.end() ? fresh.front() : *other;
@@ -132,8 +133,8 @@ bool Crew::weigh(Work &w) {
     review.questions = questions;
     review.change = spaces.added(*space, *files);
     review.again = true;
-    review.errand =
-        std::make_unique<Errand>(runtime(maker), reviewTask(questions, review.change, tries));
+    review.errand = std::make_unique<Errand>(
+        runtime(maker), reviewTask(questions, review.change, tries, spaces.uses(*space, review.change)));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
     return true;
@@ -197,7 +198,7 @@ void Crew::probed(int id, int turn) {
         if (one.result == Result::fail)
             output << one.seen.title + ":" << one.steps
                    << "Stopped at: " + one.seen.step + ". " + one.seen.note << one.note
-                   << one.seen.complaints;
+                   << one.seen.complaints << shownBy(one.seen);
     }
     QStringList untested;
     for (const auto &promise : w->expects)

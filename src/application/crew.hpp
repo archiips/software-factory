@@ -241,6 +241,7 @@ class Crew final : public QObject {
     void retest();
     bool rally(office::Work &);
     bool nudge(office::Work &, const QString &event);
+    bool insist(office::Work &);
     bool vouched() const;
     QVariantMap request() const;
 

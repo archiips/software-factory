@@ -11,6 +11,7 @@ struct Room {
 struct Order {
     QStringList args;
     QStringList env{};
+    QByteArray ending{};
 };
 struct Heard {
     QStringList steps;

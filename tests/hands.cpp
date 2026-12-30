@@ -176,7 +176,11 @@ class HandsTest final : public QObject {
         for (const auto &task :
              {job(), QJsonObject{{"ask", "review"}}, QJsonObject{{"ask", "update"}}}) {
             ask("codex", task, {}, 0);
-            const auto first = read("asked");
+            auto first = read("asked");
+            const auto ending = codex().order(*brief(task), {"/w", "/s", "/s/f"}).ending;
+            QCOMPARE(ending.isEmpty(), task.contains("ask"));
+            QVERIFY(first.endsWith(ending) && ending.size() < 200);
+            first.chop(ending.size());
             ask("claude", task, {}, 0);
             QVERIFY(first.size() > 200);
             QCOMPARE(read("asked"), first);

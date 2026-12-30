@@ -5,6 +5,7 @@ Column {
     id: tried
     required property var job
     property bool busy: false
+    property bool untaught: false
     readonly property var seen: job?.phase === 3 ? job.tried ?? ({}) : ({})
     readonly property var items: seen.items ?? []
     readonly property var untested: seen.untested ?? []
@@ -13,10 +14,12 @@ Column {
     signal excused
     signal again
     spacing: 6
-    visible: items.length > 0 || !!seen.note
+    readonly property bool unknown: untaught && open && items.length === 0 && !seen.note && !!job.maker && !job.paths.every(path => path.startsWith(".factory") || /\.(md|txt)$/.test(path))
+    visible: items.length > 0 || !!seen.note || unknown
     Theme { id: theme }
     Copy { topPadding: 4; font.weight: Font.Medium; text: "Tried like a user" }
     Copy { objectName: "triedNote"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: tried.seen.result === 0 ? "" : tried.seen.note ?? "" }
+    Copy { objectName: "unknown"; visible: tried.unknown; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Nobody has tried this yet. The app doesn't know how to start this project." }
     Copy { objectName: "triedGap"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: tried.seen.gap ?? "" }
     Repeater {
         model: tried.items.length
@@ -41,6 +44,18 @@ Column {
                 Copy { objectName: "triedWhy" + row.index; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: (row.entry.step ? "At this step: " + row.entry.step + ". " : "") + row.entry.note }
                 Copy { objectName: "triedChange" + row.index; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: row.entry.change ?? "" }
                 Copy { visible: row.entry.complaints.length > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "The page had an error: " + (row.entry.complaints[0] ?? "") }
+                Rectangle {
+                    objectName: "printout" + row.index
+                    visible: !!row.entry.printed
+                    width: parent.width
+                    height: visible ? printed.height + 16 : 0
+                    radius: 8
+                    color: theme.panel
+                    border.color: theme.line
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: "It printed: " + (row.entry.printed ?? "")
+                    Copy { id: printed; x: 10; y: 8; width: parent.width - 20; code: true; wrapMode: Text.WrapAnywhere; maximumLineCount: 8; elide: Text.ElideRight; text: row.entry.printed ?? "" }
+                }
             }
             Copy { objectName: "before" + row.index; visible: past.visible; x: past.x; y: words.y + words.height + 10; font.pixelSize: 13; color: theme.quiet; text: "Before" }
             Copy { visible: past.visible; x: shot.x; y: words.y + words.height + 10; font.pixelSize: 13; color: theme.quiet; text: "Now" }
@@ -84,7 +99,7 @@ Column {
             }
         }
     }
-    Copy { objectName: "untested"; visible: tried.untested.length > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Not tried in the browser: " + tried.untested.join(" ") }
+    Copy { objectName: "untested"; visible: tried.untested.length > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Not tried: " + tried.untested.join(" ") }
     Flow {
         width: parent.width
         spacing: 14

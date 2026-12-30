@@ -552,12 +552,59 @@ else:
         QCOMPARE(told("The app", "asked again"), 2);
         QCOMPARE(standing(1), QString("failed"));
     }
-    void givingUpWithNothingDoneIsFinal() {
+    void givingUpWithNothingDoneGetsOneMoreTry() {
         bot("touch \"$(dirname \"$0\")/half\"\n");
         begin();
         work();
-        QCOMPARE(told("The app", "asked again"), 0);
+        QCOMPARE(told("The app", "asked again"), 1);
         QCOMPARE(standing(1), QString("failed"));
+    }
+    void toolsAreTriedLikeAUser_data() {
+        QTest::addColumn<QByteArray>("change");
+        QTest::addColumn<QString>("ends");
+        QTest::addColumn<int>("sent");
+        QTest::newRow("good") << QByteArray("echo good Hello there > code.txt\n") << "done" << 0;
+        QTest::newRow("broken") << QByteArray("echo good Bye > code.txt\n") << "broken" << 2;
+    }
+    void toolsAreTriedLikeAUser() {
+        QFETCH(QByteArray, change);
+        QFETCH(QString, ends);
+        QFETCH(int, sent);
+        put("code.txt", "good Hello\n");
+        put("greet.sh", "cat code.txt; echo \"for $1\"\n");
+        put(".factory/project.json", R"({"run":"sh greet.sh"})");
+        put(".factory/features/hello.md",
+            "# Greeting\n\nSays hello.\n\n## Try it\n\n- run Ada\n- see \"Hello\"\n");
+        save();
+        bot(change);
+        answers(1, "{'tries':[{'title':'Greet Bo','about':'It greets','steps':['run |Bo B|','see |for "
+                   "Bo B|']}, {'title':'Sneak','about':'It greets','steps':['open /','see |x|']}]}");
+        answers(2, "{'tries':[]}");
+        begin();
+        promised("It greets");
+        rest();
+        QCOMPARE(told("The app", "sent back"), sent);
+        QCOMPARE(standing(1), ends);
+        const auto hello = by("Greeting");
+        QCOMPARE(hello["result"].toInt(), int(sent ? Result::fail : Result::pass));
+        QVERIFY(hello["printed"].toString().contains("for Ada") &&
+                hello["picture"].toString().isEmpty());
+        const auto tasks = read(dir->filePath("tasks"));
+        QVERIFY(tasks.contains("\"tool\": true"));
+        if (sent) {
+            QVERIFY(tasks.contains("It never appeared") &&
+                    tasks.contains("It printed: good Bye for Ada"));
+            QVERIFY(tasks.contains("run Ada"));
+            return;
+        }
+        QCOMPARE(by("Greet Bo")["result"].toInt(), int(Result::pass));
+        QVERIFY(by("Sneak")["note"].toString().contains("has no pages"));
+        const auto asks = read(dir->filePath("asks"));
+        QVERIFY(asks.contains("\"tool\": true") && asks.contains("for --help"));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+        const auto page = read(shop + "/.factory/features/greet-bo.md");
+        QVERIFY2(page.contains("- run \"Bo B\""), page.constData());
     }
     void onlyChangedPagesShowABefore() {
         if (!browsing())

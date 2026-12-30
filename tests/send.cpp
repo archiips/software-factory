@@ -110,7 +110,7 @@ class SendTest final : public Bench {
         QVERIFY2(body.contains("- [ ] Tried like a user: Cake"), body.constData());
         QVERIFY(body.contains("already like that before"));
         QVERIFY(!body.contains("@me"));
-        QVERIFY(body.contains("The app tried this in a browser."));
+        QVERIFY(body.contains("The app tried this like a user would."));
         QVERIFY(!body.contains("Checked by The app"));
     }
     void whatAJobSaysIsCheckedToo() {

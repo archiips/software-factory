@@ -259,9 +259,19 @@ Known limits: packages can run their own install scripts, which have the interne
 - don't see "Error"
 ```
 
-Any other step makes the whole page untried. So a page can never run a command. Every page must say what you should see.
+Any other step makes the whole page untried. Every page must say what you should see.
 
-`Walk` starts the project in the fence on a free port, waits until its ready page answers, then tries each feature in a clean browser window. `Browser` drives the Chrome that's already on this Mac, using real clicks and typing. A button that's covered or switched off fails, as it would for you.
+A command-line tool says `"run": "node todo.js"` instead of `"start"`. Its pages use three steps:
+
+```
+- run add "Buy milk"
+- see "1 to do"
+- don't see "Error"
+```
+
+You approve the tool's command once. A page can only pass words to it, exactly as written, so it can't start anything else. `see` looks at what the latest run printed. The steps of one page share one copy, and every page starts from a clean one (`drill.cpp`). A run that waits for an answer gets none, and each page has one minute. The job card shows what was printed where a website shows a picture.
+
+For a website, `Walk` starts the project in the fence on a free port, waits until its ready page answers, then tries each feature in a clean browser window. `Browser` drives the Chrome that's already on this Mac, using real clicks and typing. A button that's covered or switched off fails, as it would for you.
 
 Chrome runs beside the fence with its own sandbox on, an empty profile and one reachable address: the project's. It never sees your Chrome profile. macOS makes a second launch wait about ten seconds after the first, so back-to-back tries start slower.
 
@@ -326,6 +336,8 @@ When a practice job finishes, `Crew::examine` saves the work, takes its fingerpr
 | Nobody | Dependency, mutation and proof checks have no tool yet, so they never pass. |
 
 "Proof before done" asks one question per "done when" line. A job without any uses its goal.
+
+The reviewer also gets up to 40 unchanged lines from elsewhere that use something the job changed or removed (`Workspaces::uses`). Names come from the changed lines and the function around them, so the list can miss some, and the reviewer is told that. Files that hold secrets, and lines with a key in them, are left out.
 
 `readAnswer` treats a reviewer's reply as untrusted. No answer, two different answers, an unknown word or a crash never counts as a pass. For "Few comments", saying no only counts with a line that is really in the change. Other rules need a line or a reason. If the files change while they are read, the answers are out of date.
 

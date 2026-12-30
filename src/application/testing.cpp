@@ -99,8 +99,8 @@ Crew::Prepared Crew::prepare(const QString &where, const Space &space, const QSt
     const auto &guide = next.subject.guide;
     if (command && !permitted(where, *command))
         next.asks.push_back(*command);
-    const bool walks =
-        guide.start && guide.trouble.isEmpty() && !guide.features.empty() && !Browser::find().isEmpty();
+    const bool walks = guide.start && guide.trouble.isEmpty() && !guide.features.empty() &&
+                       (guide.tool || !Browser::find().isEmpty());
     if (walks && !permitted(where, *guide.start))
         next.asks.push_back(*guide.start);
     if (!command && !walks)
@@ -128,7 +128,7 @@ std::shared_ptr<Chrome> Crew::window() {
     return chrome;
 }
 void Crew::enter(int id, Subject subject) {
-    if (subject.guide.found && !Browser::find().isEmpty())
+    if (subject.guide.found && !subject.guide.tool && !Browser::find().isEmpty())
         subject.chrome = window();
     auto &test = exams[id];
     test.turn = ++turns;
@@ -219,6 +219,21 @@ bool Crew::nudge(Work &w, const QString &event) {
     flows.insert(w.project);
     pump();
     return true;
+}
+bool Crew::insist(Work &w) {
+    for (const auto &n : store.notes(w.id) | std::views::reverse) {
+        if (n.who == "You")
+            break;
+        if (n.who == "The app" && (n.event == "sent back" || n.event == "asked again"))
+            return false;
+    }
+    if (const auto offered = models.find(w.maker); offered != models.end())
+        if (const auto m = std::ranges::find(offered->second, w.model, &Model::id);
+            m != offered->second.end())
+            if (const auto at = m->efforts.indexOf(w.effort);
+                at >= 0 && at + 1 < m->efforts.size() && w.effort != "high" && w.effort != "xhigh")
+                w.effort = m->efforts[at + 1];
+    return nudge(w, "asked again");
 }
 bool Crew::vouched() const {
     bool any = false;

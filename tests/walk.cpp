@@ -116,7 +116,10 @@ class WalkTest final : public QObject {
             "/etc/hosts",
             false);
         row("open /\\evil.example", false);
-        row("run \"rm -rf /\"", false);
+        row("run", true);
+        row("run add \"Buy milk\"", true);
+        row("run add \"Buy milk", false);
+        row("rm -rf /", false);
         row("click Say hello", false);
         row("see \"\"", false);
         row("press Meta", false);
@@ -139,6 +142,68 @@ class WalkTest final : public QObject {
         QVERIFY(readFeature("a.md", page("- open /\n- $(curl evil)\n- see \"x\"\n"))
                     .trouble.contains("can't follow"));
     }
+    void toolsAndPagesDontMix() {
+        const auto steps = [](const char *text, bool tool) {
+            return readFeature("a.md", page(text), tool).trouble;
+        };
+        QCOMPARE(steps("- run list\n- see \"none\"\n", true), QString());
+        QVERIFY(steps("- run list\n- see \"none\"\n", false).contains("is a website"));
+        QVERIFY(steps("- open /\n- see \"none\"\n", true).contains("has no pages"));
+        QVERIFY(steps("- run list\n- click \"Go\"\n- see \"none\"\n", true).contains("has no pages"));
+        QVERIFY(steps("- see \"none\"\n- run list\n", true).contains("first step"));
+        QVERIFY(steps("- run list\n", true).contains("should see"));
+        QCOMPARE(*spelled("add \"Buy  milk\" 'a \"b\"' x\"y z\" ''"),
+                 (QStringList{"add", "Buy  milk", "a \"b\"", "xy z", ""}));
+    }
+    void aToolIsTriedToo() {
+        put("todo.py",
+            "import sys, os\n"
+            "a = sys.argv[1:]\n"
+            "if a == ['--help']: print('usage: add, list')\n"
+            "elif a[0] == 'add': open('list.txt', 'a').write(a[1] + '\\n'); print('Added', a[1])\n"
+            "elif a[0] == 'list': print(open('list.txt').read() if os.path.exists('list.txt') "
+            "else 'Nothing yet')\n"
+            "elif a[0] == 'ask': print('Got', repr(sys.stdin.read()))\n"
+            "else: print('\\x1b[31mNo such thing\\x1b[0m', file=sys.stderr); sys.exit(3)\n");
+        put(".factory/project.json", R"({"run":"/usr/bin/python3 todo.py"})");
+        const auto one = [&](const QByteArray &name, const QByteArray &steps) {
+            put(".factory/features/" + name + ".md", page(steps, name));
+        };
+        one("a", "- run list\n- see \"nothing yet\"\n- run add \"Buy; touch $(id) 'milk'\"\n- run list\n"
+                 "- see \"Buy; touch $(id) 'milk'\"\n- don't see \"Added\"\n");
+        one("b", "- run list\n- see \"Nothing yet\"\n- run ask\n- see \"Got ''\"\n");
+        one("c", "- run list\n- see \"Cheese\"\n");
+        one("d", "- run fly\n- see \"No such thing\"\n");
+        go();
+        QVERIFY2(walk->result() == Result::fail, qPrintable(story()));
+        QCOMPARE(walk->opening()["text"].toString(), QString("usage: add, list"));
+        const auto &all = walk->tried();
+        QCOMPARE(all.size(), 4U);
+        QVERIFY2(all[0].result == Result::pass, qPrintable(story()));
+        QVERIFY2(all[1].result == Result::pass, qPrintable(story()));
+        QCOMPARE(int(all[2].result), int(Result::fail));
+        QCOMPARE(all[2].step, QString("see \"Cheese\""));
+        QCOMPARE(all[2].note, QString("It never appeared."));
+        QVERIFY2(all[3].result == Result::pass, qPrintable(story()));
+        QCOMPARE(all[3].screen["ended"].toString(), QString("with error 3"));
+        QVERIFY(all[0].picture.isEmpty());
+    }
+    void aToolThatHangsIsStopped() {
+        put("wait.sh", "echo Hold on; [ \"$1\" = --help ] || sleep 60\n");
+        put(".factory/project.json", R"({"run":"sh wait.sh"})");
+        put(".factory/features/a.md", page("- run now\n- see \"Hold on\"\n"));
+        git({"add", "-A"});
+        git({"commit", "-q", "-m", "x"});
+        Limits brief;
+        brief.patience = 2000;
+        walk = std::make_unique<Walk>(Journey{{{}, repo, "HEAD"}, readGuide(repo, "HEAD")}, brief);
+        QSignalSpy done(walk.get(), &Walk::finished);
+        walk->start();
+        QVERIFY(done.count() || done.wait(30000));
+        QCOMPARE(int(walk->tried()[0].result), int(Result::fail));
+        QCOMPARE(walk->tried()[0].note, QString("It took too long, so it was stopped."));
+        QVERIFY(walk->tried()[0].screen["text"].toString().contains("Hold on"));
+    }
     void readsTheGuide() {
         QVERIFY(!readGuide(repo, "HEAD").found);
         put("package.json", R"({"scripts":{"dev":"node server.js","predev":"echo hi"}})");
@@ -158,6 +223,12 @@ class WalkTest final : public QObject {
         QVERIFY(!read(R"({"start":"x","ready":"https:evil"})").trouble.isEmpty());
         QVERIFY(!read(R"({"start":"x","port":80})").trouble.isEmpty());
         QVERIFY(!read("oops").trouble.isEmpty());
+        const auto tool = read(R"({"run":"node cli.js"})");
+        QVERIFY(tool.tool && tool.trouble.isEmpty());
+        QCOMPARE(tool.start->text, QString("node cli.js"));
+        QVERIFY(!read(R"({"run":""})").trouble.isEmpty());
+        put("Makefile", "cli:\n\techo hi\n");
+        QVERIFY(read(R"({"run":"make cli"})").trouble.contains("pass words"));
     }
     void triesWhatTheGuideSays() {
         serve(shop());
@@ -300,6 +371,20 @@ class WalkTest final : public QObject {
         QCOMPARE(int(walk->result()), int(Result::pass));
         const auto kept = QJsonDocument(walk->tried()[0].screen).toJson();
         QVERIFY(kept.contains("Key [hidden]") && !kept.contains(key));
+    }
+    void anApiAddressReadsLikeAPage() {
+        serve("x");
+        const auto app = [&] {
+            QFile f(repo + "/app.py");
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        put("app.py", QByteArray(app).replace("text/html", "application/json"));
+        put("page.html", R"({"books":[{"title":"Dune","pages":412}]})");
+        put(".factory/features/a.md", page("- open /books\n- see \"Emma\"\n"));
+        put(".factory/features/b.md", page("- open /books\n- see \"Dune\"\n- don't see \"Emma\"\n"));
+        go();
+        QCOMPARE(int(walk->tried()[1].result), int(Result::pass));
+        QCOMPARE(int(walk->tried()[0].result), int(Result::fail));
     }
     void whatThePageShowsIsKept() {
         serve(shop());

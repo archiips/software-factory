@@ -15,7 +15,8 @@ struct Probed {
     policy::Result result = policy::Result::missing;
     QString note{};
 };
-std::vector<Try> readTries(const QJsonObject &answer, const QStringList &promises, int round);
+std::vector<Try> readTries(const QJsonObject &answer, const QStringList &promises, int round,
+                           bool tool = false);
 struct Mission {
     Journey journey;
     QString base;

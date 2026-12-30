@@ -85,12 +85,40 @@ Item {
             verify(!part("excuse").visible && !part("tryAgain").visible)
             card.job = { phase: 3, ending: 1, standing: "done", maker: "Helper", tried: { result: 0, note: "", gap: "No bot finished testing this.", untested: ["Works offline."], items: [Object.assign(item("Prices", 9, "", "Hard to say."), { by: "Bo", change: "This job added this check." })] } }
             compare(part("triedGap").text, "No bot finished testing this.")
-            compare(part("untested").text, "Not tried in the browser: Works offline.")
+            compare(part("untested").text, "Not tried: Works offline.")
             compare(part("triedResult0").text, "Not sure")
             compare(part("triedChange0").text, "This job added this check.")
             verify(part("tryAgain").visible && !part("excuse").visible)
             card.job = { phase: 3, ending: 1, standing: "done", maker: "Helper", tried: {} }
             verify(!card.visible)
+        }
+        function test_projectsWithoutAGuideSaySo() {
+            open("@echo Ran 3 tests in 0s")
+            const card = part("tried")
+            const job = (paths, more) => Object.assign({ phase: 3, ending: 1, standing: "done", maker: "Helper", paths: paths, tried: {} }, more)
+            card.untaught = true
+            card.job = job(["app.py"])
+            verify(card.visible && part("unknown").visible)
+            card.job = job(["README.md", "docs/a.md"])
+            verify(!card.visible)
+            card.job = job([".factory"])
+            verify(!card.visible)
+            card.job = job(["app.py"], { ending: 2 })
+            verify(!card.visible)
+            card.job = job(["app.py"], { maker: "" })
+            verify(!card.visible)
+            card.untaught = false
+            card.job = job(["app.py"])
+            verify(!card.visible)
+        }
+        function test_whatAToolPrintedIsShown() {
+            open("@echo Ran 3 tests in 0s")
+            const card = part("tried")
+            const item = printed => ({ title: "List", result: 0, step: "", note: "", complaints: [], picture: "", printed: printed })
+            card.job = { phase: 3, ending: 1, standing: "done", maker: "Helper", tried: { result: 0, note: "", items: [item("1. Buy milk\n2. Bread"), item("")] } }
+            verify(part("printout0").visible && !part("printout1").visible)
+            tryVerify(() => part("tried0").height > part("tried1").height + 30)
+            verify(!part("shot0").visible)
         }
         function test_beforeAndAfterSitSideBySide() {
             open("@echo Ran 3 tests in 0s")

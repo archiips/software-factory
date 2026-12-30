@@ -150,7 +150,7 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
             }
         if (const auto seen = current(*w)) {
             for (const auto &promise : (*seen)["untested"].toArray())
-                text += "- [ ] Not tried in a browser: " + calm(promise.toString()) + "\n";
+                text += "- [ ] Not tried: " + calm(promise.toString()) + "\n";
             if (const auto gap = (*seen)["gap"].toString(); !gap.isEmpty())
                 text += "- [ ] " + calm(gap) + "\n";
         }
@@ -181,9 +181,9 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
         parts.append("Changes made on this Mac.\n");
     out.body = parts.join("\n") + "\n### Before you merge\n\n" +
                (titles.isEmpty() ? "Nobody has checked this. Try it yourself first."
-                : used           ? "The app tried this in a browser. Look at anything that isn't ticked."
-                : ran            ? "The tests passed, but nobody has used it. Try it yourself first."
-                                 : "Nobody has run this. Try it yourself first.") +
+                : used ? "The app tried this like a user would. Look at anything that isn't ticked."
+                : ran  ? "The tests passed, but nobody has used it. Try it yourself first."
+                       : "Nobody has run this. Try it yourself first.") +
                "\n\nSent by Software Factory.\n";
     auto slug = titles.isEmpty() ? QString("changes") : titles[0].toLower();
     static const QRegularExpression other("[^a-z0-9]+");

@@ -57,6 +57,7 @@ class Cell final : public QObject {
     Limits limits;
     QByteArray output;
     Outcome result;
+    QString whole;
     std::optional<Ran> cause;
     bool started = false;
     bool closed = false;
@@ -77,6 +78,9 @@ class Cell final : public QObject {
     void start(Outing what, Limits most = {});
     void stop();
     QString printed() const;
+    const QString &everything() const {
+        return whole;
+    }
     std::vector<qint64> inside() const;
     const Outcome &outcome() const {
         return result;

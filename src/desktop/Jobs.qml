@@ -359,6 +359,7 @@ FocusScope {
                         bottomPadding: 8
                         job: page.job
                         busy: page.jobs.busy
+                        untaught: page.project.real === true && page.state.guided === false
                         onExcused: page.jobs.excuse(page.job.id)
                         onAgain: page.jobs.check(page.job.id)
                     }

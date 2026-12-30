@@ -36,6 +36,10 @@ case "$ask" in
     printf '{"type":"error","message":"You have hit your usage limit"}\n'
     exit 1
   fi
+  if [ "$(cat "$here/work")" = never ] || { [ "$(cat "$here/work")" = shy ] && tail -1 "$here/calls" | grep -q 'effort[= "]*low'; }; then
+    say '{\"done\":false,\"summary\":\"I could not change the files.\"}'
+    exit 0
+  fi
   if [ "$(cat "$here/work")" = mixed ]; then
     rm README.md
     : > empty.txt
@@ -47,6 +51,6 @@ case "$ask" in
     say '{\"done\":false,\"summary\":\"Written, but I could not run the tests.\"}'
     exit 0
   fi
-  say '{\"done\":true,\"summary\":\"I listed the hours.\"}'
+  say 'All finished.\n```json\n{\"done\":true,\"summary\":\"I listed the hours.\"}\n```'
   ;;
 esac

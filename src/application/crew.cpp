@@ -380,18 +380,19 @@ bool Crew::launch(int id) {
     run.from = spaces.fingerprint(*space);
     auto *pipe = run.pipe.get();
     const auto rules = QString::fromStdString(policy::brief(book(*w).profile, scope(*w)));
-    const QJsonObject task{
-        {"title", w->title},
-        {"goal", w->goal},
-        {"rules", rules},
-        {"expects", QJsonArray::fromStringList(w->expects)},
-        {"fixes", fixes},
-        {"paths", QJsonArray::fromStringList(w->paths)},
-        {"model", w->model},
-        {"effort", w->effort},
-        {"tested", testable(book(*w))},
-        {"guided", !w->maker.isEmpty() && readGuide(space->source, space->base).found},
-        {"sofar", sofar}};
+    const auto guide = readGuide(space->source, space->base);
+    const QJsonObject task{{"title", w->title},
+                           {"goal", w->goal},
+                           {"rules", rules},
+                           {"expects", QJsonArray::fromStringList(w->expects)},
+                           {"fixes", fixes},
+                           {"paths", QJsonArray::fromStringList(w->paths)},
+                           {"model", w->model},
+                           {"effort", w->effort},
+                           {"tested", testable(book(*w))},
+                           {"guided", !w->maker.isEmpty() && guide.found},
+                           {"tool", guide.tool},
+                           {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
@@ -466,9 +467,9 @@ void Crew::ended(int id, bool clean) {
                                 : "lost");
     if (w->ending == Ending::finished)
         examine(*w);
-    if (const auto space = spaces.find(w->space); w->ending == Ending::failed && !w->maker.isEmpty() &&
-                                                  space && spaces.fingerprint(*space) != from &&
-                                                  nudge(*w, "asked again"))
+    if (const auto space = spaces.find(w->space);
+        w->ending == Ending::failed && !w->maker.isEmpty() && space &&
+        (spaces.fingerprint(*space) != from ? nudge(*w, "asked again") : insist(*w)))
         return;
     pump();
 }

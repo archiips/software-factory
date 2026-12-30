@@ -144,7 +144,7 @@ int serve(const Hand &hand, const QString &binary) {
              {"text", hand.name + " couldn't be opened. Is it still installed?"}});
         return 1;
     }
-    process.write(asked->prompt);
+    process.write(asked->prompt + order.ending);
     process.closeWriteChannel();
     if (asked->role == Role::build)
         say({{"type", "step"}, {"text", "Reading the project"}});

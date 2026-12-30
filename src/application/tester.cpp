@@ -20,7 +20,8 @@ QStringList lines(const Feature &page) {
     return all;
 }
 }
-std::vector<Try> readTries(const QJsonObject &answer, const QStringList &promises, int round) {
+std::vector<Try> readTries(const QJsonObject &answer, const QStringList &promises, int round,
+                           bool tool) {
     std::vector<Try> all;
     for (const auto &value : answer["tries"].toArray()) {
         if (all.size() == batch)
@@ -42,7 +43,7 @@ std::vector<Try> readTries(const QJsonObject &answer, const QStringList &promise
             page.acts.push_back(*act);
         }
         if (page.trouble.isEmpty())
-            page.trouble = flaw(page.acts);
+            page.trouble = flaw(page.acts, tool);
         all.push_back({promises.contains(about) ? about : other, page});
     }
     return all;
@@ -76,7 +77,7 @@ QJsonObject Tester::task() const {
     add("just started", mission.opening);
     QStringList known;
     for (const auto &one : mission.screens) {
-        const auto page = one.screen["page"].toString();
+        const auto page = one.screen["page"].toString() + one.screen["ran"].toString();
         if (!known.contains(page))
             add("after " + one.title, one.screen);
         known.append(page);
@@ -104,6 +105,7 @@ QJsonObject Tester::task() const {
         results.append(said);
     }
     return {{"ask", "test"},
+            {"tool", mission.journey.guide.tool},
             {"title", mission.title},
             {"goal", mission.goal},
             {"promises", QJsonArray::fromStringList(mission.promises)},
@@ -141,7 +143,7 @@ void Tester::answered(bool ok) {
         return settle();
     }
     judge(answer);
-    round = readTries(answer, mission.promises, rounds);
+    round = readTries(answer, mission.promises, rounds, mission.journey.guide.tool);
     const bool broken =
         std::ranges::any_of(all, [](const Probed &one) { return one.result == Result::fail; });
     if (broken || round.empty() || rounds >= most)

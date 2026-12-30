@@ -98,7 +98,7 @@ void Exam::blame() {
         if (one.result == Result::fail || one.result == Result::missing)
             seen.output << one.title + ": " +
                                (one.step.isEmpty() ? one.note : one.step + ". " + one.note)
-                        << one.complaints;
+                        << one.complaints << shownBy(one);
     emit finished();
 }
 void Exam::walked() {
@@ -148,7 +148,8 @@ void Exam::pose() {
     });
     const bool shows = std::ranges::any_of(
         subject.files, [](const QString &file) { return !file.startsWith(".factory/"); });
-    if (!subject.album || !shows || !before.trouble.isEmpty() || earlier.features.empty())
+    if (!subject.album || subject.guide.tool || !shows || !before.trouble.isEmpty() ||
+        earlier.features.empty())
         return emit finished();
     posing = true;
     stroll(subject.base, earlier);

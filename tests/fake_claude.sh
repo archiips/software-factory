@@ -27,6 +27,10 @@ case "$ask" in
     printf '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You have hit your session limit"}\n'
     exit 1
   fi
+  if [ "$(cat "$here/work")" = never ] || { [ "$(cat "$here/work")" = shy ] && tail -1 "$here/calls" | grep -q 'effort[= "]*low'; }; then
+    say '{\"done\":false,\"summary\":\"I could not change the files.\"}'
+    exit 0
+  fi
   if [ "$(cat "$here/work")" = mixed ]; then
     rm README.md
     : > empty.txt

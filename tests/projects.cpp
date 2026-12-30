@@ -1,4 +1,5 @@
 #include "bench.hpp"
+#include "brief.hpp"
 #include <QProcess>
 class ProjectsTest final : public Bench {
     Q_OBJECT
@@ -96,6 +97,63 @@ class ProjectsTest final : public Bench {
         QVERIFY(seen["my-password.txt"].removed.empty() && seen["my-password.txt"].partial);
         const auto change = reviewTask({}, {seen["app.py"]})["change"].toArray()[0].toObject();
         QCOMPARE(change["removed"].toArray()[0][u"text"].toString(), "    check_password()");
+    }
+    void namesAreFound_data() {
+        QTest::addColumn<QString>("line");
+        QTest::addColumn<QString>("name");
+        const auto row = [](const char *line, const char *name) {
+            QTest::newRow(line) << QString(line) << QString(name);
+        };
+        row("def total(items):", "total");
+        row("    async def fetch_all(self):", "fetch_all");
+        row("export default function Card({ a }) {", "Card");
+        row("export const price = (a) => a * 2", "price");
+        row("  render(props) {", "render");
+        row("int Shop::x() {", "");
+        row("static int freePort(int wanted) {", "freePort");
+        row("TAX = 0.2", "TAX");
+        row("exports.sum = sum", "sum");
+        row("class Basket:", "Basket");
+        row("  if (ready(a)) {", "");
+        row("  return total(items)", "");
+        row("  total(items);", "");
+        row("a == b", "");
+        row("", "");
+    }
+    void namesAreFound() {
+        QFETCH(QString, line);
+        QFETCH(QString, name);
+        QCOMPARE(defines(line), name);
+    }
+    void reviewersSeeWhatElseUsesIt() {
+        const auto from = source("small");
+        QVERIFY(Workspaces::sample(
+            from, "price.py",
+            "def total(items):\n    return sum(items)\n\n\ndef spare():\n    return 1\n"));
+        write(from + "/shop.py", "from price import total\n\nprint(total([1]))\nsubtotal = 2\n");
+        write(from + "/old.py", "print(spare())\n");
+        write(from + "/both.py", "total([2])\ntotal([3])\n");
+        write(from + "/token.txt", "total\n");
+        write(from + "/leaky.py", "total(\"github_pat_" + QByteArray(30, 'a') + "\")\n");
+        git("small", {"add", "--all", "--force"});
+        git("small", {"-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "More"});
+        const Workspaces spaces(dir->filePath("spaces"));
+        Space made;
+        QCOMPARE(spaces.prepare(from, "job-1", made), Refusal::none);
+        write(made.tree + "/price.py",
+              "def total(items):\n    return max(items)\n\n\ndef spare():\n    return 1\n");
+        write(made.tree + "/both.py", "total([2])\ntotal([4])\n");
+        QCOMPARE(spaces.commit(made, "Swap"), Refusal::none);
+        const auto change = spaces.added(made, *spaces.changed(made));
+        const auto uses = spaces.uses(made, change);
+        QCOMPARE(uses, (std::vector<Use>{{"total", "both.py", 1, "total([2])"},
+                                         {"total", "shop.py", 1, "from price import total"},
+                                         {"total", "shop.py", 3, "print(total([1]))"}}));
+        const auto task = reviewTask({}, change, {}, uses);
+        QCOMPARE(task["elsewhere"].toArray().size(), 3);
+        QVERIFY(brief(task)->prompt.contains("print(total([1]))"));
+        QVERIFY(!reviewTask({}, change).contains("elsewhere"));
+        QVERIFY(!brief(reviewTask({}, change))->prompt.contains("were not changed, but"));
     }
     void samplesAreNotOffered() {
         {

@@ -195,7 +195,8 @@ void Crew::examine(Work &w) {
     review.clock.start();
     review.questions = questions;
     review.change = change;
-    review.errand = std::make_unique<Errand>(runtime(review.maker), reviewTask(questions, change));
+    review.errand = std::make_unique<Errand>(
+        runtime(review.maker), reviewTask(questions, change, {}, spaces.uses(*space, change)));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
 }

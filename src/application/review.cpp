@@ -47,7 +47,7 @@ bool readable(const std::vector<Added> &change) {
     return change.size() <= files && size <= most;
 }
 QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change,
-                       const QJsonArray &tries) {
+                       const QJsonArray &tries, const std::vector<Use> &uses) {
     QJsonArray asked;
     for (const auto &q : questions)
         asked.append(QJsonObject{
@@ -63,6 +63,12 @@ QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector
     QJsonObject task{{"ask", "review"}, {"questions", asked}, {"change", read}};
     if (!tries.isEmpty())
         task["tries"] = tries;
+    QJsonArray elsewhere;
+    for (const auto &use : uses)
+        elsewhere.append(
+            QJsonObject{{"uses", use.name}, {"file", use.file}, {"line", use.line}, {"text", use.text}});
+    if (!elsewhere.isEmpty())
+        task["elsewhere"] = elsewhere;
     return task;
 }
 Answer readAnswer(const Question &question, const std::vector<Added> &change,

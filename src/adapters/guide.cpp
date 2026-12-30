@@ -2,6 +2,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <utility>
 namespace live {
 namespace {
 constexpr qsizetype large = 64 * 1024;
@@ -32,10 +33,41 @@ bool describes(const QString &file) {
     static const QRegularExpression page("\\A\\.factory/features/[^/]+\\.md\\z");
     return page.match(file).hasMatch();
 }
-const char *const vocabulary =
-    "open /page\nclick \"Button text\"\ntype \"words\" into \"Field label\"\n"
-    "choose \"Option\" in \"List label\"\npress Enter\nsee \"text\"\ndon't see \"text\"\n"
-    "use a phone screen\nit fits the screen\n";
+const char *vocabulary(bool tool) {
+    return tool ? "run add \"Buy milk\"\nsee \"text\"\ndon't see \"text\"\n"
+                : "open /page\nclick \"Button text\"\ntype \"words\" into \"Field label\"\n"
+                  "choose \"Option\" in \"List label\"\npress Enter\nsee \"text\"\ndon't see \"text\"\n"
+                  "use a phone screen\nit fits the screen\n";
+}
+std::optional<QStringList> spelled(const QString &text) {
+    QStringList all;
+    QString word;
+    QChar quote;
+    bool any = false;
+    for (const auto letter : text) {
+        if (letter.category() == QChar::Other_Control)
+            return {};
+        if (!quote.isNull() && letter == quote)
+            quote = {};
+        else if (!quote.isNull())
+            word += letter;
+        else if (letter == '"' || letter == '\'') {
+            quote = letter;
+            any = true;
+        } else if (!letter.isSpace()) {
+            word += letter;
+            any = true;
+        } else if (any) {
+            all.append(std::exchange(word, {}));
+            any = false;
+        }
+    }
+    if (!quote.isNull())
+        return {};
+    if (any)
+        all.append(word);
+    return all;
+}
 std::optional<Act> readAct(const QString &line) {
     const auto text = line.trimmed();
     if (text.size() > 300)
@@ -49,6 +81,11 @@ std::optional<Act> readAct(const QString &line) {
     static const QRegularExpression key(
         "\\Apress (enter|tab|escape|space|backspace|up|down|left|right)\\z",
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression runs("\\Arun(?: (.+))?\\z",
+                                         QRegularExpression::CaseInsensitiveOption);
+    if (const auto m = runs.match(text); m.hasMatch())
+        return spelled(m.captured(1)) ? std::optional(Act{Act::run, m.captured(1).trimmed(), {}, text})
+                                      : std::nullopt;
     if (text.compare("use a phone screen", Qt::CaseInsensitive) == 0)
         return Act{Act::phone, {}, {}, text};
     if (text.compare("it fits the screen", Qt::CaseInsensitive) == 0)
@@ -75,7 +112,7 @@ std::optional<Act> readAct(const QString &line) {
         return Act{Act::press, m.captured(1).toLower(), {}, text};
     return {};
 }
-Feature readFeature(const QString &file, const QString &text) {
+Feature readFeature(const QString &file, const QString &text, bool tool) {
     Feature page{file, file.section('/', -1).section('.', 0, 0)};
     bool trying = false;
     bool broken = false;
@@ -119,12 +156,18 @@ Feature readFeature(const QString &file, const QString &text) {
     if (page.acts.empty())
         page.trouble = "It has no steps to try.";
     else
-        page.trouble = flaw(page.acts);
+        page.trouble = flaw(page.acts, tool);
     return page;
 }
-QString flaw(const std::vector<Act> &acts) {
+QString flaw(const std::vector<Act> &acts, bool tool) {
+    for (const auto &act : acts)
+        if (tool != (act.kind == Act::run) && act.kind != Act::see && act.kind != Act::unsee)
+            return tool ? "This project has no pages, so the app can't follow this step: " + act.line
+                        : "This project is a website, so the app can't follow this step: " + act.line;
+    if (tool && (acts.empty() || acts.front().kind != Act::run))
+        return "The first step must run the project.";
     const auto first = std::ranges::find_if(acts, [](const Act &act) { return act.kind != Act::phone; });
-    if (first == acts.end() || first->kind != Act::open)
+    if (!tool && (first == acts.end() || first->kind != Act::open))
         return "The first step must open a page.";
     if (std::ranges::none_of(
             acts, [](const Act &act) { return act.kind == Act::see || act.kind == Act::fits; }))
@@ -142,11 +185,14 @@ Guide readGuide(const QString &folder, const QString &commit) {
         guide.trouble = "The guide's project.json can't be read.";
         return guide;
     }
-    const auto start = json["start"].toString().trimmed();
+    guide.tool = !json.contains("start") && json.contains("run");
+    const auto start = json[guide.tool ? "run" : "start"].toString().trimmed();
     if (start.isEmpty() || start.contains('\n') || start.size() > 300)
         guide.trouble = "The guide doesn't say how to start the project.";
     else if (guide.start = starter(folder, commit, start); !guide.start)
         guide.trouble = "The guide starts the project with \"" + start + "\", which isn't there.";
+    else if (guide.tool && guide.start->kind == "make")
+        guide.trouble = "The guide runs the project with make, which can't pass words to it.";
     guide.ready = json["ready"].toString("/");
     if (!local(guide.ready)) {
         guide.ready = "/";
@@ -163,7 +209,7 @@ Guide readGuide(const QString &folder, const QString &commit) {
         const auto page = committed(folder, commit, file);
         guide.features.push_back(page.size() > large
                                      ? Feature{file, file.section('/', -1), {}, {}, "It's too long."}
-                                     : readFeature(file, QString::fromUtf8(page)));
+                                     : readFeature(file, QString::fromUtf8(page), guide.tool));
     }
     return guide;
 }

@@ -22,7 +22,16 @@ struct Added {
     bool deleted = false;
     std::vector<std::pair<int, QString>> removed{};
     bool partial = false;
+    QStringList touched{};
 };
+struct Use {
+    QString name;
+    QString file;
+    int line = 0;
+    QString text;
+    bool operator==(const Use &) const = default;
+};
+QString defines(const QString &line);
 struct Copy {
     QString id;
     QString tip;
@@ -62,6 +71,7 @@ class Workspaces {
     std::optional<Space> find(const QString &id) const;
     std::optional<QStringList> changed(const Space &) const;
     std::vector<Added> added(const Space &, const QStringList &files) const;
+    std::vector<Use> uses(const Space &, const std::vector<Added> &change) const;
     QString fingerprint(const Space &) const;
     Refusal release(const Space &) const;
     Refusal commit(const Space &, const QString &message) const;

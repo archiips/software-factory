@@ -308,8 +308,8 @@ Cell::Cell(QObject *parent) : QObject(parent) {
     });
     connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         output += process.readAll();
-        result = readTests(QString::fromUtf8(output).remove(path("tree") + "/"),
-                           status == QProcess::NormalExit ? code : 1);
+        whole = hush(QString::fromUtf8(output).remove(path("tree") + "/"));
+        result = readTests(whole, status == QProcess::NormalExit ? code : 1);
         if (!order.keep.isEmpty())
             result.how = code == 0 && !cause && store() ? Ran::passed : Ran::failed;
         end(cause.value_or(result.how));

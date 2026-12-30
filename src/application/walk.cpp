@@ -1,6 +1,15 @@
 #include "walk.hpp"
 namespace live {
 using policy::Result;
+QStringList shownBy(const Tried &one) {
+    const auto text = one.screen["text"].toString().simplified();
+    if (one.result != Result::fail || text.isEmpty())
+        return {};
+    return {(one.screen.contains("ran")
+                 ? "The latest run was \"" + one.screen["ran"].toString() + "\". It printed: "
+                 : QString("The page showed: ")) +
+            text.left(600)};
+}
 Walk::Walk(Journey where, Limits most) : journey(std::move(where)), limits(most) {
     clock.setSingleShot(true);
     connect(&clock, &QTimer::timeout, this, [this] {
@@ -18,10 +27,10 @@ void Walk::start() {
         return end(Result::error, guide.trouble);
     if (guide.features.empty())
         return end(Result::missing, "The guide doesn't list any features.");
-    if (Browser::find().isEmpty())
+    if (!guide.tool && Browser::find().isEmpty())
         return end(Result::unsupported, "Trying it out needs Google Chrome on this Mac.");
     if (!journey.packages)
-        return serve();
+        return guide.tool ? drill() : serve();
     stage = Stage::shopping;
     host(shopping(journey.order, *journey.packages, journey.keep));
 }
@@ -103,10 +112,12 @@ void Walk::left() {
     const auto seen = cell->outcome();
     if (stage == Stage::shopping) {
         if (seen.how == Ran::passed)
-            return serve();
+            return journey.guide.tool ? drill() : serve();
         said = seen.tail.split('\n', Qt::SkipEmptyParts);
         return end(Result::error, "The project's packages couldn't be installed.");
     }
+    if (journey.guide.tool && seen.how != Ran::full && seen.how != Ran::broken)
+        return drilled();
     fault = true;
     end(Result::error, seen.how == Ran::full ? "The project used too much disk space, so it was stopped."
                        : seen.how == Ran::late    ? "Trying it out took too long, so it was stopped."

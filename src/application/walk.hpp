@@ -18,6 +18,7 @@ struct Tried {
     QJsonObject screen{};
     QString change{};
 };
+QStringList shownBy(const Tried &one);
 struct Journey {
     Outing order;
     Guide guide;
@@ -48,6 +49,7 @@ class Walk final : public QObject {
     bool alone = false;
     bool looking = false;
     QJsonObject first;
+    QString mark;
     void boot(int port);
     void wrap();
     void retry();
@@ -58,6 +60,8 @@ class Walk final : public QObject {
     void knock();
     void answered(bool ok, const QString &note);
     void next();
+    void drill();
+    void drilled();
     void step();
     void end(policy::Result, const QString &note);
 

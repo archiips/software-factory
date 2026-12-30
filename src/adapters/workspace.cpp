@@ -153,8 +153,30 @@ std::optional<QStringList> Workspaces::changed(const Space &space) const {
     names.removeDuplicates();
     return names;
 }
+QString defines(const QString &line) {
+    static const QRegularExpression named(
+        "\\b(?:function\\*?|def|class|func|fn|interface|type|enum|struct|trait|module)\\s+(?:self\\.)?"
+        "([A-Za-z_$][\\w$]*)");
+    static const QRegularExpression held(
+        "\\A\\s*(?:export\\s+)?(?:const|let|var|static)\\s+([A-Za-z_$][\\w$]*)\\s*[:=]");
+    static const QRegularExpression given(
+        "\\A(?:module\\.)?(?:exports\\.)?([A-Za-z_$][\\w$]*)\\s*=[^=]");
+    static const QRegularExpression method(
+        "\\A\\s*(?:[\\w:<>*&,~]+\\s+)*?([A-Za-z_$][\\w$]*)\\s*\\([^;]*\\)"
+        "[^;=]*\\{");
+    static const QStringList common{"if",     "for",         "while",   "switch",   "catch",
+                                    "return", "function",    "main",    "init",     "test",
+                                    "index",  "constructor", "exports", "module",   "with",
+                                    "else",   "elif",        "it",      "describe", "new"};
+    for (const auto *pattern : {&named, &held, &given, &method})
+        if (const auto match = pattern->match(line); match.hasMatch()) {
+            const auto name = match.captured(1);
+            return name.size() < 3 || common.contains(name) ? QString() : name;
+        }
+    return {};
+}
 std::vector<Added> Workspaces::added(const Space &space, const QStringList &files) const {
-    static const QRegularExpression hunk("\\A@@ -(\\d+)\\S* \\+(\\d+)");
+    static const QRegularExpression hunk("\\A@@ -(\\d+)\\S* \\+(\\d+)\\S* @@ ?(.*)");
     static const QRegularExpression secret("(password|secret)[^/]*\\.txt\\z",
                                            QRegularExpression::CaseInsensitiveOption);
     std::vector<Added> all;
@@ -164,8 +186,14 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
         const auto diff =
             git(space.tree, {"--literal-pathspecs", "diff", "--unified=0", "--no-color", "--no-renames",
                              "--no-ext-diff", "--no-textconv", space.base, "--", file});
+        const auto touch = [&](const QString &text) {
+            const auto name = defines(text);
+            if (!name.isEmpty() && !entry.touched.contains(name))
+                entry.touched.append(name);
+        };
         const bool guarded = concealed(file) || secret.match(file).hasMatch();
         bool inside = false;
+        QString around;
         int was = 0;
         int at = 0;
         for (const auto &raw : diff.text.split('\n')) {
@@ -174,10 +202,13 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
                 inside = true;
                 was = start.captured(1).toInt();
                 at = start.captured(2).toInt();
+                around = start.captured(3);
             } else if (inside && text.startsWith('+')) {
                 entry.lines.emplace_back(at++, text.mid(1));
             } else if (inside && text.startsWith('-')) {
                 const int number = was++;
+                touch(std::exchange(around, {}));
+                touch(text.mid(1));
                 if (guarded || entry.removed.size() >= shown || !leaks(" " + raw.mid(1), {}).isEmpty())
                     entry.partial = true;
                 else
@@ -185,6 +216,39 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
             }
         }
         all.push_back(std::move(entry));
+    }
+    return all;
+}
+std::vector<Use> Workspaces::uses(const Space &space, const std::vector<Added> &change) const {
+    QStringList names;
+    for (const auto &file : change)
+        if (!concealed(file.file))
+            names += file.touched;
+    names.removeDuplicates();
+    std::vector<Use> all;
+    for (const auto &name : names.mid(0, 20)) {
+        const auto found =
+            git(space.tree, {"--literal-pathspecs", "grep", "-nIwFz", "--no-color", "-e", name});
+        size_t mine = 0;
+        for (const auto &raw : found.text.split('\n')) {
+            const auto parts = raw.split('\0');
+            if (parts.size() != 3 || mine == 6 || all.size() == 40)
+                continue;
+            const Use use{name, QString::fromUtf8(parts[0]), parts[1].toInt(),
+                          QString::fromUtf8(parts[2]).trimmed()};
+            const auto changed = std::ranges::find(change, use.file, &Added::file);
+            const bool seen =
+                changed != change.end() && std::ranges::any_of(changed->lines, [&](const auto &line) {
+                    return line.first == use.line;
+                });
+            const bool told = std::ranges::any_of(
+                all, [&](const Use &one) { return one.file == use.file && one.line == use.line; });
+            if (seen || told || use.text.size() > 300 || defines(use.text) == name ||
+                concealed(use.file) || !leaks(" " + parts[2], {}).isEmpty())
+                continue;
+            all.push_back(use);
+            ++mine;
+        }
     }
     return all;
 }
