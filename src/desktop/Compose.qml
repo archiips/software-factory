@@ -18,6 +18,7 @@ FocusScope {
     property bool narrow: room !== ""
     readonly property string example: "Write a welcome note, list the opening hours and add up the prices"
     property int fresh: 0
+    property bool fixing: false
     signal closed
     signal rulesWanted(string project)
     function list(text: string): var {
@@ -58,7 +59,7 @@ FocusScope {
         jobs.approve(drafts, list(room), go)
     }
     onPlanChanged: if (plan.goal) wish = plan.goal
-    onNumberChanged: take()
+    onNumberChanged: { fixing = false; take() }
     onAddedChanged: if (added) closed()
     Component.onCompleted: { wish = plan.goal ?? ""; take() }
     Component.onDestruction: if (saver.running) save()
@@ -67,13 +68,13 @@ FocusScope {
     Words { id: words }
     Timer { id: saver; interval: 200; onTriggered: page.save() }
     Copy { objectName: "heading"; x: 40; y: 84; text: page.planned ? "Check the plan." : "Add work."; hero: true }
-    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: page.planned ? "Change anything you like. Nothing starts until you say so." : "Say it your way. You check the plan before any bot starts."; font.pixelSize: 16; color: theme.quiet }
+    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: page.planned && page.plan.thinking ? "Chief is planning again. Your plan stays until the new one is ready." : page.planned ? "Change anything you like. Nothing starts until you say so." : "Say it your way. You check the plan before any bot starts."; font.pixelSize: 16; color: theme.quiet }
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 40
         y: 84
         spacing: 10
-        Pill { objectName: "over"; visible: page.planned; text: "Start over"; onClicked: page.jobs.dismiss() }
+        Pill { objectName: "over"; visible: page.planned && !page.plan.thinking; text: "Start over"; onClicked: page.jobs.dismiss() }
         Pill { objectName: "back"; text: "Back to jobs"; onClicked: page.closed() }
     }
     Loader {
@@ -162,13 +163,37 @@ FocusScope {
         id: proposal
         FocusScope {
             id: review
-            readonly property bool good: page.drafts.length > 0 && page.plan.jobs?.length === page.drafts.length && page.plan.jobs.every(job => !job.flaw) && !page.plan.trouble
+            readonly property bool again: !!page.plan.thinking
+            readonly property int number: page.number
+            onNumberChanged: meant.clear()
+            function correct(): void {
+                if (meant.text.trim() === "" || page.jobs.busy || again)
+                    return
+                if (saver.running)
+                    page.save()
+                page.jobs.correct(meant.text)
+            }
+            readonly property bool good: !again && page.drafts.length > 0 && page.plan.jobs?.length === page.drafts.length && page.plan.jobs.every(job => !job.flaw) && !page.plan.trouble
             Column {
                 id: summary
                 width: Math.round((parent.width + 80) * 0.42)
                 spacing: 6
                 Place { project: page.state.project ?? ({}); fixed: true; about: page.drafts.length === 1 ? "gets this job." : "gets these jobs." }
                 Copy { objectName: "outcome"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; title: true; font.pixelSize: 19; text: page.plan.outcome ?? "" }
+                Link { objectName: "wrong"; visible: !page.plan.own && !page.fixing && !review.again; text: "That's not what I meant"; onClicked: { page.fixing = true; meant.forceActiveFocus() } }
+                Column {
+                    visible: page.fixing || review.again
+                    width: parent.width
+                    topPadding: 4
+                    spacing: 8
+                    Field { id: meant; objectName: "meant"; width: parent.width; enabled: !review.again; maximumLength: 400; placeholderText: "Say what you meant"; Accessible.name: "What you meant"; onAccepted: review.correct() }
+                    Copy { objectName: "slip"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: page.plan.slip ? page.plan.slip + " Your plan hasn't changed." : "" }
+                    Row {
+                        spacing: 8
+                        Pill { objectName: "replan"; height: 34; primary: true; visible: !review.again; enabled: meant.text.trim() !== "" && !page.jobs.busy; text: "Plan again"; onClicked: review.correct() }
+                        Pill { objectName: "leave"; height: 34; text: review.again ? "Stop" : "Never mind"; onClicked: review.again ? page.jobs.dismiss() : page.fixing = false }
+                    }
+                }
                 Copy { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.plan.bounds ?? "" }
                 Copy { visible: (page.plan.left ?? 0) > 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: "Chief suggested more than eight jobs, so the last " + page.plan.left + " aren't shown." }
                 Item {
@@ -191,6 +216,8 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 activeFocusOnTab: true
                 focus: true
+                enabled: !review.again
+                opacity: enabled ? 1 : 0.4
                 model: page.drafts.length
                 currentIndex: page.chosen
                 footer: Item {
@@ -225,7 +252,7 @@ FocusScope {
                 anchors.bottom: parent.bottom
                 spacing: 8
                 readonly property string all: page.drafts.length === 1 ? "this job" : page.drafts.length + " jobs"
-                Pill { objectName: "approve"; primary: true; enabled: review.good && !page.jobs.busy; text: "Start " + choices.all; onClicked: page.approve(true) }
+                Pill { objectName: "approve"; primary: !page.fixing; enabled: review.good && !page.jobs.busy; text: "Start " + choices.all; onClicked: page.approve(true) }
                 Pill { objectName: "later"; visible: !page.state.flowing; enabled: review.good && !page.jobs.busy; text: "Save for later"; onClicked: page.approve(false) }
             }
             Rectangle {
@@ -233,6 +260,8 @@ FocusScope {
                 anchors.leftMargin: 30
                 anchors.right: parent.right
                 height: parent.height
+                enabled: !review.again
+                opacity: enabled ? 1 : 0.4
                 radius: 22
                 color: theme.panel
                 border.color: theme.line

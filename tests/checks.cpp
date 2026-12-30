@@ -244,12 +244,15 @@ class ChecksTest final : public Bench {
         QVERIFY(!crew->state()["flowing"].toBool());
         QCOMPARE(crew->state()["jobs"].toList().size(), 2);
     }
-    void chiefSkipsTheRecapForSmallThings() {
+    void chiefSaysBackSmallThingsToo() {
         crew->propose("write a thank you card", {});
         QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());
         const auto plan = crew->state()["plan"].toMap();
         QCOMPARE(plan["jobs"].toList().size(), 1);
-        QVERIFY(plan["outcome"].toString().isEmpty());
+        QVERIFY(plan["outcome"].toString().contains("thank you card"));
+        crew->correct("write a birthday card");
+        QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());
+        QVERIFY(crew->state()["plan"].toMap()["outcome"].toString().contains("birthday card"));
         crew->dismiss();
         QVERIFY(crew->state()["jobs"].toList().isEmpty());
         for (const auto &limit : {"../up", "/etc", ".git"}) {

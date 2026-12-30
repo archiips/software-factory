@@ -50,6 +50,13 @@ FocusScope {
         const known = (state.models ?? []).find(model => model.id === job.model)
         return (known ? known.name + (team.length > 1 ? " from " + job.maker : "") : job.model || job.maker + "'s usual model") + (job.effort ? ", " + job.effort + " thinking" : "")
     }
+    function spell(seconds: int): string {
+        const minutes = Math.round(seconds / 60)
+        return seconds < 60 ? Math.max(1, seconds) + " s" : minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + minutes % 60 + " min"
+    }
+    function bill(used: var): string {
+        return used.map(line => line.maker + (line.what === "work" ? " worked for " : " checked for ") + spell(line.seconds) + ", " + (line.tokens ? (line.unsure ? "at least " : "") + Number(line.tokens).toLocaleString(Qt.locale("en_US"), "f", 0) + " tokens" : "tokens unknown")).join("\n")
+    }
     function go(step: string): void {
         wanted = step
         if (unstaffed)
@@ -332,7 +339,7 @@ FocusScope {
                         onTicked: (step, worked) => page.jobs.tick(page.job.id, step, worked)
                     }
                     Repeater {
-                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Who", page.job?.owner ?? ""], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
+                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Who", page.job?.owner ?? ""], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Used", page.bill(page.job?.used ?? [])], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
                         Item {
                             id: fact
                             required property var modelData

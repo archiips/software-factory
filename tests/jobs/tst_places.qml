@@ -127,6 +127,10 @@ Item {
         property var state: ({ people: ["Ada", "Bo"], jobs: [], projects: [], makers: [{ id: "codex", name: "Codex", company: "OpenAI", allowed: true, fit: "ready", about: "" }], models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"] }, { id: "luna", name: "Luna", about: "", efforts: ["low"] }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "Codex" }, plan: { goal: "Fix it", number: 1, outcome: "It works.", bounds: "", limits: [], rules: [], own: false, jobs: [tidy] } })
         function amend(jobs, room) { amended = jobs }
         function approve(jobs, room, go) { approved = jobs }
+        property string meant: ""
+        property int dismissals: 0
+        function correct(text) { meant = text }
+        function dismiss() { dismissals++ }
     }
     TestCase {
         name: "Choices"
@@ -159,6 +163,30 @@ Item {
             compare(chief.amended[0].effort, "low")
             page.another()
             compare(part("engine").text, "Not picked, so Codex uses its default")
+        }
+        function test_sayingWhatYouMeant() {
+            const page = createTemporaryObject(planner, root, { jobs: chief })
+            const part = name => findChild(page, name)
+            const before = chief.state
+            tryVerify(() => part("wrong")?.visible)
+            part("wrong").clicked()
+            verify(part("meant").visible && part("meant").activeFocus)
+            verify(!part("replan").enabled)
+            part("meant").text = "Only the sign in page"
+            part("replan").clicked()
+            compare(chief.meant, "Only the sign in page")
+            chief.state = Object.assign({}, before, { plan: Object.assign({}, before.plan, { thinking: true }) })
+            verify(!part("approve").enabled && !part("drafts").enabled && !part("over").visible)
+            compare(part("leave").text, "Stop")
+            part("leave").clicked()
+            compare(chief.dismissals, 1)
+            chief.state = Object.assign({}, before, { plan: Object.assign({}, before.plan, { slip: "Codex is out." }) })
+            verify(part("approve").enabled)
+            verify(part("slip").visible && part("slip").text.includes("hasn't changed"))
+            compare(part("meant").text, "Only the sign in page")
+            chief.state = Object.assign({}, before, { plan: Object.assign({}, before.plan, { number: 2 }) })
+            verify(!part("meant").visible)
+            chief.state = before
         }
         function test_modelsAreGroupedByProvider() {
             const old = chief.state
@@ -297,6 +325,12 @@ Item {
             compare(office.calls, ["hire "])
             office.calls = []
             office.state = old
+        }
+        function test_usageIsPlain() {
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            compare(page.bill([]), "")
+            compare(page.bill([{ maker: "Codex", what: "work", seconds: 200, tokens: 12345, unsure: false }, { maker: "Claude Code", what: "check", seconds: 0, tokens: 0, unsure: true }]), "Codex worked for 3 min, 12,345 tokens\nClaude Code checked for 1 s, tokens unknown")
+            verify(page.bill([{ maker: "Codex", what: "work", seconds: 3700, tokens: 50, unsure: true }]).includes("1 h 2 min, at least 50 tokens"))
         }
         function test_anotherProviderCanTakeOver() {
             const old = office.state

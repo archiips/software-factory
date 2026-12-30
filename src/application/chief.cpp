@@ -110,7 +110,7 @@ Draft sketch(const QString &goal, const QStringList &limits, const QString &owne
     return d;
 }
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
-                     const std::vector<Model> &models) {
+                     const std::vector<Model> &models, const QStringList &fixes, const QString &said) {
     QJsonArray choices;
     const bool mixed =
         std::ranges::any_of(models, [&](const Model &m) { return m.maker != models.front().maker; });
@@ -125,6 +125,8 @@ QJsonObject planTask(const QString &goal, const QStringList &limits, const QStri
             {"models", choices},
             {"goal", goal},
             {"limits", QJsonArray::fromStringList(limits)},
+            {"fixes", QJsonArray::fromStringList(fixes)},
+            {"said", said},
             {"people", QJsonArray::fromStringList(people)}};
 }
 std::vector<Model> readModels(const std::vector<QJsonObject> &heard) {

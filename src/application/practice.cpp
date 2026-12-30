@@ -154,7 +154,8 @@ int plan(const QJsonObject &task, int wait) {
                                          QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression bugs("\\b(fix|bug|broken)\\b",
                                          QRegularExpression::CaseInsensitiveOption);
-    const auto goal = task["goal"].toString();
+    const auto fixes = task["fixes"].toArray();
+    const auto goal = (fixes.isEmpty() ? task["goal"] : fixes.last()).toString();
     const auto people = task["people"].toArray();
     const auto limits = task["limits"].toArray();
     if (!rest(wait * 2) || people.isEmpty())
@@ -185,6 +186,8 @@ int plan(const QJsonObject &task, int wait) {
                                 {"bug", fix}});
     }
     QJsonObject answer{{"type", "plan"}, {"jobs", jobs}};
+    if (jobs.size() == 1)
+        answer["outcome"] = jobs[0].toObject()["title"].toString() + ", as one piece of work.";
     if (jobs.size() > 1) {
         answer["outcome"] = goal.contains(':')
                                 ? lead + ", in " + QString::number(jobs.size()) + " parts."

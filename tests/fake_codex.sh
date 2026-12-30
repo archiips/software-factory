@@ -11,12 +11,17 @@ END
 fi
 echo "$*" >> "$here/calls"
 ask=$(cat)
+printf '%s' "$ask" > "$here/asked"
 say() {
-  printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\n{"type":"turn.completed"}\n' "$1"
+  printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\n{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":1000,"output_tokens":34}}\n' "$1"
 }
 case "$ask" in
 *"You are Chief. Read"*)
   [ -f README.md ] || exit 3
+  if [ "$(cat "$here/work")" = away ]; then
+    printf '{"type":"error","message":"You have hit your usage limit"}\n'
+    exit 1
+  fi
   say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"big\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
   ;;
 *"You review"*)

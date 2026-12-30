@@ -135,6 +135,90 @@ class StaffTest final : public Bench {
         begin();
         QCOMPARE(crew->state()["plan"].toMap()["jobs"].toList()[0].toMap()["maker"], QVariant("codex"));
     }
+    void correctingChiefMakesANewPlan() {
+        begin();
+        crew->hire({"codex"});
+        const auto plan = [&] { return crew->state()["plan"].toMap(); };
+        const auto settled = [&] { return !plan()["thinking"].toBool(); };
+        crew->correct("nothing to correct yet");
+        QVERIFY(settled());
+        crew->propose("list the hours", {});
+        crew->correct("too early");
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        const auto first = plan();
+        crew->correct("   ");
+        QVERIFY(settled());
+        crew->correct("only weekend hours");
+        QVERIFY(plan()["thinking"].toBool());
+        QCOMPARE(plan()["jobs"], first["jobs"]);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QCOMPARE(plan()["number"].toInt(), first["number"].toInt() + 1);
+        QCOMPARE(plan()["goal"], QVariant("list the hours"));
+        const auto asked = read(dir->filePath("asked"));
+        QVERIFY2(asked.contains("only weekend hours") && !asked.contains("too early"), asked);
+        const auto second = plan();
+        crew->correct("changed my mind");
+        crew->dismiss();
+        QVERIFY(settled());
+        QCOMPARE(plan(), second);
+        write(dir->filePath("work"), "away");
+        crew->correct("and holidays");
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QCOMPARE(plan()["jobs"], second["jobs"]);
+        QVERIFY(plan()["trouble"].toString().isEmpty());
+        QVERIFY(plan()["slip"].toString().contains("limit"));
+        write(dir->filePath("work"), "write");
+        begin();
+        crew->correct("open late");
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        const auto last = read(dir->filePath("asked"));
+        QVERIFY2(last.contains("only weekend hours") && last.contains("open late"), last);
+        QVERIFY(!last.contains("changed my mind") && !last.contains("and holidays"));
+        crew->dismiss();
+        QVERIFY(plan()["jobs"].toList().isEmpty());
+    }
+    void showsWhatAJobUsed() {
+        begin();
+        crew->hire({"codex", "claude"});
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["models"].toList().size(), 4, 30000);
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"maker", "claude"},
+                   {"model", "opus"}});
+        QVERIFY(job(1)["used"].toList().isEmpty());
+        crew->start();
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        const auto used = job(1)["used"].toList();
+        QCOMPARE(used.size(), 2);
+        QCOMPARE(used[0].toMap()["maker"], QVariant("Claude Code"));
+        QCOMPARE(used[0].toMap()["what"], QVariant("work"));
+        QCOMPARE(used[1].toMap()["maker"], QVariant("Codex"));
+        QCOMPARE(used[1].toMap()["what"], QVariant("check"));
+        QCOMPARE(used[0].toMap()["tokens"].toInt(), 1234);
+        QCOMPARE(used[1].toMap()["tokens"].toInt(), 1234);
+        QVERIFY(!events(1).contains("used: "));
+        begin();
+        QCOMPARE(job(1)["used"].toList(), used);
+    }
+    void usageAddsUpAndAdmitsGaps() {
+        const auto line = [](const QString &maker, int seconds, int tokens) {
+            return office::Note{"Ada", QString("used: {\"what\":\"work\",\"maker\":\"%1\","
+                                               "\"seconds\":%2,\"tokens\":%3}")
+                                           .arg(maker)
+                                           .arg(seconds)
+                                           .arg(tokens)};
+        };
+        const auto all = Crew::bill({line("Codex", 10, 500),
+                                     {"Ada", "said: hi"},
+                                     line("Codex", 5, -1),
+                                     line("Claude Code", 7, 0)});
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(all[0].toMap()["seconds"].toInt(), 15);
+        QCOMPARE(all[0].toMap()["tokens"].toInt(), 500);
+        QVERIFY(all[0].toMap()["unsure"].toBool());
+        QVERIFY(!all[1].toMap()["unsure"].toBool());
+    }
     void modelsStayWithTheirProvider() {
         begin();
         crew->hire({"codex", "claude"});

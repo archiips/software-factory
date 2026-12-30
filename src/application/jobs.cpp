@@ -136,6 +136,9 @@ void Jobs::propose(QString goal, QStringList limits) {
 void Jobs::sketch(QString goal, QStringList limits) {
     ask([=](Crew &c) { c.sketch(goal, limits); });
 }
+void Jobs::correct(QString meant) {
+    ask([meant](Crew &c) { c.correct(meant); });
+}
 void Jobs::amend(QVariantList jobs, QStringList limits) {
     ask([=](Crew &c) { c.amend(jobs, limits); });
 }

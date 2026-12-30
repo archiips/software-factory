@@ -96,6 +96,7 @@ std::optional<Brief> brief(const QJsonObject &task) {
                                       {"note", words},
                                       {"places", list(shape({{"file", words}, {"line", number}}))}}))}});
     } else if (asked == "plan") {
+        const auto fixes = names(task["fixes"]);
         QStringList models;
         QStringList efforts;
         bool mixed = false;
@@ -122,8 +123,14 @@ std::optional<Brief> brief(const QJsonObject &task) {
                                 "use an effort that the model lists. ")
                    : QByteArray()) +
             "Set bug only when it fixes something broken.\noutcome is one sentence about what the "
-            "person gets. bounds is one sentence about what stays untouched.\n\nModels:\n" +
+            "person gets, plain enough that they can spot a misunderstanding. bounds is one sentence "
+            "about what stays untouched.\n\nModels:\n" +
             text(task["models"]) + "\nWish:\n" + task["goal"].toString().toUtf8() +
+            (fixes.isEmpty() ? QByteArray()
+                             : "\n\nYour last plan said:\n" + task["said"].toString().toUtf8() +
+                                   "\nThe person corrected it. Plan again from the wish and every "
+                                   "correction. Where they disagree, the latest correction wins:\n" +
+                                   text(QJsonArray::fromStringList(fixes))) +
             "\n\nBots may only change (empty means anything): " +
             names(task["limits"]).join(", ").toUtf8() + "\n";
         brief.shape = shape({{"outcome", words},

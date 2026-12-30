@@ -136,7 +136,10 @@ QString Crew::reviewer(const Work &w) const {
     return fresh.isEmpty() ? QString() : fresh[w.id % fresh.size()];
 }
 void Crew::examine(Work &w) {
-    reviews.erase(w.id);
+    if (const auto old = reviews.find(w.id); old != reviews.end()) {
+        meter(w.id, old->second);
+        reviews.erase(old);
+    }
     w.fingerprint.clear();
     const auto space = spaces.find(w.space);
     const bool saved = space && spaces.commit(*space, w.title) == Refusal::none;
@@ -181,6 +184,7 @@ void Crew::examine(Work &w) {
     review.turn = ++turns;
     review.who = who;
     review.maker = critic(w);
+    review.clock.start();
     review.questions = questions;
     review.change = change;
     review.errand = std::make_unique<Errand>(runtime(review.maker), reviewTask(questions, change));
@@ -194,6 +198,7 @@ void Crew::reviewed(int id, int turn, bool ok) {
         return;
     auto review = std::move(found->second);
     reviews.erase(found);
+    meter(id, review);
     if (!ok && ranOut(review.maker, review.errand->kind(), review.errand->trouble())) {
         const auto next = critic(*w);
         if (!next.isEmpty() && usable(next)) {

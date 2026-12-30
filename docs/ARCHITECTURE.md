@@ -272,6 +272,8 @@ Chief is an `Errand` too. It gets your words, the files you allowed and the name
 
 The suggestion is a draft in the `plan` setting. It survives closing the app, and adding the jobs clears it in the same transaction. `flaw` checks each draft when it is shown and again when you add it. One bad job stops the whole list. Files outside the ones you allowed are refused, and only you can change that limit. Suggested jobs then run like any others, with the project's rules and the same checks.
 
-Chief restates the outcome only when there is more than one job.
+Every plan opens with one sentence saying what Chief understood. You can correct it, and Chief plans again with your wish, its last sentence and your corrections. The old plan is locked but kept until the new one arrives.
+
+The usage a provider reports is saved as a note on the job, for work and for checks. `Crew::bill` adds it up. Missing numbers are shown as unknown.
 
 For an update, Chief gets the status of each open job and must return the job, the status it claims and any finding behind it. `readUpdate` drops a claim that names an unknown job, a different status or someone else's finding, and the screen says how many were dropped. Claims disappear once the job moves on.

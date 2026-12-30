@@ -23,7 +23,8 @@ void Crew::talk(bool planning) {
         hitch = called(chief.maker) + " isn't answering. Check that it's installed and signed in.";
         return;
     }
-    const auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project))
+    const auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project),
+                                                  corrections(), plan->outcome)
                                        : updateTask(chief.facts);
     chief.turn = ++turns;
     chief.errand = std::make_unique<Errand>(
@@ -49,6 +50,7 @@ std::optional<QStringList> Crew::begin(const QString &wish, const QStringList &l
 void Crew::propose(const QString &goal, const QStringList &limits) {
     chief.errand.reset();
     chief.waiting = false;
+    chief.fix.clear();
     const auto wish = goal.trimmed().left(1000);
     if (const auto clean = begin(wish, limits)) {
         plan = Plan{wish, *clean, {}, {}, {}, 0, false};
@@ -61,12 +63,28 @@ void Crew::propose(const QString &goal, const QStringList &limits) {
 void Crew::sketch(const QString &goal, const QStringList &limits) {
     chief.errand.reset();
     chief.waiting = false;
+    chief.fix.clear();
     const auto wish = goal.trimmed().left(1000);
     if (const auto clean = begin(wish, limits)) {
         plan = Plan{wish, *clean, {}, {}, {live::sketch(wish, *clean, people().front())}, 0, true};
         ++plans;
         keepPlan();
     }
+    publish();
+}
+QStringList Crew::corrections() const {
+    auto all = plan ? plan->fixes : QStringList{};
+    if (!chief.fix.isEmpty())
+        all.append(chief.fix);
+    return all.mid(qMax(0, int(all.size()) - 6));
+}
+void Crew::correct(const QString &meant) {
+    const auto said = plain(meant, 400);
+    if (!plan || plan->own || plan->jobs.empty() || said.isEmpty() || thinking())
+        return;
+    chief.fix = said;
+    spent.erase(hired());
+    talk(true);
     publish();
 }
 void Crew::heard(int turn, bool ok) {
@@ -91,6 +109,8 @@ void Crew::heard(int turn, bool ok) {
             live::fit(draft, menu(project));
         made->goal = plan->goal;
         made->limits = plan->limits;
+        made->fixes = corrections();
+        chief.fix.clear();
         plan = made;
         ++plans;
     } else if (hitch = errand->trouble(); hitch.isEmpty())
@@ -110,7 +130,7 @@ void Crew::keepPlan() {
         {"goal", plan->goal},       {"limits", QJsonArray::fromStringList(plan->limits)},
         {"outcome", plan->outcome}, {"bounds", plan->bounds},
         {"left", plan->left},       {"jobs", jobs},
-        {"own", plan->own}};
+        {"own", plan->own},         {"fixes", QJsonArray::fromStringList(plan->fixes)}};
     store.setting(slot("plan"), QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
 void Crew::recall() {
@@ -123,7 +143,8 @@ void Crew::recall() {
                 saved["bounds"].toString(),
                 {},
                 saved["left"].toInt(),
-                saved["own"].toBool()};
+                saved["own"].toBool(),
+                saved["fixes"].toVariant().toStringList()};
     for (const auto &job : saved["jobs"].toArray())
         plan->jobs.push_back(readDraft(job.toObject().toVariantMap()));
     ++plans;
@@ -141,6 +162,7 @@ bool Crew::amend(const QVariantList &jobs, const QStringList &limits) {
     bool ok = false;
     plan->limits = tidyPaths(plan->limits, ok);
     hitch = ok ? QString() : "Use file or folder names inside the project, like notes.";
+    chief.fix.clear();
     keepPlan();
     publish();
     return ok;
@@ -159,8 +181,14 @@ void Crew::approve(const QVariantList &jobs, const QStringList &limits, bool go)
 }
 void Crew::dismiss() {
     if (chief.planning) {
+        const bool again = thinking() && !chief.fix.isEmpty();
+        chief.fix.clear();
         chief.errand.reset();
         chief.waiting = false;
+        if (again) {
+            hitch.clear();
+            return publish();
+        }
     }
     plan.reset();
     hitch.clear();
@@ -219,12 +247,18 @@ QVariantMap Crew::proposal() const {
     if (const int revision = shelf(project).revision(project))
         for (const auto id : policy::checked(book(project, revision).profile, policy::Scope::code))
             rules.append(int(id));
-    return {{"number", plans},        {"goal", plan->goal},
-            {"limits", plan->limits}, {"outcome", plan->outcome},
-            {"bounds", plan->bounds}, {"left", plan->left},
-            {"own", plan->own},       {"jobs", jobs},
-            {"rules", rules},         {"thinking", thinking() && chief.planning},
-            {"trouble", hitch}};
+    return {{"number", plans},
+            {"goal", plan->goal},
+            {"limits", plan->limits},
+            {"outcome", plan->outcome},
+            {"bounds", plan->bounds},
+            {"left", plan->left},
+            {"own", plan->own},
+            {"jobs", jobs},
+            {"rules", rules},
+            {"thinking", thinking() && chief.planning},
+            {"trouble", chief.fix.isEmpty() ? hitch : QString()},
+            {"slip", chief.fix.isEmpty() ? QString() : hitch}};
 }
 QVariantMap Crew::report() const {
     QVariantMap all{{"thinking", thinking() && !chief.planning},

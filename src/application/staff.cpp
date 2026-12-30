@@ -1,6 +1,7 @@
 #include "crew.hpp"
 #include "fence.hpp"
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <algorithm>
 #include <ranges>
 namespace live {
@@ -315,6 +316,55 @@ QJsonObject Crew::handover(const Work &w, const Space &space) const {
     return {{"files already changed here", QJsonArray::fromStringList(files.mid(0, 40))},
             {"checks that passed before", QJsonArray::fromStringList(passed)},
             {"checks still open", QJsonArray::fromStringList(left)}};
+}
+void Crew::meter(int id, const QString &who, const QString &what, const QString &maker,
+                 const QElapsedTimer &clock, const QJsonObject &usage) {
+    if (maker.isEmpty())
+        return;
+    const auto read = usage["read"].toInteger(-1);
+    const auto wrote = usage["wrote"].toInteger(-1);
+    const QJsonObject line{{"what", what},
+                           {"maker", called(maker)},
+                           {"seconds", clock.elapsed() / 1000},
+                           {"tokens", read < 0 || wrote < 0 ? -1 : read + wrote}};
+    store.note(id, who,
+               "used: " + QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)));
+}
+void Crew::meter(int id, const Review &review) {
+    QJsonObject usage;
+    if (review.errand)
+        for (const auto &frame : review.errand->answers())
+            if (frame["type"] == "usage")
+                usage = frame;
+    meter(id, review.who, "check", review.maker, review.clock, usage);
+}
+QVariantList Crew::bill(const std::vector<office::Note> &notes) {
+    QVariantList lines;
+    for (const auto &n : notes) {
+        if (!n.event.startsWith("used: "))
+            continue;
+        const auto one = QJsonDocument::fromJson(n.event.mid(6).toUtf8()).object().toVariantMap();
+        const auto tokens = one["tokens"].toLongLong();
+        QVariantMap sum{{"what", one["what"]},
+                        {"maker", one["maker"]},
+                        {"seconds", one["seconds"].toLongLong()},
+                        {"tokens", qMax(0LL, tokens)},
+                        {"unsure", tokens < 0}};
+        qsizetype at = 0;
+        while (at < lines.size() &&
+               (lines[at].toMap()["what"] != sum["what"] || lines[at].toMap()["maker"] != sum["maker"]))
+            ++at;
+        if (at == lines.size()) {
+            lines.append(sum);
+            continue;
+        }
+        const auto old = lines[at].toMap();
+        for (const auto &part : {"seconds", "tokens"})
+            sum[part] = old[part].toLongLong() + sum[part].toLongLong();
+        sum["unsure"] = old["unsure"].toBool() || tokens < 0;
+        lines[at] = sum;
+    }
+    return lines;
 }
 QVariantList Crew::roster() const {
     static const QStringList states{"ready", "checking", "missing", "unsafe", "broken"};

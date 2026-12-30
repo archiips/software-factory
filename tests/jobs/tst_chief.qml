@@ -60,11 +60,28 @@ Item {
             compare(page.state.running, 0)
             verify(part("jobs").activeFocus)
         }
+        function test_correctTheSentence() {
+            type("write a note")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => part("drafts")?.count === 1, 8000)
+            press("wrong")
+            verify(part("meant").activeFocus)
+            type("write a poem and write a song")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => part("drafts").count === 2, 8000)
+            verify(!part("meant").visible && part("meant").text === "")
+            compare(plan.goal, "write a note")
+            compare(plan.jobs.map(job => job.title), ["Write a poem", "Write a song"])
+            press("wrong")
+            press("leave")
+            verify(!part("meant").visible)
+            compare(part("drafts").count, 2)
+        }
         function test_limitsHold() {
             type("write a note")
             keyClick(Qt.Key_Return)
             tryVerify(() => part("drafts")?.count === 1, 8000)
-            verify(!part("outcome").visible)
+            compare(part("outcome").text, "Write a note, as one piece of work.")
             verify(!part("limits").visible)
             part("compose").narrow = true
             part("limits").forceActiveFocus()

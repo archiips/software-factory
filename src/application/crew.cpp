@@ -363,6 +363,7 @@ bool Crew::launch(int id) {
     strays.erase(id);
     auto &run = runs[id];
     run.pipe = std::make_unique<Transport>();
+    run.clock.start();
     auto *pipe = run.pipe.get();
     const auto rules = QString::fromStdString(policy::brief(book(*w).profile, scope(*w)));
     const QJsonObject task{{"title", w->title}, {"goal", w->goal},
@@ -388,7 +389,9 @@ bool Crew::launch(int id) {
         } else if (type == "trouble") {
             found->second.trouble = plain(frame["text"].toString(), 200);
             found->second.kind = frame["kind"].toString();
-        } else if (type == "summary")
+        } else if (type == "usage")
+            found->second.usage = frame;
+        else if (type == "summary")
             store.note(id, w->owner, "said: " + plain(frame["text"].toString(), 900));
         else if (type == "done") {
             found->second.finished = frame["ok"].toBool();
@@ -422,6 +425,7 @@ void Crew::ended(int id, bool clean) {
         if (!out || !usable(lead(w->project)))
             flows.erase(w->project);
     }
+    meter(id, w->owner, "work", w->maker, found->second.clock, found->second.usage);
     found->second.pipe.release()->deleteLater();
     runs.erase(found);
     if (stopping || (!finished && !failed)) {
@@ -529,6 +533,7 @@ void Crew::drop(int id) {
         for (const auto &q : reading->second.questions)
             skipped.push_back(
                 {0, id, q.rule, q.part, Result::skipped, reading->second.who, {}, {}, w->fingerprint});
+        meter(id, reading->second);
         reviews.erase(reading);
         judge(skipped);
     }
@@ -675,16 +680,19 @@ void Crew::rest(const QString &why) {
             w->phase = Phase::paused;
             w->ending = Ending::stopped;
             store.save(*w);
+            meter(id, w->owner, "work", w->maker, run.clock, run.usage);
             store.note(id, w->owner, run.stopping ? "stopped" : "held: " + why);
         }
     }
     runs.clear();
     std::vector<office::Finding> cut;
     for (const auto &[id, review] : reviews)
-        if (const auto *w = find(id))
+        if (const auto *w = find(id)) {
+            meter(id, review);
             for (const auto &q : review.questions)
                 cut.push_back(
                     {0, id, q.rule, q.part, Result::error, review.who, why, {}, w->fingerprint});
+        }
     reviews.clear();
     judge(cut);
 }
@@ -766,7 +774,8 @@ QVariantMap Crew::state() const {
         QVariantList story;
         const auto notes = store.notes(w.id);
         for (const auto &n : notes)
-            story.append(QVariantMap{{"who", n.who}, {"event", n.event}});
+            if (!n.event.startsWith("used: "))
+                story.append(QVariantMap{{"who", n.who}, {"event", n.event}});
         const auto why = w.phase == Phase::paused ? holdup(notes) : QString();
         held += !why.isEmpty() && (w.maker.isEmpty() || allowed(project).contains(w.maker));
         QVariantList spare;
@@ -795,6 +804,7 @@ QVariantMap Crew::state() const {
                                 {"critic", judgedBy(w)},
                                 {"apart", !workers(w).contains(judgedBy(w))},
                                 {"others", spare},
+                                {"used", bill(notes)},
                                 {"welcome", welcome || !w.revision},
                                 {"model", w.model},
                                 {"effort", w.effort},

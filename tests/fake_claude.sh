@@ -2,12 +2,17 @@
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 ask=$(cat)
+printf '%s' "$ask" > "$here/asked"
 say() {
-  printf '{"type":"result","subtype":"success","is_error":false,"structured_output":%s}\n' "$(printf '%s' "$1" | sed 's/\\"/"/g')"
+  printf '{"type":"result","subtype":"success","is_error":false,"usage":{"input_tokens":200,"cache_read_input_tokens":1000,"output_tokens":34},"structured_output":%s}\n' "$(printf '%s' "$1" | sed 's/\\"/"/g')"
 }
 case "$ask" in
 *"You are Chief. Read"*)
   [ -f README.md ] || exit 3
+  if [ "$(cat "$here/work")" = away ]; then
+    printf '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You have hit your session limit"}\n'
+    exit 1
+  fi
   say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"opus\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
   ;;
 *"You review"*)

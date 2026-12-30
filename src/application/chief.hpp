@@ -33,6 +33,7 @@ struct Plan {
     std::vector<Draft> jobs;
     int left = 0;
     bool own = false;
+    QStringList fixes{};
     bool operator==(const Plan &) const = default;
 };
 struct Fact {
@@ -62,7 +63,8 @@ QString flaw(const Draft &, const QStringList &people, const QStringList &limits
 QString slug(const QString &text);
 Draft sketch(const QString &goal, const QStringList &limits, const QString &owner);
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
-                     const std::vector<Model> &models = {});
+                     const std::vector<Model> &models = {}, const QStringList &fixes = {},
+                     const QString &said = {});
 std::vector<Model> readModels(const std::vector<QJsonObject> &heard);
 void fit(Draft &, const std::vector<Model> &);
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people);

@@ -29,6 +29,8 @@ class Crew final : public QObject {
         QStringList steps;
         QString trouble;
         QString kind;
+        QElapsedTimer clock;
+        QJsonObject usage;
         bool finished = false;
         bool failed = false;
         bool stopping = false;
@@ -38,6 +40,7 @@ class Crew final : public QObject {
         int turn = 0;
         QString who;
         QString maker;
+        QElapsedTimer clock;
         std::vector<Question> questions;
         std::vector<Added> change;
     };
@@ -55,6 +58,7 @@ class Crew final : public QObject {
         bool planning = false;
         bool waiting = false;
         QString maker;
+        QString fix;
         std::vector<Fact> facts;
     };
     office::Store store;
@@ -99,6 +103,10 @@ class Crew final : public QObject {
     QString judgedBy(const office::Work &) const;
     QJsonObject handover(const office::Work &, const Space &) const;
     QVariantList roster() const;
+    QStringList corrections() const;
+    void meter(int id, const QString &who, const QString &what, const QString &maker,
+               const QElapsedTimer &, const QJsonObject &usage);
+    void meter(int id, const Review &);
     std::vector<office::Work> works;
     std::map<int, Run> runs;
     std::map<int, Review> reviews;
@@ -237,6 +245,8 @@ class Crew final : public QObject {
     void send();
     void propose(const QString &goal, const QStringList &limits);
     void sketch(const QString &goal, const QStringList &limits);
+    static QVariantList bill(const std::vector<office::Note> &);
+    void correct(const QString &meant);
     bool amend(const QVariantList &jobs, const QStringList &limits);
     void approve(const QVariantList &jobs, const QStringList &limits, bool go = false);
     void dismiss();
