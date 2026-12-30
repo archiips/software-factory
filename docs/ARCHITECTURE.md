@@ -199,19 +199,31 @@ The project menu lists Practice and every folder added in Rules. Sample projects
 - Each project keeps its own jobs, draft plan, combined work and Start. The three bots are shared by all of them.
 - Rules come from the project's own saved version. The app does not run a project's tests yet, so a job that requires them shows "Done, tests not run" and cannot be put together.
 
-### Codex
+### Codex and Claude Code
 
-Codex is chosen for one project at a time, after a sheet says what is sent and to whom. `--codex-agent` starts a small translator. It takes the same task a pretend bot gets, runs `codex exec`, and answers in the same format. `Crew` only knows that a project has a maker, so nothing else depends on the provider.
+A provider is chosen for one project at a time, after a sheet says what is sent and to whom. Only Codex is offered today. Claude Code is built and tested, and the sheet for it is step 5.15.
+
+`brief` turns a task into the words, answer format, model and files for a bot. It is the same for both. `Hand` is what differs: how to start the program, how to read its output, how to name its problems and where it is installed. `serve` runs any `Hand` as a small translator that takes the task a pretend bot gets and answers in the same format. `Crew` only knows that a project has a maker, so nothing else depends on the provider.
 
 - On a real project with no maker chosen, Start and Add work open that sheet first, so pretend bots don't run there by accident.
 - Personal Codex settings, plugins, skills, hooks and connected apps are off for these runs. Nothing is saved as a Codex session.
+- Helper bots started by a bot are off, so one job never uses more of your limit than it shows.
 - A named permission profile lets commands read only the job's copy and basic system files. Bots can write in that copy, and Chief and reviewers can only read. There is no internet.
 - Files such as `.env`, keys and `token*.txt` stay closed, unless a job names that file.
 - Chief reads a fresh shallow clone of the last commit, so unsaved and ignored files are never shown to it.
 - Chief picks a model and a thinking level for each job from the list Codex reports. Unknown choices fall back to Codex's usual model. You can change them before the job starts.
 - The model and maker are fixed on the job when it starts. A usage limit, sign-in problem or lost connection pauses the job instead of failing it.
 
-`tests/fake_codex.sh` stands in for Codex, so the tests never contact a provider.
+- Claude Code gets the same limits from two layers. Its sandbox covers shell commands and its permission rules cover its own file tools. It refuses to start if the sandbox can't run.
+- Fable isn't offered for Claude Code. It can bill extra without asking when run this way.
+
+`tests/fake_codex.sh` and `tests/fake_claude.sh` stand in for the providers, so the tests never contact one. The same table of cases runs against both and must end the same way.
+
+### Trying the fence
+
+`tryFence` checks the real, installed program without an account. It starts a small server on this Mac that plays the model's part and asks for more than 50 forbidden things: reading files outside the copy, `.env` files and keys, git history, the home folder, the internet and other programs. Every way in is tried, from shell commands to built-in tools. A trial counts only if the allowed actions worked too, so a program that does nothing proves nothing. `tests/fence.cpp` also loosens the fence on purpose and expects the holes to be found.
+
+This shows the limits work as set up. It can't prove that a sandbox has no bugs.
 
 ### End to end
 

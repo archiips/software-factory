@@ -37,8 +37,8 @@ class SendTest final : public Bench {
             std::vector<Maker>{{"codex",
                                 "Codex",
                                 "OpenAI",
-                                {QCoreApplication::applicationDirPath() + "/codex_agent",
-                                 {here + "/codex"},
+                                {QCoreApplication::applicationDirPath() + "/hand_agent",
+                                 {"codex", here + "/codex"},
                                  true,
                                  60000}}},
             Post{here + "/gh", "file://" + here + "/hub/"});

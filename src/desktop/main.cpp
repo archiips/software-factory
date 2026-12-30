@@ -1,3 +1,4 @@
+#include "claude.hpp"
 #include "codex.hpp"
 #include "controller.hpp"
 #include "jobs.hpp"
@@ -19,7 +20,9 @@ int main(int argc, char *argv[]) {
     if (argc == 3 && std::string_view(argv[1]) == "--practice-agent")
         return live::practice(argv[2]);
     if (argc == 3 && std::string_view(argv[1]) == "--codex-agent")
-        return live::codex(QString::fromLocal8Bit(argv[2]));
+        return live::serve(live::codex(), QString::fromLocal8Bit(argv[2]));
+    if (argc == 3 && std::string_view(argv[1]) == "--claude-agent")
+        return live::serve(live::claude(), QString::fromLocal8Bit(argv[2]));
     QElapsedTimer timer;
     timer.start();
     QGuiApplication app(argc, argv);

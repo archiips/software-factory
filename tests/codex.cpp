@@ -3,25 +3,31 @@
 class CodexTest final : public Bench {
     Q_OBJECT
     QString shop;
-    void begin(const QByteArray &work = "write") {
+    static void both() {
+        QTest::addColumn<QString>("id");
+        for (const auto &id : {"codex", "claude"})
+            QTest::newRow(id) << QString(id);
+    }
+    void begin(const QString &id, const QByteArray &work = "write") {
         crew.reset();
         write(dir->filePath("work"), work);
-        QFile::remove(dir->filePath("codex"));
-        QVERIFY(QFile::copy(QStringLiteral(QT_TESTCASE_SOURCEDIR "/tests/fake_codex.sh"),
-                            dir->filePath("codex")));
-        QVERIFY(QFile::setPermissions(dir->filePath("codex"), QFile::ReadOwner | QFile::ExeOwner));
+        const auto tool = dir->filePath(id);
+        QFile::remove(tool);
+        QVERIFY(QFile::copy(QT_TESTCASE_SOURCEDIR "/tests/fake_" + id + ".sh", tool));
+        QVERIFY(QFile::setPermissions(tool, QFile::ReadOwner | QFile::ExeOwner));
         crew = std::make_unique<Crew>(
             dir->filePath("jobs.sqlite"), dir->filePath("root"),
             Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {"0"}},
             dir->filePath("offline.sqlite"),
-            std::vector<Maker>{{"codex",
-                                "Codex",
-                                "OpenAI",
-                                {QCoreApplication::applicationDirPath() + "/codex_agent",
-                                 {dir->filePath("codex")},
-                                 true,
-                                 60000}}});
+            std::vector<Maker>{
+                {id,
+                 name(id),
+                 "Company",
+                 {QCoreApplication::applicationDirPath() + "/hand_agent", {id, tool}, true, 60000}}});
         crew->choose("shop");
+    }
+    static QString name(const QString &id) {
+        return id == "codex" ? "Codex" : "Claude Code";
     }
     QVariantMap state(const QString &name) const {
         return crew->state()[name].toMap();
@@ -45,54 +51,66 @@ class CodexTest final : public Bench {
         crew.reset();
     }
     void staysFenced() {
-        const auto order =
-            codexOrder({{"title", "Tidy"}, {"paths", QJsonArray{"a.md"}}, {"model", "big"}});
-        QVERIFY(order);
-        const auto all = order->args.join(' ');
+        const auto args = [](const QJsonObject &task) {
+            const auto asked = brief(task);
+            return asked ? codex().order(*asked, {"/w", "/s", "/s/f"}).args.join(' ') : QString();
+        };
+        const auto all = args({{"title", "Tidy"}, {"paths", QJsonArray{"a.md"}}, {"model", "big"}});
         for (const auto &needed :
              {"--ignore-user-config", "--ignore-rules", "--ephemeral", "\":root\"=\"deny\"",
               "\"**/.env\"=\"deny\"", "\"**/token*.txt\"=\"deny\"", "-m big", "web_search=\"disabled\"",
               "--disable plugins", "\".\"=\"write\""})
             QVERIFY2(all.contains(needed), needed);
         QVERIFY(!all.contains("--sandbox") && !all.contains("bypass"));
-        const auto named = codexOrder({{"title", "Remove"}, {"paths", QJsonArray{"token.txt"}}});
-        QVERIFY(!named->args.join(' ').contains("token*"));
-        QVERIFY(named->args.join(' ').contains("\"**/.env\"=\"deny\""));
-        const auto reader = codexOrder({{"ask", "review"}});
-        QVERIFY(reader->prompt.contains("removed lines"));
-        QVERIFY(reader->args.join(' ').contains("\".\"=\"read\""));
-        QVERIFY(!codexOrder({}) && !codexOrder({{"ask", "dance"}}) && !codexOrder({{"ask", "plan"}}));
+        const auto named = args({{"title", "Remove"}, {"paths", QJsonArray{"token.txt"}}});
+        QVERIFY(!named.contains("token*") && named.contains("\"**/.env\"=\"deny\""));
+        QVERIFY(args({{"ask", "review"}}).contains("\".\"=\"read\""));
+        QVERIFY(brief({{"ask", "review"}})->prompt.contains("removed lines"));
+        QVERIFY(!brief({}) && !brief({{"ask", "dance"}}) && !brief({{"ask", "plan"}}));
+    }
+    void wholeStory_data() {
+        both();
     }
     void wholeStory() {
-        begin();
+        QFETCH(QString, id);
+        begin(id);
+        const bool codexes = id == "codex";
+        const QString big = codexes ? "big" : "opus";
         QCOMPARE(state("project")["maker"], QVariant(""));
         QVERIFY(calls().isEmpty());
-        crew->hire("codex");
-        QCOMPARE(state("project")["maker"], QVariant("Codex"));
-        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["models"].toList().size(), 1, 30000);
+        crew->hire(id);
+        QCOMPARE(state("project")["maker"], QVariant(name(id)));
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["models"].toList().size(), codexes ? 1 : 3, 30000);
         const auto model = crew->state()["models"].toList()[0].toMap();
-        QCOMPARE(model["efforts"].toStringList(), (QStringList{"low", "high"}));
+        QCOMPARE(model["efforts"].toStringList(), codexes
+                                                      ? (QStringList{"low", "high"})
+                                                      : (QStringList{"low", "medium", "high", "xhigh"}));
         crew->propose("list the hours", {});
         QTRY_COMPARE_WITH_TIMEOUT(state("plan")["thinking"], QVariant(false), 30000);
         const auto jobs = state("plan")["jobs"].toList();
         QCOMPARE(jobs.size(), 1);
-        QCOMPARE(jobs[0].toMap()["model"], QVariant("big"));
+        QCOMPARE(jobs[0].toMap()["model"], QVariant(big));
         QCOMPARE(jobs[0].toMap()["why"], QVariant("It is small."));
         crew->approve(jobs, {}, true);
         QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
-        QCOMPARE(job(1)["maker"], QVariant("Codex"));
+        QCOMPARE(job(1)["maker"], QVariant(name(id)));
         QCOMPARE(job(1)["effort"], QVariant("high"));
-        QVERIFY(calls().contains(" -C /"));
-        QVERIFY(calls().contains("-m big") && calls().contains("model_reasoning_effort=\"high\""));
+        const auto asked = calls();
+        QVERIFY(asked.contains(codexes ? "-m big" : "--model opus"));
+        QVERIFY(asked.contains(codexes ? "model_reasoning_effort=\"high\"" : "--effort high"));
         QVERIFY(!QFile::exists(shop + "/hours.md"));
         crew->combine();
         crew->accept();
         QCOMPARE(crew->state()["trouble"], QVariant(""));
         QVERIFY(QFile::exists(shop + "/hours.md"));
     }
+    void deletionsAndPicturesCanBeAdded_data() {
+        both();
+    }
     void deletionsAndPicturesCanBeAdded() {
-        begin("mixed");
-        crew->hire("codex");
+        QFETCH(QString, id);
+        begin(id, "mixed");
+        crew->hire(id);
         crew->add({{"title", "Swap"},
                    {"owner", "Ada"},
                    {"paths", QStringList{"README.md", "empty.txt", "logo.png"}}});
@@ -113,9 +131,13 @@ class CodexTest final : public Bench {
         QCOMPARE(whole(space, {"README.md", "gone.txt"}), Result::pass);
         QCOMPARE(whole(space, {}), Result::missing);
     }
+    void unfinishedWorkCanBeCheckedOrRetried_data() {
+        both();
+    }
     void unfinishedWorkCanBeCheckedOrRetried() {
-        begin("short");
-        crew->hire("codex");
+        QFETCH(QString, id);
+        begin(id, "short");
+        crew->hire(id);
         for (const auto &name : {"One", "Two"})
             crew->add({{"title", name}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}});
         crew->start();
@@ -129,9 +151,13 @@ class CodexTest final : public Bench {
         QTRY_COMPARE_WITH_TIMEOUT(job(2)["ending"], stopped, 30000);
         QVERIFY(!QFile::exists(shop + "/hours.md"));
     }
+    void limitPausesInsteadOfFailing_data() {
+        both();
+    }
     void limitPausesInsteadOfFailing() {
-        begin("limit");
-        crew->hire("codex");
+        QFETCH(QString, id);
+        begin(id, "limit");
+        crew->hire(id);
         crew->add({{"title", "One"}, {"owner", "Ada"}, {"paths", QStringList{"a.md"}}});
         crew->start();
         QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"], QVariant(int(office::Phase::paused)), 30000);
@@ -142,10 +168,14 @@ class CodexTest final : public Bench {
         crew->start();
         QTRY_VERIFY_WITH_TIMEOUT(job(1)["phase"].toInt() == int(office::Phase::ended), 30000);
     }
+    void practiceStaysPretend_data() {
+        both();
+    }
     void practiceStaysPretend() {
-        begin();
+        QFETCH(QString, id);
+        begin(id);
         crew->choose("sample-practice");
-        crew->hire("codex");
+        crew->hire(id);
         QCOMPARE(state("project")["maker"], QVariant(""));
     }
 };
