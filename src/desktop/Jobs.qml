@@ -24,6 +24,15 @@ FocusScope {
     readonly property bool guidable: project.real === true && project.ruled === true && !!project.maker && state.guided === false && !rows.some(job => !over(job) && job.paths.length === 1 && job.paths[0] === ".factory")
     readonly property bool proving: !!merged && (merged.waiting === true || merged.tests?.result === 6)
     property bool asking: false
+    property int wishing: 0
+    readonly property bool wishful: !!job && !!job.maker && job.phase === 3 && (job.ending === 1 && job.standing !== "checking" || job.ending === 2)
+    readonly property bool wording: wishful && wishing === job.id
+    function send(words: string): void {
+        if (!words.trim())
+            return
+        jobs.redo(job.id, words)
+        wishing = 0
+    }
     property bool hiring: false
     property bool tidying: false
     property string wanted: ""
@@ -135,6 +144,8 @@ FocusScope {
     function told(entry: var): string {
         if (entry.event.startsWith("said: "))
             return entry.who + ": " + entry.event.slice(6)
+        if (entry.event.startsWith("wants: "))
+            return "You asked: " + entry.event.slice(7)
         if (entry.event.startsWith("held: "))
             return entry.who + " paused. " + entry.event.slice(6)
         if (entry.event.startsWith("worked with "))
@@ -145,7 +156,7 @@ FocusScope {
             return "You removed its old copy"
         if (entry.event.startsWith("moved to "))
             return "This job moved to " + entry.event.slice(9)
-        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "tried it like a user": "tried it like a user", "tested it": "tested it", "excused what was tried": "said it's fine like this", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project", "merged": "merged it on GitHub", "closed": "closed the pull request", "ran the tests": "ran the tests" }
+        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "tried it like a user": "tried it like a user", "tested it": "tested it", "tried the jobs together": "tried it together with the other jobs", "excused what was tried": "said it's fine like this", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project", "merged": "merged it on GitHub", "closed": "closed the pull request", "ran the tests": "ran the tests" }
         return entry.who + " " + (words[entry.event] ?? entry.event)
     }
     onVisibleChanged: if (visible) jobs.look()
@@ -298,6 +309,7 @@ FocusScope {
                     Pill { objectName: "send"; height: 34; visible: !page.merged && page.sendable && !page.links.length; primary: together.next === "send"; enabled: !page.jobs.busy; text: "Send to GitHub"; onClicked: page.sending = true }
                     Pill { objectName: "visit"; height: 34; visible: page.link !== ""; primary: together.next === "visit"; text: "Review it"; onClicked: Qt.openUrlExternally(page.link) }
                     Pill { objectName: "again"; height: 34; visible: !!page.merged && !page.proving && (!page.proven || !page.project.real); enabled: !page.jobs.busy; text: "Put together again"; onClicked: page.jobs.combine() }
+                    Pill { objectName: "overlook"; height: 34; visible: !page.proving && !page.proven && page.merged?.tried?.mixed === true; enabled: !page.jobs.busy; text: "It's fine like this"; onClicked: page.jobs.excuse(0) }
                     Pill { objectName: "plan"; height: 34; visible: page.planned; primary: together.next === "plan"; text: "See the plan"; onClicked: page.go("add") }
                     Pill { objectName: "practise"; height: 34; visible: page.settled && !page.planned && !page.project.real; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
                 }
@@ -322,7 +334,7 @@ FocusScope {
                 x: 26
                 y: 20
                 width: parent.width - 52
-                height: actions.y - y - 10
+                height: (page.wording ? wording.y : actions.y) - y - 10
                 contentHeight: words.height
                 Column {
                     id: words
@@ -400,8 +412,24 @@ FocusScope {
                     }
                 }
             }
+            Column {
+                id: wording
+                x: 26
+                width: parent.width - 52
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 20
+                spacing: 8
+                visible: page.wording
+                Field { id: plea; objectName: "plea"; width: parent.width; maximumLength: 400; placeholderText: "What should be different?"; onVisibleChanged: if (!visible) clear(); onAccepted: page.send(text); Keys.onEscapePressed: page.wishing = 0 }
+                Row {
+                    spacing: 8
+                    Pill { objectName: "sendWish"; height: 36; primary: true; enabled: !page.jobs.busy && plea.text.trim() !== ""; text: "Send back"; onClicked: page.send(plea.text) }
+                    Pill { objectName: "neverMind"; height: 36; text: "Never mind"; onClicked: page.wishing = 0 }
+                }
+            }
             Flow {
                 id: actions
+                visible: !page.wording
                 x: 26
                 width: parent.width - 52
                 anchors.bottom: parent.bottom
@@ -437,6 +465,7 @@ FocusScope {
                         onClicked: page.jobs.hand(page.job.id, modelData)
                     }
                 }
+                Pill { objectName: "reword"; height: 36; visible: page.wishful; enabled: !page.jobs.busy; text: "Ask for a change"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
                 Pill { objectName: "drop"; height: 36; visible: !!page.job && page.job.phase !== 1 && page.job.ending !== 7 && !page.over(page.job); enabled: !page.jobs.busy; text: "Leave out"; onClicked: page.jobs.drop(page.job.id) }
             }
         }

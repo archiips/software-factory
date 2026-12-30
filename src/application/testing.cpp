@@ -163,14 +163,18 @@ void Crew::examined(int id, int turn) {
     pantry.trim();
     invigilate();
     if (id == together) {
+        QJsonObject whole;
         if (walks) {
-            auto record = shownTryout(
-                keep(together, seen, QString::number(QDateTime::currentMSecsSinceEpoch(), 36)));
+            whole = keep(together, seen, QString::number(QDateTime::currentMSecsSinceEpoch(), 36));
+            auto record = shownTryout(whole);
             if (seen.result == Result::fail && excused(seen))
                 record["result"] = int(Result::skipped);
             merged["tried"] = record;
         }
-        proven(checks ? marks : Marks{Result::pass});
+        const auto graded = checks ? marks : Marks{Result::pass};
+        proven(graded);
+        if (merged.value("proven").toBool() && mingle(whole, graded))
+            return publish();
         if (merged.value("proven").toBool() && delivering())
             return offer();
         return publish();
@@ -268,6 +272,7 @@ void Crew::proven(const Marks &marks) {
 }
 void Crew::prove() {
     exams.erase(together);
+    unprobe(together);
     asks.erase(together);
     merged.remove("tests");
     merged.remove("tried");
@@ -303,6 +308,7 @@ void Crew::prove() {
 void Crew::retest() {
     asks.clear();
     exams.erase(together);
+    unprobe(together);
     if (practising(project))
         return;
     for (auto &w : works) {

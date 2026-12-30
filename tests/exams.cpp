@@ -1,4 +1,5 @@
 #include "bench.hpp"
+#include "brief.hpp"
 class ExamsTest final : public Bench {
     Q_OBJECT
     QString shop;
@@ -58,6 +59,11 @@ if 'questions' in task:
         if said == 'nothing':
             sys.exit(1)
         say(type='finding', key=question['key'], answer=said, note='Read it', places=[])
+elif task.get('jobs'):
+    open(here + '/mixes', 'a').write(json.dumps(task) + '\n')
+    turn = len(open(here + '/mixes').readlines())
+    if os.path.exists(here + '/mix-%d' % turn):
+        say(type='tries', **json.load(open(here + '/mix-%d' % turn)))
 elif task.get('ask') == 'test':
     open(here + '/asks', 'a').write(json.dumps(task) + '\n')
     turn = len(open(here + '/asks').readlines())
@@ -66,7 +72,7 @@ elif task.get('ask') == 'test':
 elif 'ask' not in task:
     open(here + '/tasks', 'a').write(json.dumps(task) + '\n')
     say(type='ready')
-    subprocess.run(['/bin/sh', here + '/do.sh'], stdout=subprocess.DEVNULL)
+    subprocess.run(['/bin/sh', here + '/do.sh', task['title']], stdout=subprocess.DEVNULL)
 if 'ask' not in task and os.path.exists(here + '/half'):
     os.remove(here + '/half')
     say(type='summary', text='The second half is missing.')
@@ -605,6 +611,173 @@ else:
         QVERIFY(crew->accept());
         const auto page = read(shop + "/.factory/features/greet-bo.md");
         QVERIFY2(page.contains("- run \"Bo B\""), page.constData());
+    }
+    void jobsAreTriedTogether_data() {
+        QTest::addColumn<QByteArray>("second");
+        QTest::addColumn<bool>("works");
+        QTest::newRow("fits") << QByteArray("lime") << true;
+        QTest::newRow("clashes") << QByteArray("blue") << false;
+    }
+    void jobsAreTriedTogether() {
+        QFETCH(QByteArray, second);
+        QFETCH(bool, works);
+        put("a.txt", "red\n");
+        put("b.txt", "green\n");
+        put("show.sh", "cat a.txt b.txt; if cmp -s a.txt b.txt; then echo Same; fi; echo Shown\n");
+        put(".factory/project.json", R"({"run":"sh show.sh"})");
+        put(".factory/features/show.md",
+            "# Show\n\nShows both.\n\n## Try it\n\n- run\n- see \"Shown\"\n");
+        save();
+        bot("if [ \"$1\" = One ]; then echo blue > a.txt; else echo " + second + " > b.txt; fi\n");
+        for (int turn = 1; turn < 5; ++turn)
+            answers(turn, "{'tries':[]}");
+        const auto mix = [&](int turn, QByteArray json) {
+            write(dir->filePath("mix-" + QString::number(turn)),
+                  json.replace('\'', '"').replace('|', "\\\""));
+        };
+        mix(1, "{'tries':[{'title':'Show both colors','about':'these jobs work together','steps':['run',"
+               "'see |blue|','don\\u0027t see |Same|']}]}");
+        mix(2, works ? "{'tries':[]}"
+                     : "{'tries':[],'verdicts':[{'key':'try-1-1','answer':'broken','note':'Both colors "
+                       "are the same now.'}]}");
+        begin();
+        add("One", "Change the first", "Ada", {"a.txt"}, {"The first is blue"});
+        add("Two", "Change the second", "Bo", {"b.txt"}, {"The second changes"});
+        crew->start();
+        settle();
+        agree();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(standing(2), QString("done"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            read(dir->filePath("mixes")).count('\n') == 2 && !merged()["waiting"].toBool(), 60000);
+        const auto asked = read(dir->filePath("mixes"));
+        QVERIFY(asked.contains("Change the first") && asked.contains("Change the second"));
+        const auto story = job(1)["story"].toList();
+        QVERIFY(std::ranges::any_of(
+            story, [](const auto &line) { return line.toMap()["event"] == "tried the jobs together"; }));
+        QCOMPARE(merged()["proven"].toBool(), works);
+        if (!works) {
+            const auto tried = merged()["tried"].toMap();
+            QCOMPARE(tried["note"].toString(),
+                     QString("Show both colors: Both colors are the same now."));
+            QVERIFY(!crew->accept());
+            crew->excuse(0);
+            QVERIFY(merged()["proven"].toBool());
+        }
+        QVERIFY(crew->accept());
+        QCOMPARE(read(shop + "/b.txt"), second + "\n");
+    }
+    void plantedBugsAreCaught_data() {
+        QTest::addColumn<QByteArray>("total");
+        QTest::addColumn<QByteArray>("list");
+        QTest::addColumn<QByteArray>("count");
+        QTest::addColumn<QString>("caught");
+        const QByteArray total = "sum(prices.values())";
+        const QByteArray list = "' and '.join(prices)";
+        const QByteArray count = "len(prices)";
+        QTest::newRow("by the tests") << QByteArray("max(prices.values())") << list << count << "tests";
+        QTest::newRow("only by a user") << total << list << QByteArray("len(prices) + 1") << "user";
+        QTest::newRow("in another feature")
+            << total << QByteArray("' and '.join(list(prices)[1:])") << count << "guide";
+        QTest::newRow("correct") << total << list << count << "";
+    }
+    void plantedBugsAreCaught() {
+        QFETCH(QByteArray, total);
+        QFETCH(QByteArray, list);
+        QFETCH(QByteArray, count);
+        QFETCH(QString, caught);
+        const auto shopkeeper = [](const QByteArray &one, const QByteArray &two,
+                                   const QByteArray &three) {
+            return "import sys\nprices = {'Tea': 3, 'Cake': 5}\ndef total(): return " + one +
+                   "\ndef names(): return " + two +
+                   "\nif __name__ == '__main__':\n    word = sys.argv[1]\n"
+                   "    if word == 'total': print('Total', total())\n"
+                   "    if word == 'list': print(names())\n" +
+                   (three.isEmpty() ? QByteArray()
+                                    : "    if word == 'count': print(" + three + ", 'things')\n");
+        };
+        put("shop.py", shopkeeper("sum(prices.values())", "' and '.join(prices)", ""));
+        put("Makefile", "test:\n\t@/usr/bin/python3 -B -c \"import shop; assert shop.total() == 8; "
+                        "print('1 passed')\"\n");
+        put(".factory/project.json", R"({"run":"/usr/bin/python3 -B shop.py"})");
+        put(".factory/features/list.md",
+            "# List\n\nNames everything.\n\n## Try it\n\n- run list\n- see \"Tea and Cake\"\n");
+        save();
+        write(dir->filePath("shop.py"), shopkeeper(total, list, count));
+        bot("cp \"$(dirname \"$0\")/shop.py\" shop.py\n");
+        const QByteArray wrong = "'answer':'broken','note':'It counts one too many.'}";
+        for (int turn = 1; turn < 9; ++turn)
+            answers(turn, "{'tries':[" +
+                              (turn > 1 ? QByteArray()
+                                        : "{'title':'Count things','about':'count says 2 things',"
+                                          "'steps':['run count','see |2 things|']}") +
+                              "],'verdicts':[{'key':'try-1-1'," + wrong + ",{'key':'known-1'," + wrong +
+                              "]}");
+        begin();
+        add("Count", "Say how many things there are", "Ada", {"shop.py"}, {"count says 2 things"});
+        crew->start();
+        settle();
+        agree();
+        QCOMPARE(standing(1), QString(caught.isEmpty() ? "done" : "broken"));
+        QCOMPARE(told("The app", "sent back"), caught.isEmpty() ? 0 : 2);
+        QCOMPARE(tests(), caught == "tests" ? Result::fail : Result::pass);
+        if (caught == "tests")
+            return;
+        QCOMPARE(by("List")["result"].toInt(), int(caught == "guide" ? Result::fail : Result::pass));
+        QCOMPARE(by("Count things").isEmpty(), caught == "guide");
+        if (caught == "user")
+            QCOMPARE(by("Count things")["note"].toString(), QString("It counts one too many."));
+        if (!caught.isEmpty())
+            return;
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+        QVERIFY(read(shop + "/shop.py").contains("count"));
+    }
+    void youCanAskForAChange() {
+        put("show.sh", "cat code.txt\n");
+        put("Makefile", "test:\n\t@echo Ran 1 test in 0s\n");
+        put(".factory/project.json", R"({"run":"sh show.sh"})");
+        put(".factory/features/show.md", "# Show\n\nShows it.\n\n## Try it\n\n- run\n- see \"good\"\n");
+        save();
+        bot("echo good Hello >> code.txt\n");
+        for (int turn = 1; turn < 4; ++turn)
+            answers(turn, "{'tries':[]}");
+        begin();
+        promised("It greets");
+        QCOMPARE(standing(1), QString("done"));
+        crew->redo(1);
+        crew->redo(1, "  ");
+        QCOMPARE(standing(1), QString("done"));
+        crew->redo(1, "Say it louder");
+        QVERIFY(merged().isEmpty());
+        settle();
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(told("You", "wants: Say it louder"), 1);
+        QCOMPARE(told("You", "sent back"), 1);
+        const auto tasks = read(dir->filePath("tasks")).split('\n');
+        QCOMPARE(tasks.size(), 3);
+        QVERIFY(!tasks[0].contains("louder") && tasks[1].contains("\"wishes\": [\"Say it louder\"]"));
+        const auto asked = brief(QJsonDocument::fromJson(tasks[1]).object());
+        QVERIFY(asked && asked->prompt.contains("Say it louder") &&
+                asked->prompt.contains("latest words win"));
+        QVERIFY(!brief(QJsonDocument::fromJson(tasks[0]).object())->prompt.contains("latest words win"));
+        const auto asks = read(dir->filePath("asks"));
+        QVERIFY(asks.contains("Later the person asked: Say it louder"));
+        const auto review = brief(reviewTask({}, {}, {}, {}, {"Say it louder"}));
+        QVERIFY(review->prompt.contains("Say it louder"));
+    }
+    void oneJobIsntTriedTwice() {
+        put("show.sh", "cat code.txt\n");
+        put(".factory/project.json", R"({"run":"sh show.sh"})");
+        put(".factory/features/show.md", "# Show\n\nShows it.\n\n## Try it\n\n- run\n- see \"good\"\n");
+        save();
+        bot("echo good Hello > code.txt\n");
+        answers(1, "{'tries':[]}");
+        begin();
+        promised("It greets");
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(!QFile::exists(dir->filePath("mixes")));
     }
     void onlyChangedPagesShowABefore() {
         if (!browsing())

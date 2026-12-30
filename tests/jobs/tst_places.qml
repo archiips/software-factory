@@ -111,7 +111,7 @@ Item {
         function resume(id) { calls.push("resume " + id) }
         function start() { calls.push("start") }
         function check(id) { calls.push("check " + id) }
-        function redo(id) { calls.push("redo " + id) }
+        function redo(id, words) { calls.push(("redo " + id + " " + (words ?? "")).trim()) }
         function accept() { calls.push("accept") }
         function offer() { calls.push("offer") }
         function deliver(on) { calls.push("deliver " + on) }
@@ -267,6 +267,19 @@ Item {
             findChild(page, "retry").clicked()
             compare(office.calls, ["check 7", "redo 7"])
             office.calls = []
+            verify(!findChild(page, "plea").visible)
+            findChild(page, "reword").clicked()
+            verify(findChild(page, "plea").visible && !findChild(page, "trust").visible)
+            verify(!findChild(page, "sendWish").enabled)
+            findChild(page, "neverMind").clicked()
+            verify(findChild(page, "trust").visible)
+            findChild(page, "reword").clicked()
+            findChild(page, "plea").text = "Make it blue"
+            findChild(page, "sendWish").clicked()
+            compare(office.calls, ["redo 7 Make it blue"])
+            verify(!findChild(page, "plea").visible)
+            compare(page.told({ who: "You", event: "wants: Make it blue" }), "You asked: Make it blue")
+            office.calls = []
             office.state = old
         }
         function test_endToEnd() {
@@ -306,6 +319,14 @@ Item {
             part("accept").clicked()
             part("carry").clicked()
             compare(office.calls, ["accept", "offer"])
+            const clash = Object.assign({}, merged, { proven: false, tried: { result: 1, mixed: true, note: "Finish a book: The count is wrong." } })
+            show({ chosen: true, deliver: false }, { merged: clash, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
+            verify(part("news").text.includes("Finish a book: The count is wrong. Send a job back"))
+            verify(part("overlook").visible && !part("accept").enabled)
+            part("overlook").clicked()
+            compare(office.calls.pop(), "excuse 0")
+            show({ chosen: true, deliver: false }, { merged: Object.assign({}, clash, { waiting: true }) })
+            verify(!part("overlook").visible)
             show({ chosen: true, ahead: 1 }, {})
             part("send").clicked()
             part("carry").clicked()

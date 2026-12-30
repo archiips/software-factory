@@ -127,8 +127,8 @@ void Jobs::permit(QStringList commands) {
 void Jobs::forbid() {
     ask([](Crew &c) { c.forbid(); });
 }
-void Jobs::redo(int id) {
-    ask([id](Crew &c) { c.redo(id); });
+void Jobs::redo(int id, const QString &words) {
+    ask([id, words](Crew &c) { c.redo(id, words); });
 }
 void Jobs::combine() {
     ask([](Crew &c) { c.combine(); });

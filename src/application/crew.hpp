@@ -136,6 +136,8 @@ class Crew final : public QObject {
         QString who;
         QString maker;
         QElapsedTimer clock;
+        int payer = 0;
+        Marks marks{};
     };
     std::map<int, Test> exams;
     std::map<int, Probe> probes;
@@ -240,6 +242,11 @@ class Crew final : public QObject {
     void prove();
     void retest();
     bool rally(office::Work &);
+    QStringList wishes(const office::Work &) const;
+    QString aside;
+    bool mingle(const QJsonObject &record, const Marks &marks);
+    void mingled(int turn);
+    void overlook();
     bool nudge(office::Work &, const QString &event);
     bool insist(office::Work &);
     bool vouched() const;
@@ -318,7 +325,7 @@ class Crew final : public QObject {
     void check(int id);
     void settle(int id, int rule, int part, bool met);
     void tick(int id, int step, bool worked);
-    void redo(int id);
+    void redo(int id, const QString &words = {});
     void permit(const QStringList &texts);
     void forbid();
     void excuse(int id);

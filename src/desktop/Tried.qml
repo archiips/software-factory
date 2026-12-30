@@ -14,7 +14,7 @@ Column {
     signal excused
     signal again
     spacing: 6
-    readonly property bool unknown: untaught && open && items.length === 0 && !seen.note && !!job.maker && !job.paths.every(path => path.startsWith(".factory") || /\.(md|txt)$/.test(path))
+    readonly property bool unknown: untaught && open && items.length === 0 && !seen.note && !!job?.maker && !job.paths.every(path => path.startsWith(".factory") || /\.(md|txt)$/.test(path))
     visible: items.length > 0 || !!seen.note || unknown
     Theme { id: theme }
     Copy { topPadding: 4; font.weight: Font.Medium; text: "Tried like a user" }

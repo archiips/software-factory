@@ -115,12 +115,15 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     QStringList parts;
     bool ran = true;
     bool used = true;
+    bool mixed = false;
     for (const int id : carriedJobs(load.subjects)) {
         const auto w = std::ranges::find(works, id, &Work::id);
         if (w == works.end() || w->project != project)
             continue;
         titles.append(w->title);
         QString text = "### " + calm(w->title) + "\n\n" + calm(w->goal) + "\n\n";
+        for (const auto &wish : wishes(*w))
+            text += "Then asked for: " + calm(wish) + "\n\n";
         QString who;
         bool tested = false;
         for (const auto rule : policy::checked(book(*w).profile, scope(*w)))
@@ -167,7 +170,9 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
             "\n";
         QString note;
         for (const auto &n : store.notes(w->id))
-            if (n.event.startsWith("said: "))
+            if (n.event == "tried the jobs together")
+                mixed = true;
+            else if (n.event.startsWith("said: "))
                 note = n.event.mid(6);
         if (!note.isEmpty())
             text += "\n> " + calm(note) + "\n";
@@ -179,6 +184,9 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
                     : titles[0] + " and " + QString::number(titles.size() - 1) + " more";
     if (parts.isEmpty())
         parts.append("Changes made on this Mac.\n");
+    if (titles.size() > 1)
+        parts.append(mixed ? "The app also looked for problems between these jobs.\n"
+                           : "Nobody looked for problems between these jobs.\n");
     out.body = parts.join("\n") + "\n### Before you merge\n\n" +
                (titles.isEmpty() ? "Nobody has checked this. Try it yourself first."
                 : used ? "The app tried this like a user would. Look at anything that isn't ticked."

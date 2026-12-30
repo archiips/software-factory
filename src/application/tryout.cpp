@@ -89,6 +89,8 @@ QVariantMap Crew::shownTryout(const QJsonObject &record) {
     return all;
 }
 void Crew::excuse(int id) {
+    if (id == together)
+        return overlook();
     trouble.clear();
     auto *w = find(id);
     if (!w || !open(*w) || !tripped(*w) || examining(id) || !unchanged(*w))

@@ -392,6 +392,7 @@ bool Crew::launch(int id) {
                            {"tested", testable(book(*w))},
                            {"guided", !w->maker.isEmpty() && guide.found},
                            {"tool", guide.tool},
+                           {"wishes", QJsonArray::fromStringList(wishes(*w))},
                            {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
@@ -599,21 +600,36 @@ void Crew::drop(int id) {
     }
     pump();
 }
-void Crew::redo(int id) {
+QStringList Crew::wishes(const Work &w) const {
+    QStringList all;
+    for (const auto &n : store.notes(w.id))
+        if (n.who == "You" && n.event.startsWith("wants: "))
+            all.append(n.event.mid(7));
+    if (!aside.isEmpty())
+        all.append(aside);
+    return all;
+}
+void Crew::redo(int id, const QString &words) {
     auto *w = find(id);
     const bool gaveUp = w && w->phase == Phase::ended && w->ending == Ending::failed;
-    if (!gaveUp && (!w || !open(*w) || repairs(*w).isEmpty()))
+    const auto wanted = w && !w->maker.isEmpty() ? plain(words, 500) : QString();
+    if (!gaveUp && (!w || !open(*w) || (wanted.isEmpty() && repairs(*w).isEmpty())))
         return;
     trouble.clear();
     clash.clear();
     const auto before = *w;
     w->phase = Phase::paused;
-    if (!launch(id)) {
+    aside = wanted;
+    const bool going = launch(id);
+    aside.clear();
+    if (!going) {
         *w = before;
         if (trouble.isEmpty())
             trouble = "There's no free spot, or another job needs those files first.";
         return publish();
     }
+    if (!wanted.isEmpty())
+        store.note(id, "You", "wants: " + wanted);
     store.note(id, "You", gaveUp ? "asked again" : "sent back");
     if (merged.value("jobs").toList().contains(id))
         forget();
@@ -625,6 +641,7 @@ void Crew::remember() {
 }
 void Crew::forget() {
     exams.erase(0);
+    unprobe(0);
     asks.erase(0);
     invigilate();
     if (const auto space = spaces.find(merged.value("space").toString()))
@@ -760,6 +777,8 @@ void Crew::rest(const QString &why) {
         unprobe(id);
         if (const auto *w = find(id))
             unfinished(*w, why);
+        else
+            proven({Result::error, why});
     }
     std::vector<int> going;
     for (const auto &[id, test] : exams)

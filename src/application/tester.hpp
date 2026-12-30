@@ -27,6 +27,7 @@ struct Mission {
     QJsonObject opening{};
     std::vector<Tried> screens{};
     std::vector<Try> known{};
+    QJsonArray jobs{};
 };
 class Tester final : public QObject {
     Q_OBJECT

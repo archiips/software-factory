@@ -106,6 +106,7 @@ QJsonObject Tester::task() const {
     }
     return {{"ask", "test"},
             {"tool", mission.journey.guide.tool},
+            {"jobs", mission.jobs},
             {"title", mission.title},
             {"goal", mission.goal},
             {"promises", QJsonArray::fromStringList(mission.promises)},

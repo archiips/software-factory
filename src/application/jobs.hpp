@@ -51,7 +51,7 @@ class Jobs final : public QObject {
     Q_INVOKABLE void check(int id);
     Q_INVOKABLE void settle(int id, int rule, int part, bool met);
     Q_INVOKABLE void tick(int id, int step, bool worked);
-    Q_INVOKABLE void redo(int id);
+    Q_INVOKABLE void redo(int id, const QString &words = {});
     Q_INVOKABLE void permit(QStringList commands);
     Q_INVOKABLE void forbid();
     Q_INVOKABLE void combine();

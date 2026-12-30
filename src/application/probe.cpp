@@ -9,6 +9,8 @@ using policy::Result;
 namespace {
 constexpr qsizetype kept = 8;
 constexpr int full = 10;
+constexpr int together = 0;
+const QString mixing = "these jobs work together";
 bool runnable(int result) {
     return result == int(Result::pass) || result == int(Result::unsure);
 }
@@ -55,7 +57,7 @@ bool Crew::probe(Work &w) {
     Mission mission{{next.subject.order, next.subject.guide},
                     next.subject.base,
                     w.title,
-                    w.goal,
+                    (QStringList{w.goal} + wishes(w)).join("\nLater the person asked: "),
                     w.expects.isEmpty() ? QStringList{w.goal} : w.expects,
                     files,
                     (*record)["opening"].toObject(),
@@ -134,10 +136,121 @@ bool Crew::weigh(Work &w) {
     review.change = spaces.added(*space, *files);
     review.again = true;
     review.errand = std::make_unique<Errand>(
-        runtime(maker), reviewTask(questions, review.change, tries, spaces.uses(*space, review.change)));
+        runtime(maker),
+        reviewTask(questions, review.change, tries, spaces.uses(*space, review.change), wishes(w)));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
     return true;
+}
+bool Crew::mingle(const QJsonObject &record, const Marks &marks) {
+    QJsonArray jobs;
+    QStringList busy;
+    const Work *first = nullptr;
+    for (const auto &id : merged.value("jobs").toList()) {
+        const auto *w = find(id.toInt());
+        if (!w || w->maker.isEmpty())
+            return false;
+        if (scope(*w) == policy::Scope::docs || w->paths == QStringList{".factory"})
+            continue;
+        first = first ? first : w;
+        busy += w->contributors;
+        jobs.append(QJsonObject{{"title", w->title},
+                                {"task", w->goal},
+                                {"promises", QJsonArray::fromStringList(w->expects)}});
+    }
+    const auto items = record["items"].toArray();
+    const auto space = spaces.find(merged.value("space").toString());
+    const auto tip = space ? spaces.tip(*space) : QString();
+    if (!first || jobs.size() < 2 || items.isEmpty() || tip.isEmpty() ||
+        !runnable(record["result"].toInt()))
+        return false;
+    const auto maker = critic(*first);
+    const auto everyone = people();
+    const auto fresh =
+        std::ranges::find_if(everyone, [&](const QString &name) { return !busy.contains(name); });
+    if (fresh == everyone.end() || !usable(maker))
+        return false;
+    auto next = prepare(project, *space, tip, book(project, merged.value("revision").toInt()), false);
+    if (!next.asks.empty() || !next.subject.guide.start)
+        return false;
+    Mission mission{{next.subject.order, next.subject.guide},
+                    next.subject.base,
+                    "Finished work, put together",
+                    {},
+                    {mixing},
+                    merged.value("files").toStringList(),
+                    record["opening"].toObject()};
+    mission.jobs = jobs;
+    for (const auto &item : items) {
+        Tried one;
+        one.title = item[u"title"].toString();
+        one.screen = item[u"screen"].toObject();
+        mission.screens.push_back(one);
+    }
+    if (!mission.journey.guide.tool)
+        mission.journey.chrome = window();
+    auto &going = probes[together];
+    going.turn = ++turns;
+    going.who = *fresh;
+    going.maker = maker;
+    going.payer = first->id;
+    going.marks = marks;
+    going.clock.start();
+    going.tester = std::make_unique<Tester>(std::move(mission), runtime(maker));
+    connect(
+        going.tester.get(), &Tester::finished, this, [this, turn = going.turn] { mingled(turn); },
+        Qt::QueuedConnection);
+    merged["proven"] = false;
+    merged["waiting"] = true;
+    remember();
+    going.tester->start();
+    return true;
+}
+void Crew::mingled(int turn) {
+    const auto found = probes.find(together);
+    if (found == probes.end() || found->second.turn != turn)
+        return;
+    const auto tester = std::move(found->second.tester);
+    const auto who = found->second.who;
+    const auto maker = found->second.maker;
+    const auto marks = found->second.marks;
+    meter(found->second.payer, who, "test", maker, found->second.clock, tester->usage());
+    probes.erase(found);
+    if (!tester->trouble().isEmpty())
+        trouble = tester->trouble();
+    ranOut(maker, tester->kind(), tester->trouble());
+    auto record = merged.value("tried").toMap();
+    if (tester->result() == Result::fail) {
+        const auto bad = std::ranges::find(tester->probed(), Result::fail, &Probed::result);
+        record["result"] = int(Result::fail);
+        record["note"] =
+            plain(bad->seen.title + ": " + (bad->note.isEmpty() ? bad->seen.note : bad->note), 300);
+        record["mixed"] = true;
+    }
+    if (tester->result() != Result::error)
+        for (const auto &id : merged.value("jobs").toList())
+            store.note(id.toInt(), who, "tried the jobs together");
+    merged["tried"] = record;
+    proven(marks);
+    if (merged.value("proven").toBool() && delivering())
+        return offer();
+    publish();
+}
+void Crew::overlook() {
+    trouble.clear();
+    auto record = merged.value("tried").toMap();
+    if (!record.value("mixed").toBool() || merged.value("waiting").toBool())
+        return publish();
+    record["result"] = int(Result::skipped);
+    record["mixed"] = false;
+    record["note"] = "You said this is fine.";
+    merged["tried"] = record;
+    const auto tests = merged.value("tests").toMap();
+    proven({static_cast<Result>(tests.value("result", int(Result::pass)).toInt()),
+            tests.value("note").toString(), tests.value("output").toStringList()});
+    if (merged.value("proven").toBool() && delivering())
+        return offer();
+    publish();
 }
 void Crew::unfinished(const Work &w, const QString &why) {
     auto record = current(w).value_or(QJsonObject{});
@@ -151,8 +264,8 @@ void Crew::unprobe(int id) {
     const auto found = probes.find(id);
     if (found == probes.end())
         return;
-    meter(id, found->second.who, "test", found->second.maker, found->second.clock,
-          found->second.tester->usage());
+    meter(id == together ? found->second.payer : id, found->second.who, "test", found->second.maker,
+          found->second.clock, found->second.tester->usage());
     probes.erase(found);
 }
 void Crew::probed(int id, int turn) {

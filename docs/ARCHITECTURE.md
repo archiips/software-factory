@@ -301,6 +301,9 @@ So once the tests pass and the guide works, a bot that didn't do the job tries t
 - Every try starts from a clean copy, so none depends on another. Up to two that prove a promise become feature pages when jobs are put together.
 - If no bot could finish, the job says so. It never counts as tested.
 - A reviewer only reads, so it is often unsure about things like "fits a phone". It then gets the steps and what the pages showed, and answers just those questions again, once (`Crew::weigh`). A passed try never settles a promise by itself.
+- When two or more jobs that change code are put together, a tester that worked on none of them looks for problems between them (`Crew::mingle`). It is told what each job did, and each try has to use at least two of them. If the app's own try fails and the tester says the project is wrong, nothing is sent. You can still say it's fine. If no such tester is free, the pull request says nobody looked.
+
+You can ask for a change to finished work in your own words (`Crew::redo`). The bot, the reviewer and the tester all get them. Where they disagree with the task, your latest words win. They are saved in the job's history as `wants: `, and the pull request lists them.
 
 Tries share one Chrome, each in its own private window. It closes after two quiet minutes. A page can reach only the project's own port.
 
