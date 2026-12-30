@@ -35,7 +35,8 @@ class Jobs final : public QObject {
     Q_INVOKABLE void open();
     Q_INVOKABLE void look();
     Q_INVOKABLE void choose(QString project);
-    Q_INVOKABLE void hire(QString maker);
+    Q_INVOKABLE void hire(QStringList makers);
+    Q_INVOKABLE void shift(int id, QString maker);
     Q_INVOKABLE void addPractice();
     Q_INVOKABLE void add(QVariantMap job);
     Q_INVOKABLE void start();

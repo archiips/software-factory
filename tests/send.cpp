@@ -43,7 +43,7 @@ class SendTest final : public Bench {
                                  60000}}},
             Post{here + "/gh", "file://" + here + "/hub/"});
         crew->choose("shop");
-        crew->hire("codex");
+        crew->hire({"codex"});
     }
     void plan() {
         crew->add({{"title", "List the hours"},

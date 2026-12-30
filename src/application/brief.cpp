@@ -57,15 +57,17 @@ std::optional<Brief> brief(const QJsonObject &task) {
         if (task["title"].toString().isEmpty())
             return {};
         brief.paths = names(task["paths"]);
+        QJsonObject job{{"title", task["title"]},
+                        {"task", task["goal"]},
+                        {"done when", task["expects"]},
+                        {"the only files you may change", task["paths"]},
+                        {"problems a reviewer found last time", task["fixes"]}};
+        const auto sofar = task["sofar"].toObject();
+        if (!sofar.isEmpty())
+            job["work already in this folder, so continue from it and don't start over"] = sofar;
         brief.prompt =
             "You are one bot on a small team. Do this one job in the project in this folder.\n" +
-            manners + "Job:\n" +
-            text(QJsonObject{{"title", task["title"]},
-                             {"task", task["goal"]},
-                             {"done when", task["expects"]},
-                             {"the only files you may change", task["paths"]},
-                             {"problems a reviewer found last time", task["fixes"]}}) +
-            "\nProject rules: " + task["rules"].toString().toUtf8() +
+            manners + "Job:\n" + text(job) + "\nProject rules: " + task["rules"].toString().toUtf8() +
             "\n\nMake the smallest change that fully does the job. Changing any other file "
             "gets the work rejected. Don't leave extra files behind. Set done to true "
             "once the work itself is complete. Missing packages, internet or passwords can stop you "
@@ -96,8 +98,10 @@ std::optional<Brief> brief(const QJsonObject &task) {
     } else if (asked == "plan") {
         QStringList models;
         QStringList efforts;
+        bool mixed = false;
         for (const auto &m : task["models"].toArray()) {
             models.append(m[u"id"].toString());
+            mixed = mixed || !m[u"provider"].isUndefined();
             for (const auto &e : names(m[u"efforts"]))
                 if (!efforts.contains(e))
                     efforts.append(e);
@@ -112,7 +116,11 @@ std::optional<Brief> brief(const QJsonObject &task) {
             "as the wish needs, and never more than eight. One job is often right.\n"
             "For each job: paths are the only files or folders it may change, including new ones. "
             "expects are up to five results that can be checked by reading the change. Pick the "
-            "cheapest model and lowest effort that will do it well, and say why in one short sentence. "
+            "cheapest model and lowest effort that will do it well, and say why in one short "
+            "sentence. " +
+            (mixed ? QByteArray("Each model lists its provider. Choose by what the job needs, and only "
+                                "use an effort that the model lists. ")
+                   : QByteArray()) +
             "Set bug only when it fixes something broken.\noutcome is one sentence about what the "
             "person gets. bounds is one sentence about what stays untouched.\n\nModels:\n" +
             text(task["models"]) + "\nWish:\n" + task["goal"].toString().toUtf8() +

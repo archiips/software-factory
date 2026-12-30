@@ -105,6 +105,6 @@ Column {
         wrapMode: Text.WordWrap
         font.pixelSize: 13
         color: theme.quiet
-        text: checks.job?.maker ? "The reviewer is another " + checks.job.maker + " bot. It reads the change but doesn't run it." : "The reviewer is pretend too, so this doesn't prove the work is good."
+        text: checks.job?.maker ? (checks.job.apart ? checks.job.maker + " did the work and " + checks.job.critic + (checks.job.standing === "checking" ? " is checking it" : " checked it") + ". The reviewer" : "The reviewer is another " + checks.job.maker + " bot, so it's the same provider. It") + " reads the change but doesn't run it." : "The reviewer is pretend too, so this doesn't prove the work is good."
     }
 }

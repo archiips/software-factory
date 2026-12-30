@@ -20,6 +20,7 @@ struct Maker {
     QString name;
     QString company;
     Runtime runtime;
+    std::function<QStringList()> places{};
 };
 class Crew final : public QObject {
     Q_OBJECT
@@ -27,6 +28,7 @@ class Crew final : public QObject {
         std::unique_ptr<Transport> pipe;
         QStringList steps;
         QString trouble;
+        QString kind;
         bool finished = false;
         bool failed = false;
         bool stopping = false;
@@ -35,6 +37,7 @@ class Crew final : public QObject {
         std::unique_ptr<Errand> errand;
         int turn = 0;
         QString who;
+        QString maker;
         std::vector<Question> questions;
         std::vector<Added> change;
     };
@@ -50,6 +53,8 @@ class Crew final : public QObject {
         std::unique_ptr<Errand> errand;
         int turn = 0;
         bool planning = false;
+        bool waiting = false;
+        QString maker;
         std::vector<Fact> facts;
     };
     office::Store store;
@@ -63,9 +68,37 @@ class Crew final : public QObject {
     std::vector<Maker> makers;
     std::map<QString, std::vector<Model>> models;
     std::unique_ptr<Errand> scout;
+    std::set<QString> tried;
+    std::map<QString, QString> spent;
+    struct Fit {
+        enum Now { ready, checking, missing, unsafe, broken } now;
+        QString about;
+    };
+    const Maker *known(const QString &maker) const;
+    QString called(const QString &maker) const;
+    QStringList allowed(const QString &where) const;
+    QString placed(const QString &maker) const;
+    Runtime runtime(const QString &maker) const;
+    Fit fit(const QString &maker) const;
+    bool settling(const QString &maker) const;
+    bool usable(const QString &maker) const;
+    QString lead(const QString &where) const;
     QString hired() const;
-    const Runtime &runtime(const QString &maker) const;
+    QStringList others(const office::Work &) const;
+    QString obstacle(const QString &maker) const;
+    bool ranOut(const QString &maker, const QString &kind, const QString &why);
+    void assign(office::Work &);
+    std::vector<Model> menu(const QString &where) const;
     void learn();
+    void test(const Maker &, const QString &place, const QString &key);
+    void survey(const Maker &);
+    void scouted();
+    void dismissed(const QString &maker);
+    QStringList workers(const office::Work &) const;
+    QString critic(const office::Work &) const;
+    QString judgedBy(const office::Work &) const;
+    QJsonObject handover(const office::Work &, const Space &) const;
+    QVariantList roster() const;
     std::vector<office::Work> works;
     std::map<int, Run> runs;
     std::map<int, Review> reviews;
@@ -124,7 +157,8 @@ class Crew final : public QObject {
     void answered(office::Work &);
 
     std::optional<QStringList> begin(const QString &wish, const QStringList &limits);
-    void talk(const QJsonObject &task, bool planning);
+    bool thinking() const;
+    void talk(bool planning);
     void heard(int turn, bool ok);
     void recall();
     void keepPlan();
@@ -181,7 +215,8 @@ class Crew final : public QObject {
     QVariantMap state() const;
     void look();
     void choose(const QString &where);
-    void hire(const QString &maker);
+    void hire(const QStringList &chosen);
+    void shift(int id, const QString &maker);
     void addPractice();
     void add(const QVariantMap &job);
     void start();

@@ -124,8 +124,16 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
                     text += (result == Result::pass ? "- [x] " : "- [ ] ") +
                             calm(this->parts(*w, rule)[part]) + "\n";
             }
-        text += "\nDone by " + calm(w->owner) + (w->model.isEmpty() ? "" : " with " + calm(w->model)) +
-                (who.isEmpty() ? "." : ". Checked by " + calm(who) + ".") + "\n";
+        QStringList tools = workers(*w);
+        if (!w->model.isEmpty())
+            tools.append(w->model);
+        const auto judge = judgedBy(*w);
+        text +=
+            "\nDone by " + calm(w->owner) + (tools.isEmpty() ? "" : " with " + calm(tools.join(", "))) +
+            (who.isEmpty() ? "."
+                           : ". Checked by " + calm(who) +
+                                 (who == "You" || judge.isEmpty() ? "" : " with " + calm(judge)) + ".") +
+            "\n";
         QString note;
         for (const auto &n : store.notes(w->id))
             if (n.event.startsWith("said: "))

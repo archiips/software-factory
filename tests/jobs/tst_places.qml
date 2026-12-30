@@ -104,9 +104,11 @@ Item {
         id: office
         property var calls: []
         property bool busy: false
-        property var state: ({ people: ["Ada"], jobs: [], waiting: 1, makers: [{ id: "codex", name: "Codex", company: "OpenAI" }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "" } })
+        property var state: ({ people: ["Ada"], jobs: [], waiting: 1, makers: [{ id: "codex", name: "Codex", company: "OpenAI", allowed: false, fit: "ready", about: "" }, { id: "claude", name: "Claude Code", company: "Anthropic", allowed: false, fit: "ready", about: "" }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "" } })
         function look() {}
-        function hire(id) { calls.push("hire " + id) }
+        function hire(ids) { calls.push("hire " + ids.join("+")) }
+        function shift(id, maker) { calls.push("shift " + id + " " + maker) }
+        function resume(id) { calls.push("resume " + id) }
         function start() { calls.push("start") }
         function check(id) { calls.push("check " + id) }
         function redo(id) { calls.push("redo " + id) }
@@ -121,8 +123,8 @@ Item {
         property var amended: []
         property var approved: []
         property bool busy: false
-        readonly property var tidy: ({ title: "Fix sign in", goal: "One. ".repeat(80), owner: "Ada", paths: ["frontend/signin.html", "frontend/signup.html", "frontend/index.html", "frontend/script.js", "backend/auth.py"], expects: ["a", "b", "c", "d", "e", "f", "g", "h", "i"], bug: true, model: "sol", effort: "medium", why: "Enough for this.", flaw: "", behind: "" })
-        property var state: ({ people: ["Ada", "Bo"], jobs: [], projects: [], models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"] }, { id: "luna", name: "Luna", about: "", efforts: ["low"] }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "Codex" }, plan: { goal: "Fix it", number: 1, outcome: "It works.", bounds: "", limits: [], rules: [], own: false, jobs: [tidy] } })
+        readonly property var tidy: ({ title: "Fix sign in", maker: "codex", goal: "One. ".repeat(80), owner: "Ada", paths: ["frontend/signin.html", "frontend/signup.html", "frontend/index.html", "frontend/script.js", "backend/auth.py"], expects: ["a", "b", "c", "d", "e", "f", "g", "h", "i"], bug: true, model: "sol", effort: "medium", why: "Enough for this.", flaw: "", behind: "" })
+        property var state: ({ people: ["Ada", "Bo"], jobs: [], projects: [], makers: [{ id: "codex", name: "Codex", company: "OpenAI", allowed: true, fit: "ready", about: "" }], models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"] }, { id: "luna", name: "Luna", about: "", efforts: ["low"] }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "Codex" }, plan: { goal: "Fix it", number: 1, outcome: "It works.", bounds: "", limits: [], rules: [], own: false, jobs: [tidy] } })
         function amend(jobs, room) { amended = jobs }
         function approve(jobs, room, go) { approved = jobs }
     }
@@ -143,6 +145,7 @@ Item {
             compare(part("expects").flick.contentY, 0)
             part("approve").clicked()
             compare(chief.approved[0].model, "sol")
+            compare(chief.approved[0].maker, "codex")
             compare(chief.approved[0].effort, "medium")
             part("tune").clicked()
             part("effortxhigh").clicked()
@@ -156,6 +159,26 @@ Item {
             compare(chief.amended[0].effort, "low")
             page.another()
             compare(part("engine").text, "Not picked, so Codex uses its default")
+        }
+        function test_modelsAreGroupedByProvider() {
+            const old = chief.state
+            const levels = ["low", "medium"]
+            chief.state = Object.assign({}, old, { makers: old.makers.concat([{ id: "claude", name: "Claude Code", company: "Anthropic", allowed: true, fit: "ready", about: "" }]), models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"], maker: "codex" }, { id: "opus", name: "Opus", about: "", efforts: levels, maker: "claude" }, { id: "haiku", name: "Haiku", about: "", efforts: levels, maker: "claude" }] })
+            const page = createTemporaryObject(planner, root, { jobs: chief })
+            const part = name => findChild(page, name)
+            tryVerify(() => part("engine") !== null)
+            compare(part("engine").text, "Sol from Codex")
+            part("tune").clicked()
+            verify(part("modelsol") !== null && part("modelopus") === null)
+            part("handclaude").clicked()
+            tryVerify(() => part("modelopus") !== null)
+            verify(part("modelopus").checked)
+            part("modelhaiku").clicked()
+            page.save()
+            compare(chief.amended[0].model, "haiku")
+            compare(chief.amended[0].maker, "claude")
+            compare(chief.amended[0].effort, "medium")
+            chief.state = old
         }
     }
     TestCase {
@@ -246,9 +269,53 @@ Item {
             verify(!page.hiring)
             compare(office.calls, [])
             page.go("start")
-            findChild(page, "agree").clicked()
-            compare(office.calls, ["hire codex", "start"])
+            const part = name => findChild(page, name)
+            verify(!part("agree").enabled)
+            verify(!part("sent").text.includes("OpenAI"))
+            part("pickclaude").clicked()
+            compare(part("agree").text, "Allow Claude Code")
+            verify(part("sent").text.includes("sent to Anthropic."))
+            part("pickcodex").clicked()
+            compare(part("agree").text, "Allow Codex and Claude Code")
+            verify(part("sent").text.includes("OpenAI and Anthropic"))
+            part("agree").clicked()
+            compare(office.calls, ["hire claude+codex", "start"])
             verify(!page.hiring && page.wanted === "")
+        }
+        function test_permissionCanBeTakenBack() {
+            const old = office.state
+            office.calls = []
+            office.state = Object.assign({}, old, { project: Object.assign({}, old.project, { maker: "Codex" }), makers: [Object.assign({}, old.makers[0], { allowed: true }), Object.assign({}, old.makers[1], { fit: "unsafe", about: "Bots won't use this version." })] })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            const part = name => findChild(page, name)
+            part("hire").clicked()
+            verify(part("pickcodex").checked && !part("agree").enabled)
+            verify(!part("pickclaude").enabled)
+            part("pickcodex").clicked()
+            compare(part("agree").text, "Take back permission")
+            part("agree").clicked()
+            compare(office.calls, ["hire "])
+            office.calls = []
+            office.state = old
+        }
+        function test_anotherProviderCanTakeOver() {
+            const old = office.state
+            const job = { id: 7, title: "Sign in", goal: "", owner: "Ada", phase: 2, ending: 3, standing: "waiting", why: "Your Codex limit is used up for now.", ready: false, link: "", maker: "Codex", model: "", effort: "", paths: [], strays: [], proof: [], steps: [], contributors: [], expects: [], welcome: true, others: [{ id: "claude", name: "Claude Code" }], story: [{ who: "Ada", event: "worked with Codex" }, { who: "Bo", event: "checked with Claude Code" }, { who: "Ada", event: "moved to Claude Code" }] }
+            office.calls = []
+            office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex and Claude Code" }), jobs: [job] })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            tryVerify(() => findChild(page, "shiftclaude") !== null)
+            compare(findChild(page, "shiftclaude").text, "Continue with Claude Code")
+            compare(findChild(page, "resume").text, "Try Codex again")
+            verify(findChild(page, "shiftclaude").primary && !findChild(page, "resume").primary)
+            verify(findChild(page, "reason").text.includes("Claude Code can carry on"))
+            findChild(page, "shiftclaude").clicked()
+            compare(office.calls, ["shift 7 claude"])
+            compare(job.story.map(entry => page.told(entry)), ["Ada started working with Codex", "Bo checked it with Claude Code", "This job moved to Claude Code"])
+            office.state = Object.assign({}, office.state, { jobs: [Object.assign({}, job, { welcome: false })] })
+            verify(!findChild(page, "resume").visible)
+            office.calls = []
+            office.state = old
         }
     }
     QtObject { id: agents; property var state: ({}); property bool busy: false }

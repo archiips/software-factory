@@ -139,40 +139,9 @@ void Crew::settleIn() {
     learn();
     weigh();
 }
-QString Crew::hired() const {
-    const auto id = practising(project) ? QString() : store.setting(slot("maker"));
-    return std::ranges::find(makers, id, &Maker::id) == makers.end() ? QString() : id;
-}
-const Runtime &Crew::runtime(const QString &maker) const {
-    const auto known = std::ranges::find(makers, maker, &Maker::id);
-    return known == makers.end() ? agent : known->runtime;
-}
-void Crew::learn() {
-    const auto maker = hired();
-    if (maker.isEmpty() || scout || !models[maker].empty())
-        return;
-    scout = std::make_unique<Errand>(runtime(maker), QJsonObject{{"ask", "models"}});
-    connect(scout.get(), &Errand::finished, this, [this, maker](bool ok) {
-        if (ok)
-            models[maker] = readModels(scout->answers());
-        if (models[maker].empty())
-            trouble = std::ranges::find(makers, maker, &Maker::id)->name +
-                      " isn't answering. Check that it's installed and signed in.";
-        scout.release()->deleteLater();
-        publish();
-    });
-}
-void Crew::hire(const QString &maker) {
-    const bool known = std::ranges::find(makers, maker, &Maker::id) != makers.end();
-    if (practising(project) || chief.errand || (!maker.isEmpty() && !known))
-        return publish();
-    trouble.clear();
-    store.setting(slot("maker"), maker);
-    learn();
-    publish();
-}
 void Crew::look() {
     survey();
+    tried.clear();
     learn();
     weigh();
     follow();
@@ -180,7 +149,7 @@ void Crew::look() {
 }
 void Crew::choose(const QString &where) {
     survey();
-    if (chief.errand || where == project ||
+    if (thinking() || where == project ||
         std::ranges::find(sites, where, &office::Project::id) == sites.end())
         return publish();
     trouble.clear();
@@ -226,8 +195,10 @@ bool Crew::enlist(const std::vector<Draft> &drafts, bool planned) {
             w.expects = draft.expects;
             w.bug = draft.bug;
             auto choice = draft;
-            if (const auto &known = models[hired()]; !known.empty() || hired().isEmpty())
-                fit(choice, known);
+            choice.maker = allowed(project).contains(draft.maker) ? draft.maker : QString();
+            if (const auto all = menu(project); !all.empty() || hired().isEmpty())
+                live::fit(choice, all);
+            w.maker = choice.maker;
             w.model = choice.model;
             w.effort = choice.effort;
             w.id = store.add(w);
@@ -289,9 +260,12 @@ void Crew::addPractice() {
 }
 void Crew::start() {
     trouble.clear();
+    spent.clear();
     survey();
+    learn();
     for (auto &w : works)
-        if (w.project == project && !holdup(w).isEmpty()) {
+        if (w.project == project && !holdup(w).isEmpty() &&
+            (w.maker.isEmpty() || allowed(project).contains(w.maker))) {
             w.phase = Phase::queued;
             w.ending = Ending::none;
             store.save(w);
@@ -307,17 +281,35 @@ void Crew::allow(int together) {
 }
 void Crew::pump() {
     for (const auto &wait : office::schedule(board(0, true), static_cast<size_t>(limit)))
-        if (const auto *w = find(wait.job); wait.hold == Hold::none && flows.contains(w->project))
+        if (auto *w = find(wait.job); wait.hold == Hold::none && flows.contains(w->project)) {
+            if (!w->revision)
+                assign(*w);
+            if (fit(w->maker).now == Fit::checking) {
+                learn();
+                continue;
+            }
             if (const auto where = w->project; !launch(wait.job)) {
                 flows.erase(where);
                 const auto site = std::ranges::find(sites, where, &office::Project::id);
                 if (where != project && site != sites.end() && !trouble.isEmpty())
                     trouble = site->name + ": " + trouble;
             }
+        }
+    const auto waits = office::schedule(board(0, true), static_cast<size_t>(limit));
     std::erase_if(flows, [&](const QString &where) {
-        return std::ranges::none_of(works, [&](const Work &w) {
-            return w.project == where && (w.phase == Phase::queued || w.phase == Phase::running);
-        });
+        bool moving = false;
+        bool stuck = false;
+        for (const auto &w : works)
+            if (w.project == where) {
+                const auto wait = std::ranges::find(waits, w.id, &office::Wait::job);
+                moving =
+                    moving || w.phase == Phase::running ||
+                    (w.phase == Phase::queued && (wait == waits.end() || wait->hold != Hold::overlap));
+                stuck = stuck || !holdup(w).isEmpty();
+            }
+        return !moving && (stuck || std::ranges::none_of(works, [&](const Work &w) {
+                               return w.project == where && w.phase == Phase::queued;
+                           }));
     });
     publish();
 }
@@ -330,6 +322,16 @@ bool Crew::launch(int id) {
     const auto site = std::ranges::find(sites, w->project, &office::Project::id);
     if (!revision || site == sites.end() || site->readOnly) {
         trouble = "Turn on this project's rules first.";
+        return false;
+    }
+    if (!w->revision)
+        assign(*w);
+    if (!w->maker.isEmpty() && !allowed(w->project).contains(w->maker)) {
+        trouble = called(w->maker) + " isn't allowed to work on this project any more.";
+        return false;
+    }
+    if (const auto why = obstacle(w->maker); !why.isEmpty()) {
+        trouble = why;
         return false;
     }
     std::optional<Space> space;
@@ -347,15 +349,14 @@ bool Crew::launch(int id) {
         space = made;
         w->space = name;
     }
-    if (!w->revision)
-        w->maker = w->project == project ? hired() : store.setting("maker:" + w->project);
+    const auto sofar = w->revision ? handover(*w, *space) : QJsonObject{};
     w->revision = revision;
     w->phase = Phase::running;
     w->ending = Ending::none;
     w->fingerprint.clear();
     const auto fixes = repairs(*w);
     store.save(*w);
-    store.note(id, w->owner, "worked");
+    store.note(id, w->owner, w->maker.isEmpty() ? "worked" : "worked with " + called(w->maker));
     if (!w->contributors.contains(w->owner))
         w->contributors.append(w->owner);
     logs[id].clear();
@@ -367,7 +368,8 @@ bool Crew::launch(int id) {
     const QJsonObject task{{"title", w->title}, {"goal", w->goal},
                            {"rules", rules},    {"expects", QJsonArray::fromStringList(w->expects)},
                            {"fixes", fixes},    {"paths", QJsonArray::fromStringList(w->paths)},
-                           {"model", w->model}, {"effort", w->effort}};
+                           {"model", w->model}, {"effort", w->effort},
+                           {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
@@ -383,9 +385,10 @@ bool Crew::launch(int id) {
             log.append(frame["text"].toString().simplified().left(120));
             if (log.size() > 40)
                 log.removeFirst();
-        } else if (type == "trouble")
+        } else if (type == "trouble") {
             found->second.trouble = plain(frame["text"].toString(), 200);
-        else if (type == "summary")
+            found->second.kind = frame["kind"].toString();
+        } else if (type == "summary")
             store.note(id, w->owner, "said: " + plain(frame["text"].toString(), 900));
         else if (type == "done") {
             found->second.finished = frame["ok"].toBool();
@@ -396,7 +399,7 @@ bool Crew::launch(int id) {
     connect(
         pipe, &Transport::ended, this, [this, id](bool clean) { ended(id, clean); },
         Qt::QueuedConnection);
-    const auto &hands = runtime(w->maker);
+    const auto hands = runtime(w->maker);
     pipe->launch(hands.binary, hands.args, space->tree,
                  {"FACTORY_DATA=" + space->data, "FACTORY_PORT=" + QString::number(space->port)},
                  hands.patience);
@@ -415,7 +418,9 @@ void Crew::ended(int id, bool clean) {
                                                      : found->second.trouble;
     if (!found->second.trouble.isEmpty()) {
         trouble = found->second.trouble;
-        flows.erase(w->project);
+        const bool out = ranOut(w->maker, found->second.kind, trouble);
+        if (!out || !usable(lead(w->project)))
+            flows.erase(w->project);
     }
     found->second.pipe.release()->deleteLater();
     runs.erase(found);
@@ -469,6 +474,7 @@ void Crew::resume(int id) {
     const auto *w = find(id);
     if (!w || w->phase != Phase::paused)
         return;
+    spent.erase(w->maker);
     if (!launch(id) && trouble.isEmpty())
         trouble = "There's no free spot, or another job needs those files first.";
     publish();
@@ -684,24 +690,26 @@ void Crew::rest(const QString &why) {
 }
 void Crew::halt() {
     chief.errand.reset();
+    chief.waiting = false;
     courier.reset();
     rest("The app was closed.");
     vigil.keep(false);
 }
 void Crew::doze() {
     scout.reset();
-    if (runs.empty() && reviews.empty() && !chief.errand)
+    if (runs.empty() && reviews.empty() && !thinking())
         return publish();
     trouble = "The Mac went to sleep, so the bots stopped. Nothing was lost.";
-    if (chief.errand) {
+    if (thinking()) {
         chief.errand.reset();
+        chief.waiting = false;
         hitch = "The Mac went to sleep before Chief finished. Ask again.";
     }
     rest("The Mac went to sleep.");
     publish();
 }
 bool Crew::busy() const {
-    return !runs.empty() || !reviews.empty() || chief.errand || (courier && !trip.watching);
+    return !runs.empty() || !reviews.empty() || thinking() || (courier && !trip.watching);
 }
 QString Crew::holdup(const std::vector<office::Note> &notes) {
     for (const auto &n : notes | std::views::reverse) {
@@ -730,18 +738,17 @@ QVariantMap Crew::state() const {
     int checking = 0;
     int held = 0;
     const auto maker = hired();
-    const auto named = [&](const QString &id) {
-        const auto known = std::ranges::find(makers, id, &Maker::id);
-        return known == makers.end() ? QString() : known->name;
-    };
+    QStringList team;
+    for (const auto &id : allowed(project))
+        team.append(called(id));
     QVariantList choices;
-    if (const auto known = models.find(maker); known != models.end())
-        for (const auto &m : known->second)
-            choices.append(
-                QVariantMap{{"id", m.id}, {"name", m.name}, {"about", m.about}, {"efforts", m.efforts}});
-    QVariantList hands;
-    for (const auto &m : makers)
-        hands.append(QVariantMap{{"id", m.id}, {"name", m.name}, {"company", m.company}});
+    for (const auto &id : allowed(project))
+        for (const auto &m : models.contains(id) ? models.at(id) : std::vector<Model>{})
+            choices.append(QVariantMap{{"id", m.id},
+                                       {"name", m.name},
+                                       {"about", m.about},
+                                       {"efforts", m.efforts},
+                                       {"maker", m.maker}});
     for (const auto &w : works) {
         if (w.project != project)
             continue;
@@ -761,7 +768,12 @@ QVariantMap Crew::state() const {
         for (const auto &n : notes)
             story.append(QVariantMap{{"who", n.who}, {"event", n.event}});
         const auto why = w.phase == Phase::paused ? holdup(notes) : QString();
-        held += !why.isEmpty();
+        held += !why.isEmpty() && (w.maker.isEmpty() || allowed(project).contains(w.maker));
+        QVariantList spare;
+        const bool welcome = w.maker.isEmpty() || allowed(project).contains(w.maker);
+        if (w.phase == Phase::paused && !w.maker.isEmpty() && (!why.isEmpty() || !welcome))
+            for (const auto &id : others(w))
+                spare.append(QVariantMap{{"id", id}, {"name", called(id)}});
         waiting += w.phase == Phase::queued;
         complete += ready(w);
         jobs.append(QVariantMap{{"id", w.id},
@@ -779,7 +791,11 @@ QVariantMap Crew::state() const {
                                 {"strays", stray == strays.end() ? QStringList{} : stray->second},
                                 {"expects", w.expects},
                                 {"bug", w.bug},
-                                {"maker", w.revision ? named(w.maker) : named(maker)},
+                                {"maker", called(w.revision || !w.maker.isEmpty() ? w.maker : maker)},
+                                {"critic", judgedBy(w)},
+                                {"apart", !workers(w).contains(judgedBy(w))},
+                                {"others", spare},
+                                {"welcome", welcome || !w.revision},
                                 {"model", w.model},
                                 {"effort", w.effort},
                                 {"standing", standing(w)},
@@ -803,7 +819,7 @@ QVariantMap Crew::state() const {
                                 {"folder", real ? site.folder : folder},
                                 {"real", real},
                                 {"ruled", ruled},
-                                {"maker", site.id == project ? named(maker) : QString()}};
+                                {"maker", site.id == project ? team.join(" and ") : QString()}};
         if (site.id == project)
             here = place;
         places.append(place);
@@ -816,7 +832,7 @@ QVariantMap Crew::state() const {
             {"merged", merged},
             {"clash", clash},
             {"trouble", trouble},
-            {"makers", hands},
+            {"makers", roster()},
             {"models", choices},
             {"flowing", flows.contains(project)},
             {"limit", limit},

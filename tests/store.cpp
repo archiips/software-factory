@@ -187,6 +187,58 @@ class StorageTests : public QObject {
         QCOMPARE(db.works(), std::vector<Work>{old});
         QVERIFY(db.findings().empty());
     }
+    void providersChangeOnlyWhilePaused() {
+        QTemporaryDir temp;
+        const auto path = temp.filePath("jobs.sqlite");
+        Work w;
+        {
+            Store db(path);
+            db.enroll({"a", "Amber", "/work/amber", false});
+            w.project = "a";
+            w.title = "Prices";
+            w.owner = "Ada";
+            w.maker = "codex";
+            w.model = "big";
+            w.id = db.add(w);
+        }
+        {
+            auto older = QSqlDatabase::addDatabase("QSQLITE", "v11");
+            older.setDatabaseName(path);
+            QVERIFY(older.open());
+            QSqlQuery q(older);
+            for (auto step : {"DROP TRIGGER made",
+                              "CREATE TRIGGER made BEFORE UPDATE OF maker ON works WHEN OLD.rev<>0 AND "
+                              "NEW.maker<>OLD.maker BEGIN SELECT RAISE(ABORT,'immutable'); END",
+                              "PRAGMA user_version=11"})
+                QVERIFY2(q.exec(step), step);
+        }
+        QSqlDatabase::removeDatabase("v11");
+        Store db(path);
+        QCOMPARE(db.works(), std::vector<Work>{w});
+        const auto change = [&](const QString &maker) {
+            auto next = w;
+            next.maker = maker;
+            db.save(next);
+        };
+        w.maker = "claude";
+        w.model.clear();
+        w.effort = "high";
+        db.save(w);
+        w.revision = 1;
+        w.phase = Phase::running;
+        db.save(w);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, change("codex"));
+        w.phase = Phase::paused;
+        db.save(w);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, change(""));
+        w.maker = "codex";
+        w.phase = Phase::running;
+        db.save(w);
+        w.phase = Phase::ended;
+        db.save(w);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, change("claude"));
+        QCOMPARE(db.works(), std::vector<Work>{w});
+    }
     void findingsAreKept() {
         QTemporaryDir temp;
         const auto path = temp.filePath("jobs.sqlite");

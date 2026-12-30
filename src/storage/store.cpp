@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 11);
+            require(v >= 0 && v <= 12);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -176,6 +176,13 @@ Store::Store(const QString &path)
                 sql("CREATE TRIGGER made BEFORE UPDATE OF maker ON works WHEN OLD.rev<>0 AND "
                     "NEW.maker<>OLD.maker BEGIN SELECT RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=11");
+            }
+            if (v < 12) {
+                sql("DROP TRIGGER made");
+                sql("CREATE TRIGGER made BEFORE UPDATE OF maker ON works WHEN OLD.rev<>0 AND "
+                    "NEW.maker<>OLD.maker AND (OLD.phase<>2 OR OLD.maker='' OR NEW.maker='') BEGIN "
+                    "SELECT RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=12");
             }
         });
     } catch (...) {
@@ -343,19 +350,20 @@ int Store::add(const Work &w) {
     require(!w.title.trimmed().isEmpty() && !w.owner.isEmpty() && w.phase == Phase::queued);
     const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
     return sql("INSERT INTO works(project,title,goal,owner,paths,phase,ending,rev,space,fingerprint,"
-               "result,expects,bug,model,effort) VALUES(?,?,?,?,?,?,0,0,'','',?,?,?,?,?)",
+               "result,expects,bug,maker,model,effort) VALUES(?,?,?,?,?,?,0,0,'','',?,?,?,?,?,?)",
                {w.project, w.title, text(w.goal), w.owner, text(w.paths.join('\n')), int(w.phase),
-                int(policy::Result::missing), text(w.expects.join('\n')), int(w.bug), text(w.model),
-                text(w.effort)})
+                int(policy::Result::missing), text(w.expects.join('\n')), int(w.bug), text(w.maker),
+                text(w.model), text(w.effort)})
         .lastInsertId()
         .toInt();
 }
 void Store::save(const Work &w) {
     const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
-    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=?,maker=? "
+    require(sql("UPDATE works SET owner=?,paths=?,phase=?,ending=?,rev=?,space=?,fingerprint=?,maker=?,"
+                "model=?,effort=? "
                 "WHERE id=?",
                 {w.owner, text(w.paths.join('\n')), int(w.phase), int(w.ending), w.revision,
-                 text(w.space), text(w.fingerprint), text(w.maker), w.id})
+                 text(w.space), text(w.fingerprint), text(w.maker), text(w.model), text(w.effort), w.id})
                 .numRowsAffected() == 1);
 }
 std::vector<Work> Store::works() const {

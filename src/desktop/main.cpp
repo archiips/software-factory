@@ -70,13 +70,17 @@ int main(int argc, char *argv[]) {
             dir + "/jobs.sqlite", dir + "/practice",
             live::Runtime{QCoreApplication::applicationFilePath(), {"--practice-agent", "900"}},
             dir + "/offline.sqlite",
-            std::vector<live::Maker>{{"codex",
-                                      "Codex",
-                                      "OpenAI",
-                                      {QCoreApplication::applicationFilePath(),
-                                       {"--codex-agent", live::installed(live::Provider::Codex).binary},
-                                       true,
-                                       1800000}}},
+            std::vector<live::Maker>{
+                {"codex",
+                 "Codex",
+                 "OpenAI",
+                 {QCoreApplication::applicationFilePath(), {"--codex-agent"}, true, 1800000},
+                 live::codex().places},
+                {"claude",
+                 "Claude Code",
+                 "Anthropic",
+                 {QCoreApplication::applicationFilePath(), {"--claude-agent"}, true, 1800000},
+                 live::claude().places}},
             live::Post{QStandardPaths::findExecutable(
                 "gh", {"/opt/homebrew/bin", "/usr/local/bin", QDir::homePath() + "/.local/bin"})});
         const bool greet = app.arguments().contains("--show-tour") ||

@@ -23,6 +23,12 @@ Errand::Errand(const Runtime &agent, const QJsonObject &task, const QString &pro
         where += "/project";
     pipe.launch(agent.binary, agent.args, where, {}, agent.patience);
 }
+QString Errand::kind() const {
+    for (const auto &frame : heard)
+        if (frame["type"].toString() == "trouble")
+            return frame["kind"].toString();
+    return {};
+}
 QString Errand::trouble() const {
     for (const auto &frame : heard)
         if (frame["type"].toString() == "trouble")

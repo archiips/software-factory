@@ -160,7 +160,7 @@ The waiting bot steps out from its desk and waves. A running bot types. Finished
 
 ## Running jobs side by side
 
-The Jobs screen uses these parts with a built-in practice agent and with Codex. Claude Code comes in [phase 05](phases/05.md).
+The Jobs screen uses these parts with a built-in practice agent, Codex and Claude Code.
 
 `dispatch` decides which queued jobs may start. Two jobs in one project overlap when one path contains the other, ignoring letter case. A job without paths, or with a path that climbs out of the project, counts as touching everything. A paused job keeps its paths. A job waits behind an earlier queued job it overlaps, so it cannot be skipped forever. Ownership moves only while a job is queued or paused, and everyone who worked on it is barred from reviewing it.
 
@@ -195,24 +195,26 @@ The project menu lists Practice and every folder added in Rules. Sample projects
 
 - Bots work in a git worktree in the app's folder. Your files and current branch stay as they are, but each job adds a `factory/` branch to the project's git history.
 - The folder must be the top of a git project with a commit and no unsaved changes, apart from Finder's `.DS_Store` files.
-- Bots are pretend until you choose Codex for that project. `Crew::accept` refuses pretend work in a real project.
+- Bots are pretend until you choose who may work on that project. `Crew::accept` refuses pretend work in a real project.
 - Each project keeps its own jobs, draft plan, combined work and Start. The three bots are shared by all of them.
 - Rules come from the project's own saved version. The app does not run a project's tests yet, so a job that requires them shows "Done, tests not run" and cannot be put together.
 
 ### Codex and Claude Code
 
-A provider is chosen for one project at a time, after a sheet says what is sent and to whom. Only Codex is offered today. Claude Code is built and tested, and the sheet for it is step 5.15.
+Codex, Claude Code or both are allowed for one project at a time, on a sheet that names each company the code is sent to. Taking permission back stops that provider's bots and reviews there at once.
 
 `brief` turns a task into the words, answer format, model and files for a bot. It is the same for both. `Hand` is what differs: how to start the program, how to read its output, how to name its problems and where it is installed. `serve` runs any `Hand` as a small translator that takes the task a pretend bot gets and answers in the same format. `Crew` only knows that a project has a maker, so nothing else depends on the provider.
 
+- With both allowed, the one that didn't do the work reviews it. If both worked on a job, or only one is allowed, the result says the reviewer is the same provider.
+- When one runs out, its waiting jobs move to the other. A job already under way pauses and offers to continue with the other. The new bot gets a note from the app's own records: which files changed, which checks passed and what is still open. A job's provider can change only while it is paused, and the database enforces that.
 - On a real project with no maker chosen, Start and Add work open that sheet first, so pretend bots don't run there by accident.
 - Personal Codex settings, plugins, skills, hooks and connected apps are off for these runs. Nothing is saved as a Codex session.
 - Helper bots started by a bot are off, so one job never uses more of your limit than it shows.
 - A named permission profile lets commands read only the job's copy and basic system files. Bots can write in that copy, and Chief and reviewers can only read. There is no internet.
 - Files such as `.env`, keys and `token*.txt` stay closed, unless a job names that file.
 - Chief reads a fresh shallow clone of the last commit, so unsaved and ignored files are never shown to it.
-- Chief picks a model and a thinking level for each job from the list Codex reports. Unknown choices fall back to Codex's usual model. You can change them before the job starts.
-- The model and maker are fixed on the job when it starts. A usage limit, sign-in problem or lost connection pauses the job instead of failing it.
+- Chief picks a model and a thinking level for each job from the models of every provider the project allows. Unknown choices fall back to the provider's usual model. For Claude Code that is Sonnet. You can change them before the job starts.
+- A usage limit, sign-in problem or lost connection pauses the job instead of failing it.
 
 - Claude Code gets the same limits from two layers. Its sandbox covers shell commands and its permission rules cover its own file tools. It refuses to start if the sandbox can't run.
 - Fable isn't offered for Claude Code. It can bill extra without asking when run this way.
@@ -222,6 +224,8 @@ A provider is chosen for one project at a time, after a sheet says what is sent 
 ### Trying the fence
 
 `tryFence` checks the real, installed program without an account. It starts a small server on this Mac that plays the model's part and asks for more than 50 forbidden things: reading files outside the copy, `.env` files and keys, git history, the home folder, the internet and other programs. Every way in is tried, from shell commands to built-in tools. A trial counts only if the allowed actions worked too, so a program that does nothing proves nothing. `tests/fence.cpp` also loosens the fence on purpose and expects the holes to be found.
+
+The app runs this trial itself before it uses a program, and again whenever that program changes, such as after an update. It takes a few seconds and happens once per version. If the newest version fails, the app uses an older one that passed. If none passed, no bot starts and the reason is shown. `Crew` in `staff.cpp` decides this.
 
 This shows the limits work as set up. It can't prove that a sandbox has no bugs.
 

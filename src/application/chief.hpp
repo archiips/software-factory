@@ -15,6 +15,7 @@ struct Draft {
     QString model{};
     QString effort{};
     QString why{};
+    QString maker{};
     bool operator==(const Draft &) const = default;
 };
 struct Model {
@@ -22,6 +23,7 @@ struct Model {
     QString name;
     QString about;
     QStringList efforts;
+    QString maker{};
 };
 struct Plan {
     QString goal;

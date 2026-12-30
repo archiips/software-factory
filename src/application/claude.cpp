@@ -73,8 +73,7 @@ Order order(const Brief &brief, const Room &room) {
                   "--verbose",
                   "--json-schema",
                   compact(brief.shape)};
-    if (!brief.model.isEmpty())
-        order.args << "--model" << brief.model;
+    order.args << "--model" << (brief.model.isEmpty() ? QString("sonnet") : brief.model);
     if (!brief.effort.isEmpty())
         order.args << "--effort" << brief.effort;
     order.env = {"CLAUDE_CODE_TMPDIR=" + room.spare, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",

@@ -7,12 +7,27 @@ namespace live {
 using office::Ending;
 using office::Phase;
 using policy::Result;
-void Crew::talk(const QJsonObject &task, bool planning) {
-    chief.turn = ++turns;
+bool Crew::thinking() const {
+    return chief.errand || chief.waiting;
+}
+void Crew::talk(bool planning) {
     chief.planning = planning;
+    chief.maker = hired();
+    chief.waiting = settling(chief.maker);
     hitch.clear();
-    chief.errand = std::make_unique<Errand>(runtime(hired()), task,
-                                            planning && !hired().isEmpty() ? home(project) : QString());
+    if (chief.waiting)
+        return learn();
+    if (hitch = obstacle(chief.maker); !hitch.isEmpty())
+        return;
+    if (planning && known(chief.maker) && !models.contains(chief.maker)) {
+        hitch = called(chief.maker) + " isn't answering. Check that it's installed and signed in.";
+        return;
+    }
+    const auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project))
+                                       : updateTask(chief.facts);
+    chief.turn = ++turns;
+    chief.errand = std::make_unique<Errand>(
+        runtime(chief.maker), task, planning && !chief.maker.isEmpty() ? home(project) : QString());
     connect(chief.errand.get(), &Errand::finished, this,
             [this, turn = chief.turn](bool ok) { heard(turn, ok); });
 }
@@ -32,19 +47,20 @@ std::optional<QStringList> Crew::begin(const QString &wish, const QStringList &l
     return {};
 }
 void Crew::propose(const QString &goal, const QStringList &limits) {
-    if (chief.errand)
-        chief.errand.reset();
+    chief.errand.reset();
+    chief.waiting = false;
     const auto wish = goal.trimmed().left(1000);
     if (const auto clean = begin(wish, limits)) {
         plan = Plan{wish, *clean, {}, {}, {}, 0, false};
-        talk(planTask(wish, *clean, people(), models[hired()]), true);
+        spent.erase(hired());
+        talk(true);
         keepPlan();
     }
     publish();
 }
 void Crew::sketch(const QString &goal, const QStringList &limits) {
-    if (chief.errand)
-        chief.errand.reset();
+    chief.errand.reset();
+    chief.waiting = false;
     const auto wish = goal.trimmed().left(1000);
     if (const auto clean = begin(wish, limits)) {
         plan = Plan{wish, *clean, {}, {}, {live::sketch(wish, *clean, people().front())}, 0, true};
@@ -58,6 +74,10 @@ void Crew::heard(int turn, bool ok) {
         return;
     auto *errand = chief.errand.release();
     errand->deleteLater();
+    if (!ok && ranOut(chief.maker, errand->kind(), errand->trouble()) && usable(hired())) {
+        talk(chief.planning);
+        return publish();
+    }
     if (!chief.planning) {
         if (ok)
             update = readUpdate(errand->answers(), chief.facts);
@@ -68,7 +88,7 @@ void Crew::heard(int turn, bool ok) {
     auto made = ok ? readPlan(errand->answers(), people()) : std::nullopt;
     if (made && plan) {
         for (auto &draft : made->jobs)
-            fit(draft, models[hired()]);
+            live::fit(draft, menu(project));
         made->goal = plan->goal;
         made->limits = plan->limits;
         plan = made;
@@ -109,7 +129,7 @@ void Crew::recall() {
     ++plans;
 }
 bool Crew::amend(const QVariantList &jobs, const QStringList &limits) {
-    if (!plan || chief.errand || jobs.isEmpty() || jobs.size() > 8)
+    if (!plan || thinking() || jobs.isEmpty() || jobs.size() > 8)
         return false;
     plan->jobs.clear();
     for (const auto &job : jobs)
@@ -138,8 +158,10 @@ void Crew::approve(const QVariantList &jobs, const QStringList &limits, bool go)
     pump();
 }
 void Crew::dismiss() {
-    if (chief.planning)
+    if (chief.planning) {
         chief.errand.reset();
+        chief.waiting = false;
+    }
     plan.reset();
     hitch.clear();
     keepPlan();
@@ -163,13 +185,13 @@ std::vector<Fact> Crew::facts() const {
     return all;
 }
 void Crew::ask() {
-    if (chief.errand)
+    if (thinking())
         return;
     chief.facts = facts();
     update.reset();
     if (chief.facts.empty())
         return publish();
-    talk(updateTask(chief.facts), false);
+    talk(false);
     publish();
 }
 QVariantMap Crew::proposal() const {
@@ -201,11 +223,11 @@ QVariantMap Crew::proposal() const {
             {"limits", plan->limits}, {"outcome", plan->outcome},
             {"bounds", plan->bounds}, {"left", plan->left},
             {"own", plan->own},       {"jobs", jobs},
-            {"rules", rules},         {"thinking", chief.errand != nullptr && chief.planning},
+            {"rules", rules},         {"thinking", thinking() && chief.planning},
             {"trouble", hitch}};
 }
 QVariantMap Crew::report() const {
-    QVariantMap all{{"thinking", chief.errand != nullptr && !chief.planning},
+    QVariantMap all{{"thinking", thinking() && !chief.planning},
                     {"trouble", chief.planning ? QString() : hitch}};
     if (!update)
         return all;

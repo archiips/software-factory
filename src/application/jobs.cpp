@@ -64,8 +64,11 @@ void Jobs::ask(std::function<void(Crew &)> body) {
         });
     });
 }
-void Jobs::hire(QString maker) {
-    ask([maker](Crew &c) { c.hire(maker); });
+void Jobs::hire(QStringList makers) {
+    ask([makers](Crew &c) { c.hire(makers); });
+}
+void Jobs::shift(int id, QString maker) {
+    ask([=](Crew &c) { c.shift(id, maker); });
 }
 void Jobs::look() {
     if (opened)

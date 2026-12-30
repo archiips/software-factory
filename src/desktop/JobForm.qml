@@ -6,7 +6,10 @@ Column {
     required property var people
     property var job: ({})
     property var models: []
-    property string maker: ""
+    property var hands: []
+    property string hand: ""
+    readonly property string maker: (hands.find(one => one.id === hand) ?? hands[0])?.name ?? ""
+    readonly property var offered: hands.length > 1 ? models.filter(model => model.maker === (hand || hands[0].id)) : models
     property string engine: ""
     property string effort: ""
     property bool tuning: false
@@ -19,7 +22,14 @@ Column {
     signal submitted
     function read(): var {
         const list = (text, gap) => text.split(gap).map(part => part.trim()).filter(part => part)
-        return { title: name.text, goal: goal.text, owner: owner, paths: list(files.text, ","), expects: list(expects.text, "\n"), bug: bug, model: engine, effort: effort, why: engine === (job.model ?? "") && effort === (job.effort ?? "") ? job.why ?? "" : "" }
+        return { title: name.text, goal: goal.text, owner: owner, paths: list(files.text, ","), expects: list(expects.text, "\n"), bug: bug, maker: hand, model: engine, effort: effort, why: engine === (job.model ?? "") && effort === (job.effort ?? "") ? job.why ?? "" : "" }
+    }
+    function pick(model: var): void {
+        engine = model.id
+        hand = model.maker ?? ""
+        if (!model.efforts.includes(effort))
+            effort = model.efforts.includes("medium") ? "medium" : model.efforts[0]
+        changed()
     }
     function level(effort: string): string {
         return effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1)
@@ -37,6 +47,7 @@ Column {
         owner = job.owner ?? people[0]
         bug = job.bug ?? false
         engine = job.model ?? ""
+        hand = picked?.maker ?? job.maker ?? ""
         effort = job.effort ?? ""
         name.cursorPosition = 0
         files.cursorPosition = 0
@@ -77,15 +88,24 @@ Column {
             width: parent.width
             topPadding: form.tuning && form.picked !== null ? 0 : 8
             spacing: 6
-            Copy { objectName: "engine"; visible: !form.tuning || form.picked === null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: form.picked ? form.picked.name : "Not picked, so " + form.maker + " uses its default" }
+            Copy { objectName: "engine"; visible: !form.tuning || form.picked === null; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: form.picked ? form.picked.name + (form.hands.length > 1 ? " from " + form.maker : "") : "Not picked, so " + form.maker + " uses its default" }
             Copy { objectName: "why"; visible: !form.tuning && text !== "" && form.engine === form.job.model && form.effort === form.job.effort; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: form.job.why ?? "" }
+            Flow {
+                visible: form.tuning && form.hands.length > 1
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: form.hands
+                    Chip { required property var modelData; objectName: "hand" + modelData.id; enabled: form.models.some(model => model.maker === modelData.id); opacity: enabled ? 1 : 0.4; text: modelData.name; checked: form.maker === modelData.name; onClicked: form.pick(form.models.find(model => model.maker === modelData.id)) }
+                }
+            }
             Flow {
                 visible: form.tuning
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: form.models
-                    Chip { required property var modelData; objectName: "model" + modelData.id; text: modelData.name; checked: form.engine === modelData.id; onClicked: { form.engine = modelData.id; if (!modelData.efforts.includes(form.effort)) form.effort = modelData.efforts.includes("medium") ? "medium" : modelData.efforts[0]; form.changed() } }
+                    model: form.offered
+                    Chip { required property var modelData; objectName: "model" + modelData.id; text: modelData.name; checked: form.engine === modelData.id; onClicked: form.pick(modelData) }
                 }
             }
         }

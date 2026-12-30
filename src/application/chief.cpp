@@ -54,14 +54,15 @@ Draft readDraft(const QVariantMap &map) {
     d.model = plain(map["model"].toString(), 60);
     d.effort = plain(map["effort"].toString(), 20);
     d.why = plain(map["why"].toString(), 200);
+    d.maker = plain(map["maker"].toString(), 20);
     bool ok = false;
     d.paths = tidyPaths(d.paths, ok);
     return d;
 }
 QVariantMap showDraft(const Draft &d) {
-    return {{"title", d.title}, {"goal", d.goal},       {"owner", d.owner},
-            {"paths", d.paths}, {"expects", d.expects}, {"bug", d.bug},
-            {"model", d.model}, {"effort", d.effort},   {"why", d.why}};
+    return {{"title", d.title},     {"goal", d.goal},  {"owner", d.owner}, {"paths", d.paths},
+            {"expects", d.expects}, {"bug", d.bug},    {"model", d.model}, {"effort", d.effort},
+            {"why", d.why},         {"maker", d.maker}};
 }
 QString flaw(const Draft &d, const QStringList &people, const QStringList &limits) {
     if (d.title.isEmpty())
@@ -111,9 +112,15 @@ Draft sketch(const QString &goal, const QStringList &limits, const QString &owne
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
                      const std::vector<Model> &models) {
     QJsonArray choices;
-    for (const auto &m : models)
-        choices.append(QJsonObject{
-            {"id", m.id}, {"about", m.about}, {"efforts", QJsonArray::fromStringList(m.efforts)}});
+    const bool mixed =
+        std::ranges::any_of(models, [&](const Model &m) { return m.maker != models.front().maker; });
+    for (const auto &m : models) {
+        QJsonObject one{
+            {"id", m.id}, {"about", m.about}, {"efforts", QJsonArray::fromStringList(m.efforts)}};
+        if (mixed)
+            one["provider"] = m.maker;
+        choices.append(one);
+    }
     return {{"ask", "plan"},
             {"models", choices},
             {"goal", goal},
@@ -135,6 +142,8 @@ void fit(Draft &d, const std::vector<Model> &models) {
         d.model.clear();
     if (known == models.end() || !known->efforts.contains(d.effort))
         d.effort.clear();
+    if (known != models.end() && !known->maker.isEmpty())
+        d.maker = known->maker;
 }
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people) {
     const auto told = [](const QJsonObject &frame) { return frame["type"].toString() == "plan"; };

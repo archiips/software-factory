@@ -180,9 +180,10 @@ void Crew::examine(Work &w) {
     auto &review = reviews[w.id];
     review.turn = ++turns;
     review.who = who;
+    review.maker = critic(w);
     review.questions = questions;
     review.change = change;
-    review.errand = std::make_unique<Errand>(runtime(w.maker), reviewTask(questions, change));
+    review.errand = std::make_unique<Errand>(runtime(review.maker), reviewTask(questions, change));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
 }
@@ -193,6 +194,14 @@ void Crew::reviewed(int id, int turn, bool ok) {
         return;
     auto review = std::move(found->second);
     reviews.erase(found);
+    if (!ok && ranOut(review.maker, review.errand->kind(), review.errand->trouble())) {
+        const auto next = critic(*w);
+        if (!next.isEmpty() && usable(next)) {
+            review.errand.release()->deleteLater();
+            examine(*w);
+            return publish();
+        }
+    }
     const auto space = spaces.find(w->space);
     const bool same = space && spaces.fingerprint(*space) == w->fingerprint;
     std::vector<Finding> round;
@@ -207,7 +216,10 @@ void Crew::reviewed(int id, int turn, bool ok) {
         trouble = said;
     review.errand.release()->deleteLater();
     judge(round);
-    store.note(id, review.who, ok && same ? "checked" : "could not check");
+    store.note(id, review.who,
+               !ok || !same             ? "could not check"
+               : review.maker.isEmpty() ? "checked"
+                                        : "checked with " + called(review.maker));
     gather();
     publish();
 }

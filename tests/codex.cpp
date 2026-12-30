@@ -66,6 +66,11 @@ class CodexTest final : public Bench {
         QVERIFY(!named.contains("token*") && named.contains("\"**/.env\"=\"deny\""));
         QVERIFY(args({{"ask", "review"}}).contains("\".\"=\"read\""));
         QVERIFY(brief({{"ask", "review"}})->prompt.contains("removed lines"));
+        const auto fresh = brief({{"title", "Tidy"}, {"sofar", QJsonObject{}}})->prompt;
+        QVERIFY(!fresh.contains("start over"));
+        const QJsonObject sofar{{"files already changed here", QJsonArray{"hours.md"}}};
+        const auto later = brief({{"title", "Tidy"}, {"sofar", sofar}})->prompt;
+        QVERIFY(later.contains("start over") && later.contains("hours.md"));
         QVERIFY(!brief({}) && !brief({{"ask", "dance"}}) && !brief({{"ask", "plan"}}));
     }
     void wholeStory_data() {
@@ -78,7 +83,7 @@ class CodexTest final : public Bench {
         const QString big = codexes ? "big" : "opus";
         QCOMPARE(state("project")["maker"], QVariant(""));
         QVERIFY(calls().isEmpty());
-        crew->hire(id);
+        crew->hire({id});
         QCOMPARE(state("project")["maker"], QVariant(name(id)));
         QTRY_COMPARE_WITH_TIMEOUT(crew->state()["models"].toList().size(), codexes ? 1 : 3, 30000);
         const auto model = crew->state()["models"].toList()[0].toMap();
@@ -110,7 +115,7 @@ class CodexTest final : public Bench {
     void deletionsAndPicturesCanBeAdded() {
         QFETCH(QString, id);
         begin(id, "mixed");
-        crew->hire(id);
+        crew->hire({id});
         crew->add({{"title", "Swap"},
                    {"owner", "Ada"},
                    {"paths", QStringList{"README.md", "empty.txt", "logo.png"}}});
@@ -137,7 +142,7 @@ class CodexTest final : public Bench {
     void unfinishedWorkCanBeCheckedOrRetried() {
         QFETCH(QString, id);
         begin(id, "short");
-        crew->hire(id);
+        crew->hire({id});
         for (const auto &name : {"One", "Two"})
             crew->add({{"title", name}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}});
         crew->start();
@@ -157,7 +162,7 @@ class CodexTest final : public Bench {
     void limitPausesInsteadOfFailing() {
         QFETCH(QString, id);
         begin(id, "limit");
-        crew->hire(id);
+        crew->hire({id});
         crew->add({{"title", "One"}, {"owner", "Ada"}, {"paths", QStringList{"a.md"}}});
         crew->start();
         QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"], QVariant(int(office::Phase::paused)), 30000);
@@ -175,7 +180,7 @@ class CodexTest final : public Bench {
         QFETCH(QString, id);
         begin(id);
         crew->choose("sample-practice");
-        crew->hire(id);
+        crew->hire({id});
         QCOMPARE(state("project")["maker"], QVariant(""));
     }
 };
