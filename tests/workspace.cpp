@@ -60,6 +60,16 @@ class WorkspaceTest final : public QObject {
         QCOMPARE(read(one.tree + "/shared.txt"), QByteArray("from one\n"));
         QCOMPARE(Workspaces(root()).find("one"), std::optional(one));
     }
+    void finderFilesDontCount() {
+        const Workspaces all(root());
+        Space space;
+        QVERIFY(QDir().mkpath(repo + "/deep"));
+        write(repo + "/.DS_Store", "one");
+        write(repo + "/deep/.DS_Store", "two");
+        QCOMPARE(all.prepare(repo, "one", space), Refusal::none);
+        write(repo + "/deep/mine.DS_Store", "mine");
+        QCOMPARE(all.prepare(repo, "two", space), Refusal::unsaved);
+    }
     void refusesUnsavedBase() {
         const Workspaces all(root());
         Space space;

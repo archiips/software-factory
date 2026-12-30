@@ -59,6 +59,7 @@ class CodexTest final : public Bench {
         QVERIFY(!named->args.join(' ').contains("token*"));
         QVERIFY(named->args.join(' ').contains("\"**/.env\"=\"deny\""));
         const auto reader = codexOrder({{"ask", "review"}});
+        QVERIFY(reader->prompt.contains("removed lines"));
         QVERIFY(reader->args.join(' ').contains("\".\"=\"read\""));
         QVERIFY(!codexOrder({}) && !codexOrder({{"ask", "dance"}}) && !codexOrder({{"ask", "plan"}}));
     }

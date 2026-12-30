@@ -64,7 +64,38 @@ class ProjectsTest final : public Bench {
         for (const auto &file : spaces.added(made, *files)) {
             QCOMPARE(file.deleted, file.file == "README.md");
             QCOMPARE(file.lines.empty(), file.deleted);
+            QCOMPARE(file.removed.size(), size_t(file.deleted));
         }
+    }
+    void removedLinesAreShown() {
+        const auto from = source("small");
+        QVERIFY(Workspaces::sample(from, "app.py", "def open():\n    check_password()\n    show()\n"));
+        write(from + "/.env", "NAME=one\n");
+        write(from + "/config.py", "a = 1\nkey = \"github_pat_" + QByteArray(30, 'a') + "\"\n");
+        write(from + "/my-password.txt", "hunter2\n");
+        write(from + "/long.txt", QByteArray("line\n").repeated(500));
+        git("small", {"add", "--all", "--force"});
+        git("small", {"-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "More"});
+        const Workspaces spaces(dir->filePath("spaces"));
+        Space made;
+        QCOMPARE(spaces.prepare(from, "job-1", made), Refusal::none);
+        write(made.tree + "/app.py", "def open():\n    show()\n");
+        for (const auto *name : {"/.env", "/config.py", "/long.txt", "/my-password.txt"})
+            QVERIFY(QFile::remove(made.tree + name));
+        std::map<QString, Added> seen;
+        for (const auto &file : spaces.added(made, *spaces.changed(made)))
+            seen[file.file] = file;
+        QCOMPARE(seen["app.py"].removed,
+                 (std::vector<std::pair<int, QString>>{{2, "    check_password()"}}));
+        QVERIFY(seen["app.py"].lines.empty() && !seen["app.py"].partial);
+        QVERIFY(seen[".env"].removed.empty() && seen[".env"].partial);
+        QCOMPARE(seen["config.py"].removed, (std::vector<std::pair<int, QString>>{{1, "a = 1"}}));
+        QVERIFY(seen["config.py"].partial);
+        QCOMPARE(seen["long.txt"].removed.size(), size_t(400));
+        QVERIFY(seen["long.txt"].partial);
+        QVERIFY(seen["my-password.txt"].removed.empty() && seen["my-password.txt"].partial);
+        const auto change = reviewTask({}, {seen["app.py"]})["change"].toArray()[0].toObject();
+        QCOMPARE(change["removed"].toArray()[0][u"text"].toString(), "    check_password()");
     }
     void samplesAreNotOffered() {
         {

@@ -59,14 +59,6 @@ QString repository(QString address, const QString &host) {
     static const QRegularExpression safe("\\A[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+\\z");
     return safe.match(name).hasMatch() ? name : QString();
 }
-bool concealed(const QString &file) {
-    static const QRegularExpression example("\\.(example|sample|template)\\z");
-    static const QRegularExpression name(
-        "(\\A|/)(\\.env(\\.[^/]*)?|[^/]*\\.env|[^/]*\\.(pem|key|p12|pfx)|"
-        "id_(rsa|dsa|ecdsa|ed25519)|token[^/]*\\.txt)\\z",
-        QRegularExpression::CaseInsensitiveOption);
-    return name.match(file).hasMatch() && !example.match(file).hasMatch();
-}
 }
 std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const QString &head) {
     if (post.helper.isEmpty() || folder.isEmpty())
@@ -89,6 +81,14 @@ std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const 
         all.subjects = lines(read(folder, {"log", "--reverse", "--format=%s", range}));
     }
     return all;
+}
+bool concealed(const QString &file) {
+    static const QRegularExpression example("\\.(example|sample|template)\\z");
+    static const QRegularExpression name(
+        "(\\A|/)(\\.env(\\.[^/]*)?|[^/]*\\.env|[^/]*\\.(pem|key|p12|pfx)|"
+        "id_(rsa|dsa|ecdsa|ed25519)|token[^/]*\\.txt)\\z",
+        QRegularExpression::CaseInsensitiveOption);
+    return name.match(file).hasMatch() && !example.match(file).hasMatch();
 }
 QStringList hidden(const QString &folder) {
     static const QRegularExpression entry(
@@ -327,7 +327,7 @@ void Courier::bring() {
     git({"symbolic-ref", "--quiet", "--short", "HEAD"}, [this](bool ok, const QByteArray &branch) {
         if (!ok || QString::fromUtf8(branch).trimmed() != base)
             return end();
-        git({"status", "--porcelain", "--untracked-files=all"},
+        git({"status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude,glob)**/.DS_Store"},
             [this](bool known, const QByteArray &dirt) {
                 if (!known || !dirt.isEmpty())
                     return end();

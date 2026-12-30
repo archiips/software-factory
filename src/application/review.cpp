@@ -10,6 +10,12 @@ constexpr size_t files = 200;
 QString key(const Question &q) {
     return QString::fromStdString(policy::name(q.rule)) + "/" + QString::number(q.part);
 }
+QJsonArray listed(const std::vector<std::pair<int, QString>> &lines) {
+    QJsonArray all;
+    for (const auto &[number, text] : lines)
+        all.append(QJsonObject{{"line", number}, {"text", text}});
+    return all;
+}
 QStringList located(const QJsonArray &places, const std::vector<Added> &change) {
     QStringList known;
     for (const auto &value : places) {
@@ -36,8 +42,9 @@ QString plain(const QString &text, qsizetype longest) {
 bool readable(const std::vector<Added> &change) {
     qsizetype size = 0;
     for (const auto &file : change)
-        for (const auto &line : file.lines)
-            size += line.second.size() + 12;
+        for (const auto *lines : {&file.lines, &file.removed})
+            for (const auto &line : *lines)
+                size += line.second.size() + 12;
     return change.size() <= files && size <= most;
 }
 QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change) {
@@ -47,10 +54,11 @@ QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector
             {"key", key(q)}, {"rule", QString::fromStdString(policy::name(q.rule))}, {"text", q.text}});
     QJsonArray read;
     for (const auto &file : change) {
-        QJsonArray lines;
-        for (const auto &[number, text] : file.lines)
-            lines.append(QJsonObject{{"line", number}, {"text", text}});
-        read.append(QJsonObject{{"file", file.file}, {"added", lines}, {"deleted", file.deleted}});
+        read.append(QJsonObject{{"file", file.file},
+                                {"added", listed(file.lines)},
+                                {"removed", listed(file.removed)},
+                                {"partial", file.partial},
+                                {"deleted", file.deleted}});
     }
     return {{"ask", "review"}, {"questions", asked}, {"change", read}};
 }

@@ -105,6 +105,7 @@ class SendTest final : public Bench {
         const auto branch = heads().split('\n').last();
         git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + branch});
         write(here + "/pull", "MERGED");
+        write(shop + "/.DS_Store", "Finder");
         open();
         QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
         QVERIFY(QFile::exists(shop + "/hours.md"));

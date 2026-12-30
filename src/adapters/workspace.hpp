@@ -19,6 +19,8 @@ struct Added {
     QString file;
     std::vector<std::pair<int, QString>> lines;
     bool deleted = false;
+    std::vector<std::pair<int, QString>> removed{};
+    bool partial = false;
 };
 enum class Refusal {
     none,

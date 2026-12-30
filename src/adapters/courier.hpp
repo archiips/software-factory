@@ -27,6 +27,7 @@ struct Parcel {
     QString body;
 };
 std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const QString &head = "HEAD");
+bool concealed(const QString &file);
 QStringList hidden(const QString &folder);
 QStringList leaks(const QByteArray &patch, const QStringList &secrets);
 class Courier final : public QObject {

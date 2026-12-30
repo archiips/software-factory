@@ -1,4 +1,5 @@
 #include "workspace.hpp"
+#include "courier.hpp"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -14,6 +15,7 @@ namespace live {
 namespace {
 constexpr int firstPort = 41000;
 constexpr int portStep = 10;
+constexpr size_t shown = 400;
 const QStringList author{"-c", "user.name=Software Factory", "-c", "user.email=factory@localhost",
                          "-c", "commit.gpgsign=false"};
 struct Output {
@@ -43,6 +45,10 @@ Output git(const QString &folder, const QStringList &args) {
 }
 QString line(const Output &output) {
     return output.ok ? QString::fromUtf8(output.text).trimmed() : QString();
+}
+Output unsaved(const QString &folder) {
+    return git(folder, {"status", "--porcelain", "-z", "--untracked-files=all", "--", ".",
+                        ":(exclude,glob)**/.DS_Store"});
 }
 bool named(const QString &id) {
     static const QRegularExpression safe("\\A[a-z0-9][a-z0-9-]{0,47}\\z");
@@ -85,7 +91,7 @@ Refusal Workspaces::prepare(const QString &source, const QString &id, Space &mad
     const auto base = line(git(origin, {"rev-parse", "--verify", "HEAD^{commit}"}));
     if (base.isEmpty())
         return Refusal::notRepository;
-    const auto status = git(origin, {"status", "--porcelain", "-z", "--untracked-files=all"});
+    const auto status = unsaved(origin);
     if (!status.ok)
         return Refusal::failed;
     if (!status.text.isEmpty())
@@ -146,7 +152,9 @@ std::optional<QStringList> Workspaces::changed(const Space &space) const {
     return names;
 }
 std::vector<Added> Workspaces::added(const Space &space, const QStringList &files) const {
-    static const QRegularExpression hunk("\\A@@ -\\S+ \\+(\\d+)");
+    static const QRegularExpression hunk("\\A@@ -(\\d+)\\S* \\+(\\d+)");
+    static const QRegularExpression secret("(password|secret)[^/]*\\.txt\\z",
+                                           QRegularExpression::CaseInsensitiveOption);
     std::vector<Added> all;
     for (const auto &file : files) {
         const QFileInfo info(space.tree + "/" + file);
@@ -154,13 +162,25 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
         const auto diff =
             git(space.tree, {"--literal-pathspecs", "diff", "--unified=0", "--no-color", "--no-renames",
                              "--no-ext-diff", "--no-textconv", space.base, "--", file});
+        const bool guarded = concealed(file) || secret.match(file).hasMatch();
+        bool inside = false;
+        int was = 0;
         int at = 0;
         for (const auto &raw : diff.text.split('\n')) {
             const auto text = QString::fromUtf8(raw);
-            if (const auto start = hunk.match(text); start.hasMatch())
-                at = start.captured(1).toInt();
-            else if (at && text.startsWith('+'))
+            if (const auto start = hunk.match(text); start.hasMatch()) {
+                inside = true;
+                was = start.captured(1).toInt();
+                at = start.captured(2).toInt();
+            } else if (inside && text.startsWith('+')) {
                 entry.lines.emplace_back(at++, text.mid(1));
+            } else if (inside && text.startsWith('-')) {
+                const int number = was++;
+                if (guarded || entry.removed.size() >= shown || !leaks(" " + raw.mid(1), {}).isEmpty())
+                    entry.partial = true;
+                else
+                    entry.removed.emplace_back(number, text.mid(1));
+            }
         }
         all.push_back(std::move(entry));
     }
@@ -263,7 +283,7 @@ Refusal Workspaces::accept(const Space &space) const {
     if (line(git(space.source, {"rev-parse", "HEAD"})) != space.base)
         return Refusal::moved;
     for (const auto &folder : {space.source, space.tree}) {
-        const auto status = git(folder, {"status", "--porcelain", "-z", "--untracked-files=all"});
+        const auto status = unsaved(folder);
         if (!status.ok || !status.text.isEmpty())
             return Refusal::unsaved;
     }

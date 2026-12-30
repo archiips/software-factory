@@ -76,8 +76,12 @@ std::optional<Order> codexOrder(const QJsonObject &task) {
         order.shape = shape({{"done", flag}, {"summary", words}});
     } else if (asked == "review") {
         order.prompt =
-            "You review work another bot did. You see every file it changed and the lines it added. "
-            "deleted says if the whole file was removed. Files not listed were not changed.\n" +
+            "You review work another bot did. You see every file it changed, with the lines it added "
+            "and "
+            "removed. deleted says if the whole file was removed. partial says some removed lines are "
+            "hidden from you. Files not listed were not changed.\n"
+            "Look at what the removed lines did. If the job didn't ask to lose it, that is a problem. "
+            "Describe it in the note and leave places empty, because places are for added lines.\n" +
             manners +
             "Answer every question exactly once, using its key. Say met only if the change shows it. "
             "Say not met only if you can name the problem, and give the file and line when there is "
