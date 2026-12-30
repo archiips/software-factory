@@ -127,6 +127,21 @@ void Jobs::permit(QStringList commands) {
 void Jobs::forbid() {
     ask([](Crew &c) { c.forbid(); });
 }
+void Jobs::explain(int id, const QString &words) {
+    ask([id, words](Crew &c) { c.complain(id, words); });
+}
+void Jobs::mind(int correction) {
+    ask([correction](Crew &c) { c.mind(correction); });
+}
+void Jobs::split(int correction) {
+    ask([correction](Crew &c) { c.split(correction); });
+}
+void Jobs::unlearn(int lesson) {
+    ask([lesson](Crew &c) { c.unlearn(lesson); });
+}
+void Jobs::train(int lesson) {
+    ask([lesson](Crew &c) { c.train(lesson); });
+}
 void Jobs::redo(int id, const QString &words) {
     ask([id, words](Crew &c) { c.redo(id, words); });
 }

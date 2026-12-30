@@ -46,12 +46,15 @@ bool deliver(Role role, const QJsonObject &answer) {
         tries["type"] = "tries";
         say(tries);
     } else {
-        const auto list = answer[role == Role::review ? "findings" : "claims"];
+        const auto [many, single] = role == Role::review  ? std::pair{"findings", "finding"}
+                                    : role == Role::group ? std::pair{"repeats", "repeat"}
+                                                          : std::pair{"claims", "claim"};
+        const auto list = answer[many];
         if (!list.isArray())
             return false;
         for (const auto &value : list.toArray()) {
             auto one = value.toObject();
-            one["type"] = role == Role::review ? "finding" : "claim";
+            one["type"] = single;
             say(one);
         }
     }

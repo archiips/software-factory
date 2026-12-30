@@ -171,6 +171,7 @@ void Crew::choose(const QString &where) {
     settleIn();
     follow();
     gather();
+    ponder(project);
     publish();
 }
 Work *Crew::find(int id) {
@@ -393,6 +394,7 @@ bool Crew::launch(int id) {
                            {"guided", !w->maker.isEmpty() && guide.found},
                            {"tool", guide.tool},
                            {"wishes", QJsonArray::fromStringList(wishes(*w))},
+                           {"reminders", QJsonArray::fromStringList(reminders(*w))},
                            {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
@@ -630,6 +632,7 @@ void Crew::redo(int id, const QString &words) {
     }
     if (!wanted.isEmpty())
         store.note(id, "You", "wants: " + wanted);
+    regret(before, wanted);
     store.note(id, "You", gaveUp ? "asked again" : "sent back");
     if (merged.value("jobs").toList().contains(id))
         forget();
@@ -799,6 +802,7 @@ void Crew::halt() {
 }
 void Crew::doze() {
     scout.reset();
+    musing.errand.reset();
     if (runs.empty() && reviews.empty() && exams.empty() && probes.empty() && !thinking())
         return publish();
     trouble = "The Mac went to sleep, so the bots stopped. Nothing was lost.";
@@ -905,6 +909,7 @@ QVariantMap Crew::state() const {
                                 {"model", w.model},
                                 {"effort", w.effort},
                                 {"standing", standing(w)},
+                                {"unexplained", explainable(w)},
                                 {"reviewer", reading == reviews.end() ? QString() : reading->second.who},
                                 {"tester", probes.contains(w.id) ? probes.at(w.id).who : QString()},
                                 {"testing", exams.contains(w.id)},
@@ -957,6 +962,7 @@ QVariantMap Crew::state() const {
             {"plan", proposal()},
             {"update", report()},
             {"copies", shelves()},
+            {"lessons", lessons()},
             {"github", github()},
             {"running", running}};
 }

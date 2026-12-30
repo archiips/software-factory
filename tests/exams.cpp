@@ -1,5 +1,7 @@
 #include "bench.hpp"
 #include "brief.hpp"
+#include "lessons.hpp"
+#include "verdicts.hpp"
 class ExamsTest final : public Bench {
     Q_OBJECT
     QString shop;
@@ -64,6 +66,13 @@ elif task.get('jobs'):
     turn = len(open(here + '/mixes').readlines())
     if os.path.exists(here + '/mix-%d' % turn):
         say(type='tries', **json.load(open(here + '/mix-%d' % turn)))
+elif task.get('ask') == 'repeats':
+    open(here + '/groups', 'a').write(json.dumps(task) + '\n')
+    turn = len(open(here + '/groups').readlines())
+    while os.path.exists(here + '/asleep'):
+        time.sleep(0.05)
+    if os.path.exists(here + '/group-%d' % turn):
+        say(type='repeat', **json.load(open(here + '/group-%d' % turn)))
 elif task.get('ask') == 'test':
     open(here + '/asks', 'a').write(json.dumps(task) + '\n')
     turn = len(open(here + '/asks').readlines())
@@ -196,6 +205,46 @@ else:
     }
     static bool browsing() {
         return !Browser::find().isEmpty();
+    }
+    QVariantMap lesson(int at = 0) const {
+        return crew->state()["lessons"].toMap()["all"].toList().value(at).toMap();
+    }
+    QVariantList once() const {
+        return crew->state()["lessons"].toMap()["once"].toList();
+    }
+    void groups(int turn, const QByteArray &json) const {
+        write(dir->filePath("group-" + QString::number(turn)), QByteArray(json).replace('\'', '"'));
+    }
+    void mistaken() {
+        put("tests/start.sh", "true\n");
+        put("check.sh", "for t in tests/*.sh; do sh $t || exit 1; done; echo Ran 2 tests in 0s\n");
+        save();
+        bot("f=$1.txt\n"
+            "case \"$1\" in\n"
+            "Never*) cp \"$(dirname \"$0\")/check\" tests/never.sh;;\n"
+            "*) if [ -e $f ]; then echo 5 euros > $f; else echo 5 > $f; fi;;\n"
+            "esac\n");
+        begin();
+        for (const int id : {1, 2}) {
+            const QString name = id == 1 ? "one" : "two";
+            add(name, "Write a price", "Ada", {name + ".txt"});
+            crew->start();
+            settle();
+            if (id == 1)
+                agree();
+            rest();
+            QCOMPARE(standing(id), QString("done"));
+            crew->redo(id, id == 1 ? "Show euros" : "Put euros on it");
+            settle();
+            rest();
+            QCOMPARE(standing(id), QString("done"));
+        }
+    }
+    void keepWork() {
+        crew->combine();
+        rest();
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
     }
   private slots:
     void init() {
@@ -766,6 +815,160 @@ else:
         QVERIFY(asks.contains("Later the person asked: Say it louder"));
         const auto review = brief(reviewTask({}, {}, {}, {}, {"Say it louder"}));
         QVERIFY(review->prompt.contains("Say it louder"));
+    }
+    void repeatedCorrectionsBecomeChecks_data() {
+        QTest::addColumn<QByteArray>("check");
+        QTest::addColumn<QString>("note");
+        const QByteArray scan = "for f in one.txt two.txt three.txt; do [ ! -e $f ] || grep -q euros $f "
+                                "|| { echo \"SAID: write euros in $f\"; exit 1; }; done\n";
+        QTest::newRow("catches it")
+            << QByteArray(scan).replace("SAID", "lesson_1")
+            << "2 tests passed, and the new check catches the work you sent back.";
+        QTest::newRow("catches nothing")
+            << QByteArray("true\n")
+            << "The new check passes on the work you sent back, so it doesn't catch the mistake.";
+        QTest::newRow("catches one of two")
+            << QByteArray(scan).replace("SAID", "lesson 1").replace("two.txt ", "")
+            << "The new check catches 1 of the 2 versions you sent back.";
+        QTest::newRow("fails for something else")
+            << QByteArray(scan).replace("SAID", "lesson 12")
+            << "The tests fail on the work you sent back, but the new check isn't what fails. Put "
+               "\"lesson 1\" in its name.";
+    }
+    void repeatedCorrectionsBecomeChecks() {
+        QFETCH(QByteArray, check);
+        QFETCH(QString, note);
+        groups(1, "{'lesson':0,'title':'Prices show euros','corrections':[1,2]}");
+        mistaken();
+        QTRY_COMPARE(lesson()["title"].toString(), QString("Prices show euros"));
+        QCOMPARE(lesson()["from"].toList().size(), 2);
+        QCOMPARE(lesson()["stage"].toString(), QString("told"));
+        QVERIFY(once().isEmpty());
+        keepWork();
+        write(dir->filePath("check"), check);
+        crew->train(1);
+        crew->start();
+        settle();
+        rest();
+        QCOMPARE(job(3)["title"].toString(), QString("Never again: Prices show euros"));
+        QCOMPARE(said(3), note);
+        const bool good = QByteArray(QTest::currentDataTag()) == "catches it";
+        QCOMPARE(tests(3), good                          ? Result::pass
+                           : note.contains("1 of the 2") ? Result::unsure
+                                                         : Result::missing);
+        QCOMPARE(lesson()["stage"].toString(), QString("making"));
+        crew->unlearn(1);
+        QCOMPARE(lesson()["stage"].toString(), QString("making"));
+        QCOMPARE(standing(3) == "done", good);
+        if (!good)
+            return;
+        keepWork();
+        QCOMPARE(lesson()["stage"].toString(), QString("checked"));
+        QVERIFY(lesson()["caught"].toString().isEmpty());
+        add("three", "Write a price", "Bo", {"three.txt"});
+        crew->start();
+        settle();
+        rest();
+        QCOMPARE(standing(4), QString("done"));
+        QVERIFY(!lesson()["caught"].toString().isEmpty());
+        QStringList events;
+        for (const auto &line : job(4)["story"].toList())
+            events.append(line.toMap()["event"].toString());
+        QCOMPARE(events.count("caught: Prices show euros"), 1);
+        QCOMPARE(events.count("sent back"), 1);
+        const auto last =
+            QJsonDocument::fromJson(read(dir->filePath("tasks")).trimmed().split('\n').last()).object();
+        QVERIFY(last["reminders"].toArray().isEmpty());
+        QVERIFY(git({"show-ref"}).contains("refs/factory/correction-1"));
+    }
+    void everyBotIsReminded() {
+        mistaken();
+        QTRY_COMPARE(read(dir->filePath("groups")).count('\n'), 1);
+        QCOMPARE(once().size(), 2);
+        QVERIFY(lesson().isEmpty());
+        crew->mind(1);
+        QCOMPARE(lesson()["title"].toString(), QString("Show euros"));
+        QCOMPARE(once().size(), 1);
+        groups(2, "{'lesson':1,'title':'','corrections':[2,3]}");
+        add("three", "Write a price", "Bo", {"three.txt"});
+        crew->start();
+        settle();
+        rest();
+        const auto told = [&] {
+            return QJsonDocument::fromJson(read(dir->filePath("tasks")).trimmed().split('\n').last())
+                .object();
+        };
+        QCOMPARE(told()["reminders"].toArray(), QJsonArray{"Show euros"});
+        QVERIFY(brief(told())->prompt.contains("Show euros"));
+        QVERIFY(!job(3)["unexplained"].toBool());
+        crew->complain(3, "Too early");
+        QCOMPARE(once().size(), 1);
+        crew->drop(3);
+        QVERIFY(job(3)["unexplained"].toBool());
+        crew->complain(3, "No euros again");
+        QVERIFY(!job(3)["unexplained"].toBool());
+        QTRY_COMPARE(lesson()["from"].toList().size(), 3);
+        QVERIFY(once().isEmpty());
+        crew->split(2);
+        QCOMPARE(lesson()["from"].toList().size(), 2);
+        QCOMPARE(once().size(), 1);
+        crew->unlearn(1);
+        QVERIFY(lesson().isEmpty());
+        QCOMPARE(once().size(), 3);
+        add("four", "Write a price", "Bo", {"four.txt"});
+        crew->start();
+        settle();
+        rest();
+        QVERIFY(told()["reminders"].toArray().isEmpty());
+    }
+    void comparingPicksUpAgain() {
+        groups(1, "{'lesson':0,'title':'Prices show euros','corrections':[1,2]}");
+        write(dir->filePath("asleep"), "1");
+        mistaken();
+        QTRY_VERIFY(QFile::exists(dir->filePath("groups")));
+        crew->doze();
+        QFile::remove(dir->filePath("asleep"));
+        QFile::remove(dir->filePath("groups"));
+        QVERIFY(lesson().isEmpty());
+        crew->choose(office::practiceProject());
+        QVERIFY(crew->state()["lessons"].toMap().isEmpty());
+        crew->choose("shop");
+        QTRY_COMPARE(lesson()["title"].toString(), QString("Prices show euros"));
+        crew->split(1);
+        crew->choose(office::practiceProject());
+        crew->choose("shop");
+        crew->hire({"helper"});
+        QTest::qWait(400);
+        QCOMPARE(read(dir->filePath("groups")).count('\n'), 1);
+    }
+    void comparingOnceIsEnough() {
+        groups(1, "{}");
+        mistaken();
+        QTRY_VERIFY(QFile::exists(dir->filePath("groups")));
+        crew->hire({"helper"});
+        QVERIFY(lesson().isEmpty());
+        for (int round = 0; round < 3; ++round) {
+            crew->choose(office::practiceProject());
+            crew->choose("shop");
+            QTest::qWait(300);
+        }
+        QCOMPARE(read(dir->filePath("groups")).count('\n'), 1);
+    }
+    void answersAreNeverTrusted() {
+        const auto one = [](int lesson, const QString &title, const QJsonArray &from) {
+            return QJsonObject{
+                {"type", "repeat"}, {"lesson", lesson}, {"title", title}, {"corrections", from}};
+        };
+        const std::vector<office::Correction> loose{
+            {1, 1, "a", "x"}, {2, 1, "a", "y"}, {3, 1, "a", "z"}, {4, 1, "a", "w"}};
+        const std::vector<office::Lesson> known{{7, "a", "Old"}};
+        QCOMPARE(readRepeats({one(0, "Alone", {1}), one(0, "", {1, 2}), one(0, "Made up", {1, 9}),
+                              one(0, "Twice", {1, 1}), one(8, "No such lesson", {1}), one(7, "", {}),
+                              one(0, "Good.", {1, 2}), one(0, "Used", {2, 3}), one(7, "", {3})},
+                             loose, known),
+                 (std::vector<Repeat>{{0, "Good", {1, 2}}, {7, "", {3}}}));
+        QVERIFY(bears("not ok - Lesson 1: euros", 1) && bears("test_lesson_1_euros", 1));
+        QVERIFY(!bears("lesson 12", 1) && !bears("lessons 1", 1));
     }
     void oneJobIsntTriedTwice() {
         put("show.sh", "cat code.txt\n");

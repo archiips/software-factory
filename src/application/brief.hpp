@@ -3,7 +3,7 @@
 #include <QStringList>
 #include <optional>
 namespace live {
-enum class Role { build, review, plan, update, test };
+enum class Role { build, review, plan, update, test, group };
 struct Brief {
     Role role = Role::build;
     QByteArray prompt;

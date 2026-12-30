@@ -111,6 +111,11 @@ Item {
         function resume(id) { calls.push("resume " + id) }
         function start() { calls.push("start") }
         function check(id) { calls.push("check " + id) }
+        function explain(id, words) { calls.push("explain " + id + " " + words) }
+        function mind(id) { calls.push("mind " + id) }
+        function split(id) { calls.push("split " + id) }
+        function unlearn(id) { calls.push("unlearn " + id) }
+        function train(id) { calls.push("train " + id) }
         function redo(id, words) { calls.push(("redo " + id + " " + (words ?? "")).trim()) }
         function accept() { calls.push("accept") }
         function offer() { calls.push("offer") }
@@ -279,6 +284,38 @@ Item {
             compare(office.calls, ["redo 7 Make it blue"])
             verify(!findChild(page, "plea").visible)
             compare(page.told({ who: "You", event: "wants: Make it blue" }), "You asked: Make it blue")
+            office.calls = []
+            office.state = old
+        }
+        function test_correctionsAreRemembered() {
+            const old = office.state
+            office.calls = []
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            const from = [{ id: 1, words: "Show euros", job: "One" }, { id: 2, words: "Put euros on it", job: "Two" }]
+            const lesson = (id, stage, caught) => ({ id: id, title: "Prices show euros", stage: stage, work: 7, caught: caught, from: from })
+            const learnt = findChild(page, "learnt")
+            verify(!learnt.visible)
+            office.state = Object.assign({}, old, { lessons: { provable: true, once: [{ id: 5, words: "Shorter titles", job: "Three" }], all: [lesson(1, "told", ""), lesson(2, "making", ""), lesson(3, "checked", "2026-12-30")] } })
+            verify(learnt.visible)
+            learnt.clicked()
+            const part = name => findChild(findChild(page, "past"), name)
+            tryVerify(() => part("lesson1") !== null)
+            compare(part("standing1").text, "Every bot is reminded of this.")
+            compare(part("standing2").text, "A bot is writing a check for it.")
+            compare(part("standing3").text, "Checked on every job. Last caught 30 December.")
+            verify(part("train1").visible && part("unlearn1").visible && !part("visit1").visible)
+            verify(!part("train2").visible && !part("unlearn2").visible && part("visit2").visible)
+            verify(!part("train3").visible && !part("visit3").visible)
+            part("train1").clicked()
+            part("unlearn1").clicked()
+            part("split2").clicked()
+            part("mind5").clicked()
+            compare(office.calls, ["train 1", "unlearn 1", "split 2", "mind 5"])
+            office.state = Object.assign({}, old, { lessons: { provable: false, once: [], all: [lesson(1, "told", "")] } })
+            verify(!part("train1").visible && part("unlearn1").visible)
+            verify(part("about").text.startsWith("This project has no tests"))
+            part("done").clicked()
+            verify(!findChild(page, "past").visible)
             office.calls = []
             office.state = old
         }

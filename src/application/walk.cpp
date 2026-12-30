@@ -13,6 +13,8 @@ QStringList shownBy(const Tried &one) {
 Walk::Walk(Journey where, Limits most) : journey(std::move(where)), limits(most) {
     clock.setSingleShot(true);
     connect(&clock, &QTimer::timeout, this, [this] {
+        if (browser && browser->waking())
+            return clock.start(journey.warmup);
         fault = true;
         end(Result::error, "The project started but never got ready, so it was stopped.");
     });
@@ -80,8 +82,10 @@ void Walk::serve() {
         ++page;
         next();
     });
-    connect(browser.get(), &Browser::died, this,
-            [this] { end(Result::error, "The browser stopped before it was done."); });
+    connect(browser.get(), &Browser::died, this, [this] {
+        end(Result::error, browser->waking() ? "The browser didn't open, so nothing was tried."
+                                             : "The browser stopped before it was done.");
+    });
     browser->start(port);
 }
 void Walk::boot(int port) {

@@ -3,6 +3,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTcpServer>
+#include <csignal>
+#include <utility>
 using namespace live;
 using policy::Result;
 class WalkTest final : public QObject {
@@ -23,6 +25,16 @@ class WalkTest final : public QObject {
         QVERIFY(QDir().mkpath(QFileInfo(repo + "/" + name).path()));
         QFile f(repo + "/" + name);
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+    }
+    std::shared_ptr<Chrome> freeze() {
+        const auto usual = std::exchange(chrome, std::make_shared<Chrome>());
+        bool answered = false;
+        chrome->send({{"method", "Browser.getVersion"}}, [&](const QJsonObject &) { answered = true; });
+        if (!QTest::qWaitFor([&] { return answered; }, 60000))
+            QTest::qFail("The browser never started", __FILE__, __LINE__);
+        else if (::kill(static_cast<pid_t>(chrome->pid()), SIGSTOP) != 0)
+            QTest::qFail("The browser couldn't be frozen", __FILE__, __LINE__);
+        return usual;
     }
     void go(int warmup = 60000, int patience = 5000) {
         git({"add", "-A"});
@@ -104,6 +116,18 @@ class WalkTest final : public QObject {
         row("type \"Ada\" into \"Name\"", true);
         row("choose \"Large\" in \"Size\"", true);
         row("press Enter", true);
+        row("post {\"title\": \"Emma to be\"} to /books", true);
+        row("PUT [1, 2] to /books/1", true);
+        row("delete /books/1", true);
+        row("post {title: Emma} to /books", false);
+        row("post Emma to /books", false);
+        row("delete books", false);
+        row("post {} to https:/"
+            "/evil.example",
+            false);
+        row("delete /"
+            "/evil.example",
+            false);
         row("see \"Hello\"", true);
         row("don't see \"Error\"", true);
         row("open https:/"
@@ -386,6 +410,40 @@ class WalkTest final : public QObject {
         QCOMPARE(int(walk->tried()[1].result), int(Result::pass));
         QCOMPARE(int(walk->tried()[0].result), int(Result::fail));
     }
+    void anApiCanBeSentThings() {
+        serve(
+            "<h1>Shelf</h1><script>setInterval(() => { document.body.innerHTML = 'Mine' }, 20)</script>",
+            "    def answer(self, code, value):\n"
+            "        self.send_response(code)\n"
+            "        self.send_header('content-security-policy', \"default-src 'none'\")\n"
+            "        self.end_headers()\n"
+            "        self.wfile.write(json.dumps(value).encode())\n"
+            "    def do_POST(self):\n"
+            "        if self.path == '/crash': return self.answer(500, {})\n"
+            "        sent = json.loads(self.rfile.read(int(self.headers['content-length'])))\n"
+            "        if self.headers['content-type'] != 'application/json': return self.answer(415, "
+            "{})\n"
+            "        if not sent.get('title'): return self.answer(400, {'error': 'It needs a title'})\n"
+            "        books.append(sent['title'])\n"
+            "        self.answer(201, {'title': sent['title'], 'books': len(books)})\n"
+            "    def do_DELETE(self):\n"
+            "        books.pop()\n"
+            "        self.answer(200, {'books': len(books)})\n"
+            "books = []\n"
+            "import json\n");
+        put(".factory/features/a.md",
+            page("- post {\"title\": \"Emma to be\"} to /books\n- see \"Answered 201\"\n"
+                 "- see \"title: Emma to be\"\n- post {\"title\": \"\"} to /books\n"
+                 "- see \"Answered 400\"\n- see \"It needs a title\"\n- don't see \"Emma\"\n"
+                 "- delete /books/1\n- see \"books: 0\"\n- open /\n- see \"Mine\"\n",
+                 "Books"));
+        put(".factory/features/b.md", page("- post {} to /crash\n- see \"Answered\"\n", "Crash"));
+        go();
+        QVERIFY2(walk->tried()[0].result == Result::pass, qPrintable(story()));
+        QVERIFY(walk->tried()[0].complaints.isEmpty());
+        QCOMPARE(walk->tried()[1].result, Result::fail);
+        QCOMPARE(walk->tried()[1].note, QString("The project answered with error 500."));
+    }
     void whatThePageShowsIsKept() {
         serve(shop());
         put(".factory/features/a.md",
@@ -400,6 +458,20 @@ class WalkTest final : public QObject {
         QVERIFY(entries("click").contains("Say hello") && entries("click").contains("Open card"));
         QVERIFY(entries("type").contains("\"has\":\"Ada\""));
         QVERIFY(entries("choose").contains("Large"));
+    }
+    void aFrozenBrowserIsntTheProjectsFault() {
+        serve("Hi");
+        put(".factory/features/a.md", page("- open /\n- see \"Hi\"\n"));
+        const auto usual = freeze();
+        go(3000);
+        auto frozen = std::exchange(chrome, usual);
+        QVERIFY2(walk->result() == Result::pass, qPrintable(story()));
+        QVERIFY(!frozen->alive());
+        QElapsedTimer clock;
+        frozen.reset();
+        clock.start();
+        walk.reset();
+        QVERIFY2(clock.elapsed() < 8000, qPrintable(QString::number(clock.elapsed())));
     }
     void neverReadyIsNeverAPass() {
         put(".factory/project.json", R"({"start":"echo warming up; sleep 60"})");

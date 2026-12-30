@@ -203,6 +203,7 @@ void Crew::scouted() {
     learn();
     if (chief.waiting && !settling(hired()))
         talk(chief.planning);
+    ponder(project);
     pump();
 }
 void Crew::hire(const QStringList &chosen) {
@@ -229,6 +230,8 @@ void Crew::dismissed(const QString &maker) {
         chief.waiting = false;
         hitch = why;
     }
+    if (musing.maker == maker && musing.where == project)
+        musing.errand.reset();
     std::vector<office::Finding> cut;
     std::erase_if(reviews, [&](const auto &entry) {
         const auto *w = find(entry.first);

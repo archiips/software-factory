@@ -49,11 +49,12 @@ std::optional<Brief> brief(const QJsonObject &task) {
     const auto asked = task["ask"].toString();
     const bool works = asked.isEmpty();
     Brief brief;
-    brief.role = works               ? Role::build
-                 : asked == "review" ? Role::review
-                 : asked == "plan"   ? Role::plan
-                 : asked == "test"   ? Role::test
-                                     : Role::update;
+    brief.role = works                ? Role::build
+                 : asked == "review"  ? Role::review
+                 : asked == "plan"    ? Role::plan
+                 : asked == "test"    ? Role::test
+                 : asked == "repeats" ? Role::group
+                                      : Role::update;
     brief.model = task["model"].toString();
     brief.effort = task["effort"].toString();
     if (works) {
@@ -87,6 +88,11 @@ std::optional<Brief> brief(const QJsonObject &task) {
                  : QByteArray("The person looked at the work and asked for something else. Do "
                               "it. Where it disagrees with the task, their latest words win. "
                               "Keep everything else as it is.\n")) +
+            (task["reminders"].toArray().isEmpty()
+                 ? QByteArray()
+                 : QByteArray("The person has corrected these mistakes in this project before. Don't "
+                              "make them again, and don't touch anything else because of them:\n") +
+                       text(task["reminders"])) +
             (task["fixes"].toArray().isEmpty()
                  ? QByteArray()
                  : QByteArray("This job came back because of the problems listed in it. Fix every one. "
@@ -125,6 +131,12 @@ std::optional<Brief> brief(const QJsonObject &task) {
             "note "
             "is all the other bot gets, so say what is missing.\n\nQuestions:\n" +
             text(task["questions"]) + "\nChange:\n" + text(task["change"]);
+        if (const auto old = task["reminders"].toArray(); !old.isEmpty())
+            brief.prompt +=
+                "\nThe person has corrected these mistakes in this project before. If the change makes "
+                "one again, say not met on the question it fits best, and name it. Otherwise ignore "
+                "them.\n" +
+                text(old);
         if (const auto wishes = task["wishes"].toArray(); !wishes.isEmpty())
             brief.prompt +=
                 "\nAfter seeing earlier work, the person asked for this too. It is part of the job, and "
@@ -207,6 +219,22 @@ std::optional<Brief> brief(const QJsonObject &task) {
                                                   {"effort", among(efforts)},
                                                   {"why", words}}))}});
         brief.effort = "medium";
+    } else if (asked == "repeats") {
+        brief.prompt =
+            "A person corrected work that bots did. Find the corrections that point at the same "
+            "mistake, so it can be prevented.\n" +
+            manners +
+            "Two corrections are the same mistake only if one check could catch both. Sharing a page or "
+            "a topic isn't enough. Most corrections stand alone, so leave those out. An empty list is a "
+            "fine answer.\nFor each repeat, corrections lists the ids. If it matches a known lesson, "
+            "give that lesson's number, and one correction is enough. Otherwise lesson is 0, and it "
+            "needs at least two. title is one short sentence that says what is always wanted, like "
+            "\"Prices always show the currency\". Use each correction once.\n\nCorrections:\n" +
+            text(task["corrections"]) + "\nKnown lessons:\n" + text(task["lessons"]);
+        brief.shape = shape(
+            {{"repeats",
+              list(shape({{"lesson", number}, {"title", words}, {"corrections", list(number)}}))}});
+        brief.effort = "low";
     } else if (asked == "test") {
         const bool last = task["last"].toBool();
         const bool tool = task["tool"].toBool();
@@ -239,7 +267,11 @@ std::optional<Brief> brief(const QJsonObject &task) {
                     "specific."
                   : "Copy names exactly from the screens below. Start each try with open, or with use a "
                     "phone screen and then open. End it with what the user should see. see looks for "
-                    "that text anywhere on the page, so make it specific.") +
+                    "that text anywhere on the page, so make it specific. If the project is an API, a "
+                    "try "
+                    "can start with post, put, patch or delete. After one, see looks at the answer, "
+                    "which starts with \"Answered\" and its number, and shows JSON without its quotes, "
+                    "like title: Emma.") +
             "\n\nJob:\n" +
             text(!jobs.isEmpty() ? QJsonValue(jobs)
                                  : QJsonObject{{"title", task["title"]},

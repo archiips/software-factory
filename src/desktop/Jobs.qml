@@ -26,11 +26,16 @@ FocusScope {
     property bool asking: false
     property int wishing: 0
     readonly property bool wishful: !!job && !!job.maker && job.phase === 3 && (job.ending === 1 && job.standing !== "checking" || job.ending === 2)
-    readonly property bool wording: wishful && wishing === job.id
+    readonly property bool wording: (wishful || job?.unexplained === true) && wishing === job.id
+    property bool recalling: false
+    readonly property int learnt: (state.lessons?.all?.length ?? 0) + (state.lessons?.once?.length ?? 0)
     function send(words: string): void {
         if (!words.trim())
             return
-        jobs.redo(job.id, words)
+        if (wishful)
+            jobs.redo(job.id, words)
+        else
+            jobs.explain(job.id, words)
         wishing = 0
     }
     property bool hiring: false
@@ -146,6 +151,10 @@ FocusScope {
             return entry.who + ": " + entry.event.slice(6)
         if (entry.event.startsWith("wants: "))
             return "You asked: " + entry.event.slice(7)
+        if (entry.event.startsWith("why: "))
+            return "You said: " + entry.event.slice(5)
+        if (entry.event.startsWith("caught: "))
+            return "Caught a mistake you corrected before: " + entry.event.slice(8)
         if (entry.event.startsWith("held: "))
             return entry.who + " paused. " + entry.event.slice(6)
         if (entry.event.startsWith("worked with "))
@@ -169,7 +178,8 @@ FocusScope {
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
         Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
         Link { id: hire; objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && page.makers.length > 0; enabled: !page.jobs.busy; text: page.project.maker ? "Change" : "Choose who works here"; Accessible.name: "Choose who works here"; onClicked: { page.wanted = ""; page.hiring = true } }
-        Link { objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
+        Link { id: deliver; objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
+        Link { objectName: "learnt"; x: deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Corrections"; Accessible.name: "What you've corrected"; onClicked: page.recalling = true }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 40
@@ -420,10 +430,10 @@ FocusScope {
                 anchors.bottomMargin: 20
                 spacing: 8
                 visible: page.wording
-                Field { id: plea; objectName: "plea"; width: parent.width; maximumLength: 400; placeholderText: "What should be different?"; onVisibleChanged: if (!visible) clear(); onAccepted: page.send(text); Keys.onEscapePressed: page.wishing = 0 }
+                Field { id: plea; objectName: "plea"; width: parent.width; maximumLength: 400; placeholderText: page.wishful ? "What should be different?" : "What was wrong with it?"; onVisibleChanged: if (!visible) clear(); onAccepted: page.send(text); Keys.onEscapePressed: page.wishing = 0 }
                 Row {
                     spacing: 8
-                    Pill { objectName: "sendWish"; height: 36; primary: true; enabled: !page.jobs.busy && plea.text.trim() !== ""; text: "Send back"; onClicked: page.send(plea.text) }
+                    Pill { objectName: "sendWish"; height: 36; primary: true; enabled: !page.jobs.busy && plea.text.trim() !== ""; text: page.wishful ? "Send back" : "Save"; onClicked: page.send(plea.text) }
                     Pill { objectName: "neverMind"; height: 36; text: "Never mind"; onClicked: page.wishing = 0 }
                 }
             }
@@ -466,6 +476,7 @@ FocusScope {
                     }
                 }
                 Pill { objectName: "reword"; height: 36; visible: page.wishful; enabled: !page.jobs.busy; text: "Ask for a change"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
+                Pill { objectName: "explain"; height: 36; visible: page.job?.unexplained === true; enabled: !page.jobs.busy; text: "Say what was wrong"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
                 Pill { objectName: "drop"; height: 36; visible: !!page.job && page.job.phase !== 1 && page.job.ending !== 7 && !page.over(page.job); enabled: !page.jobs.busy; text: "Leave out"; onClicked: page.jobs.drop(page.job.id) }
             }
         }
@@ -483,6 +494,18 @@ FocusScope {
             onClosed: { page.adding = false; list.forceActiveFocus() }
         }
         onLoaded: (item as Item).forceActiveFocus()
+    }
+    Sheet {
+        id: past
+        objectName: "past"
+        anchors.fill: parent
+        shown: page.recalling
+        onDismissed: { page.recalling = false; list.forceActiveFocus() }
+        source: Lessons {
+            jobs: page.jobs
+            onClosed: past.dismissed()
+            onVisited: job => { page.chosen = job; past.dismissed() }
+        }
     }
     Sheet {
         id: sheet

@@ -4,6 +4,10 @@
 #include <QObject>
 #include <memory>
 namespace live {
+struct Past {
+    QString commit;
+    QStringList overlay;
+};
 struct Subject {
     Outing order;
     QString base;
@@ -15,6 +19,8 @@ struct Subject {
     bool tests = true;
     bool album = true;
     std::shared_ptr<Chrome> chrome{};
+    int lesson = 0;
+    std::vector<Past> pasts{};
 };
 struct Marks {
     policy::Result result = policy::Result::missing;
@@ -31,7 +37,7 @@ struct Tryout {
 QStringList testFiles(const QStringList &files);
 class Exam final : public QObject {
     Q_OBJECT
-    enum class Stage { install, change, before, again, unfixed } stage = Stage::change;
+    enum class Stage { install, change, before, again, unfixed, past } stage = Stage::change;
     Subject subject;
     Limits limits;
     std::unique_ptr<Cell> cell;
@@ -52,6 +58,9 @@ class Exam final : public QObject {
     void posed();
     std::vector<Tried> changed() const;
     void begin();
+    size_t back = 0;
+    size_t caught = 0;
+    void relive();
     void run(Stage, const Outing &);
     void heard();
     void end(policy::Result, const QString &note);

@@ -1,0 +1,97 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+
+FocusScope {
+    id: page
+    required property var jobs
+    readonly property var lessons: jobs.state.lessons?.all ?? []
+    readonly property var once: jobs.state.lessons?.once ?? []
+    readonly property bool provable: jobs.state.lessons?.provable === true
+    signal closed
+    signal visited(int job)
+    implicitHeight: 460
+    Accessible.role: Accessible.Dialog
+    Accessible.name: "What you've corrected"
+    function standing(lesson: var): string {
+        if (lesson.stage === "checked")
+            return lesson.caught ? "Checked on every job. Last caught " + new Date(lesson.caught + "T12:00").toLocaleDateString(Qt.locale("en_US"), "d MMMM") + "." : "Checked on every job."
+        if (lesson.stage === "making")
+            return "A bot is writing a check for it."
+        return "Every bot is reminded of this."
+    }
+    Theme { id: theme }
+    Column {
+        id: top
+        width: parent.width
+        spacing: 6
+        Copy { title: true; font.pixelSize: 26; text: "What you've corrected" }
+        Copy { objectName: "about"; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.jobs.state.trouble || (page.provable ? "A check stops the same mistake for good." : "This project has no tests the app can run, so bots only get reminders.") }
+    }
+    Flickable {
+        id: scroll
+        y: top.height + 16
+        width: parent.width
+        height: choices.y - y - 14
+        clip: true
+        contentHeight: all.height
+        boundsBehavior: Flickable.StopAtBounds
+        Column {
+            id: all
+            width: scroll.width
+            spacing: 12
+            Repeater {
+                model: page.lessons
+                Rectangle {
+                    id: card
+                    required property var modelData
+                    width: all.width
+                    height: inside.height + 28
+                    radius: 14
+                    color: theme.page
+                    Column {
+                        id: inside
+                        x: 14
+                        y: 14
+                        width: parent.width - 28
+                        spacing: 6
+                        Copy { objectName: "lesson" + card.modelData.id; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: card.modelData.title }
+                        Copy { objectName: "standing" + card.modelData.id; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.standing(card.modelData) }
+                        Repeater {
+                            model: card.modelData.stage === "told" ? card.modelData.from : []
+                            Item {
+                                id: example
+                                required property var modelData
+                                width: inside.width
+                                height: Math.max(words.height, 22)
+                                Copy { id: words; width: parent.width - (apart.visible ? apart.width + 12 : 0); wrapMode: Text.WordWrap; font.pixelSize: 13; text: "\u201c" + example.modelData.words + "\u201d" }
+                                Link { id: apart; objectName: "split" + example.modelData.id; y: -4; anchors.right: parent.right; visible: card.modelData.from.length > 1; enabled: !page.jobs.busy; text: "Not the same"; onClicked: page.jobs.split(example.modelData.id) }
+                            }
+                        }
+                        Row {
+                            topPadding: 4
+                            spacing: 8
+                            visible: card.modelData.stage !== "checked"
+                            Pill { objectName: "train" + card.modelData.id; height: 36; visible: card.modelData.stage === "told" && page.provable; enabled: !page.jobs.busy; primary: true; text: "Make a check"; onClicked: page.jobs.train(card.modelData.id) }
+                            Pill { objectName: "visit" + card.modelData.id; height: 36; visible: card.modelData.stage === "making"; text: "See the job"; onClicked: page.visited(card.modelData.work) }
+                            Pill { objectName: "unlearn" + card.modelData.id; height: 36; visible: card.modelData.stage === "told"; enabled: !page.jobs.busy; text: "Forget it"; onClicked: page.jobs.unlearn(card.modelData.id) }
+                        }
+                    }
+                }
+            }
+            Copy { objectName: "onceTitle"; visible: page.once.length > 0; font.weight: Font.Medium; text: page.lessons.length ? "Said once" : "Said so far" }
+            Repeater {
+                model: page.once
+                Item {
+                    id: single
+                    required property var modelData
+                    width: all.width
+                    height: Math.max(said.height, 22)
+                    Copy { id: said; width: parent.width - keep.width - 12; wrapMode: Text.WordWrap; font.pixelSize: 13; text: single.modelData.words }
+                    Link { id: keep; objectName: "mind" + single.modelData.id; y: -4; anchors.right: parent.right; enabled: !page.jobs.busy; text: "Always remember"; onClicked: page.jobs.mind(single.modelData.id) }
+                }
+            }
+        }
+    }
+    Pill { id: choices; objectName: "done"; anchors.bottom: parent.bottom; focus: true; text: "Close"; onClicked: page.closed() }
+}

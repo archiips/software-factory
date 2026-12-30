@@ -9,6 +9,7 @@
 namespace live {
 namespace {
 constexpr int pause = 150;
+constexpr int slowest = 20000;
 constexpr int phone = 390;
 const QString nowhere = "http:"
                         "//127.0.0.1:9";
@@ -104,59 +105,62 @@ Chrome::Chrome() {
     env.insert("PATH", "/usr/bin:/bin");
     env.insert("HOME", profile.path());
     env.insert("TMPDIR", profile.path());
-    process.setProcessEnvironment(env);
-    process.setChildProcessModifier([] { ::setpgid(0, 0); });
-    connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
-        heard += process.readAllStandardOutput();
+    process->setProcessEnvironment(env);
+    process->setChildProcessModifier([] { ::setpgid(0, 0); });
+    connect(process.get(), &QProcess::readyReadStandardOutput, this, [this] {
+        heard += process->readAllStandardOutput();
         for (qsizetype end = heard.indexOf('\0'); end >= 0; end = heard.indexOf('\0')) {
             const auto message = QJsonDocument::fromJson(heard.left(end)).object();
             heard.remove(0, end + 1);
             hear(message);
         }
         if (heard.size() > most)
-            process.kill();
+            process->kill();
     });
-    connect(&process, &QProcess::finished, this, &Chrome::gone);
-    connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(process.get(), &QProcess::finished, this, &Chrome::gone);
+    connect(process.get(), &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             gone();
     });
-    process.start("/bin/sh",
-                  {"-c",
-                   "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1",
-                   "browser",
-                   Browser::find(),
-                   "--headless=new",
-                   "--remote-debugging-pipe",
-                   "--user-data-dir=" + profile.path() + "/data",
-                   "--no-first-run",
-                   "--no-default-browser-check",
-                   "--disable-gpu",
-                   "--disable-breakpad",
-                   "--disable-crash-reporter",
-                   "--use-mock-keychain",
-                   "--password-store=basic",
-                   "--disable-background-networking",
-                   "--disable-component-update",
-                   "--disable-sync",
-                   "--disable-extensions",
-                   "--mute-audio",
-                   "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                   "--proxy-server=" + nowhere,
-                   "--proxy-bypass-list=<-loopback>",
-                   "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1",
-                   "--window-size=1280,800",
-                   "about:blank"});
+    process->start("/bin/sh",
+                   {"-c",
+                    "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1",
+                    "browser",
+                    Browser::find(),
+                    "--headless=new",
+                    "--remote-debugging-pipe",
+                    "--user-data-dir=" + profile.path() + "/data",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--disable-gpu",
+                    "--disable-breakpad",
+                    "--disable-crash-reporter",
+                    "--use-mock-keychain",
+                    "--password-store=basic",
+                    "--disable-background-networking",
+                    "--disable-component-update",
+                    "--disable-sync",
+                    "--disable-extensions",
+                    "--mute-audio",
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                    "--proxy-server=" + nowhere,
+                    "--proxy-bypass-list=<-loopback>",
+                    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1",
+                    "--window-size=1280,800",
+                    "about:blank"});
 }
 Chrome::~Chrome() {
     dead = true;
-    process.disconnect(this);
-    if (process.state() == QProcess::NotRunning)
+    process->disconnect(this);
+    if (process->state() == QProcess::NotRunning)
         return;
-    const auto family = static_cast<pid_t>(process.processId());
+    const auto family = static_cast<pid_t>(process->processId());
     if (family > 1)
         ::kill(-family, SIGKILL);
-    process.waitForFinished(1500);
+    if (process->waitForFinished(1500))
+        return;
+    auto *late = process.release();
+    connect(late, &QProcess::finished, late, &QObject::deleteLater);
 }
 void Chrome::gone() {
     if (dead)
@@ -171,7 +175,7 @@ int Chrome::send(QJsonObject message, Then then) {
     message["id"] = ++last;
     if (then)
         waiting[last] = std::move(then);
-    process.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\0');
+    process->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\0');
     return last;
 }
 void Chrome::forget(const std::set<int> &asked) {
@@ -190,7 +194,7 @@ void Chrome::hear(const QJsonObject &message) {
 Browser::Browser(int patience, std::shared_ptr<Chrome> with)
     : chrome(std::move(with)), tries(patience / pause) {
     timeout.setSingleShot(true);
-    connect(&timeout, &QTimer::timeout, this, [this] { done(false, "The page took too long."); });
+    connect(&timeout, &QTimer::timeout, this, &Browser::overdue);
 }
 Browser::~Browser() {
     if (!chrome)
@@ -205,6 +209,10 @@ Browser::~Browser() {
 void Browser::start(int port) {
     host = "localhost:" + QString::number(port);
     origin = "http://" + host;
+    attach();
+    fresh();
+}
+void Browser::attach() {
     if (!chrome || !chrome->alive())
         chrome = std::make_shared<Chrome>();
     connect(chrome.get(), &Chrome::told, this, &Browser::hear);
@@ -212,6 +220,18 @@ void Browser::start(int port) {
         timeout.stop();
         emit died();
     });
+}
+void Browser::overdue() {
+    if (!opening)
+        return done(false, "The page took too long.");
+    chrome->giveUp();
+    if (replaced)
+        return emit died();
+    replaced = true;
+    chrome->disconnect(this);
+    chrome->forget(asked);
+    context.clear();
+    attach();
     fresh();
 }
 void Browser::send(const QString &method, const QJsonObject &params, Then then) {
@@ -252,6 +272,8 @@ void Browser::hear(const QJsonObject &message) {
 }
 void Browser::fresh() {
     ++turn;
+    opening = true;
+    timeout.start(slowest);
     small = false;
     loading = false;
     errors.clear();
@@ -273,8 +295,11 @@ void Browser::fresh() {
                            [this](const QJsonObject &joined) {
                                session = joined["sessionId"].toString();
                                send("Page.enable", {}, {});
-                               send("Runtime.enable", {},
-                                    [this](const QJsonObject &) { emit opened(); });
+                               send("Runtime.enable", {}, [this](const QJsonObject &) {
+                                   opening = false;
+                                   timeout.stop();
+                                   emit opened();
+                               });
                            });
                   });
          });
@@ -300,6 +325,7 @@ void Browser::ask(const QString &script, const QJsonArray &args, const Then &the
                   {{"functionDeclaration", script},
                    {"executionContextId", place},
                    {"arguments", values},
+                   {"awaitPromise", true},
                    {"returnByValue", true}},
                   [reply](const QJsonObject &said) {
                       (*reply)(said["result"].toObject()["value"].toObject());
@@ -408,13 +434,15 @@ void Browser::look(const Act &act, int left, int mine) {
 }
 void Browser::act(const Act &act) {
     const int mine = ++turn;
-    timeout.start(20000);
+    timeout.start(slowest);
     if (act.kind == Act::press)
         return press(act.what, [this, mine](const QJsonObject &) { rest(tries, mine); });
     if (act.kind == Act::phone)
         return shrink();
     if (act.kind == Act::fits)
         return measure(tries, mine);
+    if (act.kind == Act::call)
+        return call(act, mine);
     if (act.kind != Act::open)
         return look(act, tries, mine);
     if (!act.what.startsWith('/'))
@@ -426,6 +454,47 @@ void Browser::act(const Act &act) {
             return done(false, "The project didn't answer.");
         settle(mine);
     });
+}
+void Browser::call(const Act &act, int mine) {
+    const auto fine = [this, mine](const QJsonObject &went) {
+        if (mine == turn && went.contains("errorText"))
+            done(false, "The project didn't answer.");
+        return mine == turn && !went.contains("errorText");
+    };
+    send("Page.navigate", {{"url", origin + "/robots.txt"}},
+         [this, act, mine, fine](const QJsonObject &went) {
+             if (!fine(went))
+                 return;
+             ask(R"js(async function(method, path, body) {
+  try {
+    const headers = body ? { 'content-type': 'application/json' } : {}
+    const answer = await fetch(path, { method, headers, body: body || undefined })
+    let text = await answer.text()
+    try { text = JSON.stringify(JSON.parse(text), null, 2).replace(/"/g, '') } catch {}
+    return { status: answer.status, text: text.slice(0, 20000) }
+  } catch {
+    return { status: 0 }
+  }
+})js",
+                 {act.what, act.where, act.body}, [this, mine, fine](const QJsonObject &seen) {
+                     if (mine != turn)
+                         return;
+                     const int status = seen["status"].toInt();
+                     if (!status || status >= 500)
+                         return done(false, status ? "The project answered with error " +
+                                                         QString::number(status) + "."
+                                                   : "The project didn't answer.");
+                     const auto text =
+                         "Answered " + QString::number(status) + "\n" + seen["text"].toString();
+                     send("Page.navigate",
+                          {{"url", "data:text/plain;charset=utf-8;base64," +
+                                       QString::fromLatin1(text.toUtf8().toBase64())}},
+                          [this, mine, fine](const QJsonObject &shown) {
+                              if (fine(shown))
+                                  settle(mine);
+                          });
+                 });
+         });
 }
 void Browser::settle(int mine) {
     ask(R"js(function() {

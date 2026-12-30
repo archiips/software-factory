@@ -12,12 +12,13 @@ Revised 30 December 2026.
 
 | Works today | Missing |
 |---|---|
-| Chief turns a wish into jobs, and you approve the plan | Claude Code can do every job, but has only been tried with stand-ins |
-| Bots work side by side in separate copies, and one provider can take over from the other | Nothing starts the project and tries it like a user |
-| A different bot reviews the change, and the app runs the project's tests on it | The app doesn't learn from work you send back |
+| Chief turns a wish into jobs, and you approve the plan | Nothing suggests work on its own |
+| Bots work side by side in separate copies, and one provider can take over from the other | |
+| A different bot reviews the change, the app runs the project's tests, and a tester tries it like a user | Mac and phone apps can't be tried yet |
+| When you correct the same thing twice, the app reminds every bot and can turn it into a check | It misses edits you make yourself before merging |
 | The app opens a pull request and notices when you merge it | The app can't merge |
 
-Codex has done real jobs, and one was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
+Codex and Claude Code have both done, reviewed and tested real jobs in throwaway projects. One job was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
 
 ## Roadmap
 
@@ -27,7 +28,7 @@ Codex has done real jobs, and one was sent to GitHub as a pull request by hand. 
 | [02 · Agent adapters](phases/02.md) | 01 | Done |
 | [03 · Interface trials](phases/03.md) | 02 | Mostly done. Small leftovers. |
 | [04 · Original office](phases/04.md) | 03 | Mostly done. Reviews left. |
-| [05 · One team, two providers](phases/05.md) | 02, 03 | Built. A first real run with Claude Code is left. Give a project Codex, Claude Code or both |
+| [05 · One team, two providers](phases/05.md) | 02, 03 | Done. Give a project Codex, Claude Code or both |
 | [06 · Projects that prove themselves](phases/06.md) | 05 | **Now.** See each change tested in the running project, with pictures |
 | [07 · Lessons that stick](phases/07.md) | 06 | Correct a mistake twice at most |
 | [08 · Merging on earned trust](phases/08.md) | 06, 07 | Let the app merge safe work, with an Undo |

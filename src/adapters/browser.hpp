@@ -11,11 +11,12 @@ using Then = std::function<void(const QJsonObject &)>;
 class Chrome final : public QObject {
     Q_OBJECT
     QTemporaryDir profile{roomName("web")};
-    QProcess process;
+    std::unique_ptr<QProcess> process = std::make_unique<QProcess>();
     QByteArray heard;
     std::map<int, Then> waiting;
     int last = 0;
     bool dead = false;
+    bool frozen = false;
     void hear(const QJsonObject &message);
     void gone();
 
@@ -24,7 +25,13 @@ class Chrome final : public QObject {
     ~Chrome() override;
     Q_DISABLE_COPY_MOVE(Chrome)
     bool alive() const {
-        return !dead;
+        return !dead && !frozen;
+    }
+    void giveUp() {
+        frozen = true;
+    }
+    qint64 pid() const {
+        return process->processId();
     }
     int send(QJsonObject message, Then then);
     void forget(const std::set<int> &asked);
@@ -47,9 +54,14 @@ class Browser final : public QObject {
     int tries;
     bool small = false;
     bool loading = false;
+    bool opening = false;
+    bool replaced = false;
+    void attach();
+    void overdue();
     void send(const QString &method, const QJsonObject &params, Then then);
     void hear(const QJsonObject &message);
     void ask(const QString &script, const QJsonArray &args, const Then &then);
+    void call(const Act &, int mine);
     void settle(int mine);
     void rest(int left, int mine);
     void shrink();
@@ -69,6 +81,9 @@ class Browser final : public QObject {
     void act(const Act &);
     void snap();
     void read();
+    bool waking() const {
+        return opening;
+    }
     QStringList complaints() const {
         return errors;
     }

@@ -116,6 +116,9 @@ class HandsTest final : public QObject {
         both("planned", plan, {{"outcome", "Hours"}, {"bounds", "None"}, {"jobs", QJsonArray{}}});
         both("reported", {{"ask", "update"}},
              {{"claims", QJsonArray{QJsonObject{{"text", "Fine"}, {"job", 1}}}}});
+        both("grouped", {{"ask", "repeats"}},
+             {{"repeats", QJsonArray{QJsonObject{
+                              {"lesson", 0}, {"title", "Euros"}, {"corrections", QJsonArray{1, 2}}}}}});
         both("wrong shape", job(), {{"summary", "I forgot to say"}}, 1, "unclear");
         both("wrong list", review, {{"findings", "none"}}, 1, "unclear");
         both("no answer", job(), {}, 1, "unclear");
@@ -173,8 +176,8 @@ class HandsTest final : public QObject {
         QVERIFY(std::ranges::all_of(first.frames, [](const auto &f) { return f["kind"] != "missing"; }));
     }
     void sameQuestion() {
-        for (const auto &task :
-             {job(), QJsonObject{{"ask", "review"}}, QJsonObject{{"ask", "update"}}}) {
+        for (const auto &task : {job(), QJsonObject{{"ask", "review"}}, QJsonObject{{"ask", "update"}},
+                                 QJsonObject{{"ask", "repeats"}}}) {
             ask("codex", task, {}, 0);
             auto first = read("asked");
             const auto ending = codex().order(*brief(task), {"/w", "/s", "/s/f"}).ending;

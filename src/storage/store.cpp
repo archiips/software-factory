@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 12);
+            require(v >= 0 && v <= 13);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -183,6 +183,22 @@ Store::Store(const QString &path)
                     "NEW.maker<>OLD.maker AND (OLD.phase<>2 OR OLD.maker='' OR NEW.maker='') BEGIN "
                     "SELECT RAISE(ABORT,'immutable'); END");
                 sql("PRAGMA user_version=12");
+            }
+            if (v < 13) {
+                sql("CREATE TABLE lessons(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT NOT NULL,"
+                    "title TEXT NOT NULL,work INTEGER NOT NULL DEFAULT 0,caught TEXT NOT NULL DEFAULT "
+                    "'',dropped INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL)");
+                sql("CREATE TABLE corrections(id INTEGER PRIMARY KEY AUTOINCREMENT,work INTEGER NOT "
+                    "NULL REFERENCES works(id),project TEXT NOT NULL,words TEXT NOT NULL,source TEXT "
+                    "NOT NULL,files TEXT NOT NULL,lesson INTEGER NOT NULL DEFAULT 0,created TEXT NOT "
+                    "NULL)");
+                sql("CREATE TRIGGER corrected BEFORE UPDATE OF work,project,words,source,files ON "
+                    "corrections BEGIN SELECT RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER uncorrected BEFORE DELETE ON corrections BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("CREATE TRIGGER moved BEFORE UPDATE OF project,title ON lessons BEGIN SELECT "
+                    "RAISE(ABORT,'immutable'); END");
+                sql("PRAGMA user_version=13");
             }
         });
     } catch (...) {
@@ -409,6 +425,57 @@ std::vector<Note> Store::notes(int work) const {
     auto q = sql("SELECT who,event FROM lineage WHERE work=? ORDER BY id", {work});
     while (q.next())
         result.push_back({q.value(0).toString(), q.value(1).toString()});
+    return result;
+}
+int Store::correct(const Correction &c) {
+    require(c.work > 0 && !c.project.isEmpty() && !c.words.trimmed().isEmpty());
+    const auto text = [](const QString &s) { return s.isNull() ? QString("") : s; };
+    return sql("INSERT INTO corrections(work,project,words,source,files,created) "
+               "VALUES(?,?,?,?,?,datetime('now'))",
+               {c.work, c.project, c.words, text(c.commit), text(c.files.join('\n'))})
+        .lastInsertId()
+        .toInt();
+}
+void Store::file(int correction, int lesson) {
+    require(lesson <= 0 ||
+            sql("SELECT 1 FROM lessons l JOIN corrections c ON c.project=l.project WHERE l.id=? AND "
+                "c.id=?",
+                {lesson, correction})
+                .next());
+    require(sql("UPDATE corrections SET lesson=? WHERE id=?", {lesson, correction}).numRowsAffected() ==
+            1);
+}
+std::vector<Correction> Store::corrections(const QString &project) const {
+    std::vector<Correction> result;
+    auto q = sql("SELECT id,work,project,words,source,files,lesson FROM corrections WHERE project=? "
+                 "ORDER BY id",
+                 {project});
+    while (q.next())
+        result.push_back({q.value(0).toInt(), q.value(1).toInt(), q.value(2).toString(),
+                          q.value(3).toString(), q.value(4).toString(),
+                          q.value(5).toString().split('\n', Qt::SkipEmptyParts), q.value(6).toInt()});
+    return result;
+}
+int Store::teach(const Lesson &l) {
+    require(!l.project.isEmpty() && !l.title.trimmed().isEmpty());
+    return sql("INSERT INTO lessons(project,title,created) VALUES(?,?,datetime('now'))",
+               {l.project, l.title})
+        .lastInsertId()
+        .toInt();
+}
+void Store::save(const Lesson &l) {
+    require(sql("UPDATE lessons SET work=?,caught=?,dropped=? WHERE id=?",
+                {l.work, l.caught.isNull() ? QString("") : l.caught, int(l.dropped), l.id})
+                .numRowsAffected() == 1);
+}
+std::vector<Lesson> Store::lessons(const QString &project) const {
+    std::vector<Lesson> result;
+    auto q = sql("SELECT id,project,title,work,caught FROM lessons WHERE project=? AND dropped=0 "
+                 "ORDER BY id",
+                 {project});
+    while (q.next())
+        result.push_back({q.value(0).toInt(), q.value(1).toString(), q.value(2).toString(),
+                          q.value(3).toInt(), q.value(4).toString()});
     return result;
 }
 void Store::judge(std::vector<Finding> &round) {

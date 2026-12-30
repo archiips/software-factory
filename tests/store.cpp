@@ -66,8 +66,8 @@ class StorageTests : public QObject {
             QSqlQuery q(legacy);
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN guidance"));
             QVERIFY(q.exec("ALTER TABLE trials DROP COLUMN ended"));
-            for (auto table : {"findings", "lineage", "works", "receipts", "tasks", "rounds",
-                               "comparisons", "settings", "revisions", "projects"})
+            for (auto table : {"corrections", "lessons", "findings", "lineage", "works", "receipts",
+                               "tasks", "rounds", "comparisons", "settings", "revisions", "projects"})
                 QVERIFY(q.exec(QString("DROP TABLE ") + table));
             QVERIFY(q.exec("PRAGMA user_version=4"));
         }
@@ -176,10 +176,11 @@ class StorageTests : public QObject {
             QVERIFY(legacy.open());
             QSqlQuery q(legacy);
             for (auto step :
-                 {"DROP TRIGGER made", "ALTER TABLE works DROP COLUMN maker",
-                  "ALTER TABLE works DROP COLUMN model", "ALTER TABLE works DROP COLUMN effort",
-                  "DROP TABLE findings", "DROP TRIGGER agreed", "ALTER TABLE works DROP COLUMN expects",
-                  "ALTER TABLE works DROP COLUMN bug", "PRAGMA user_version=9"})
+                 {"DROP TABLE corrections", "DROP TABLE lessons", "DROP TRIGGER made",
+                  "ALTER TABLE works DROP COLUMN maker", "ALTER TABLE works DROP COLUMN model",
+                  "ALTER TABLE works DROP COLUMN effort", "DROP TABLE findings", "DROP TRIGGER agreed",
+                  "ALTER TABLE works DROP COLUMN expects", "ALTER TABLE works DROP COLUMN bug",
+                  "PRAGMA user_version=9"})
                 QVERIFY2(q.exec(step), step);
         }
         QSqlDatabase::removeDatabase("v9");
@@ -206,7 +207,7 @@ class StorageTests : public QObject {
             older.setDatabaseName(path);
             QVERIFY(older.open());
             QSqlQuery q(older);
-            for (auto step : {"DROP TRIGGER made",
+            for (auto step : {"DROP TABLE corrections", "DROP TABLE lessons", "DROP TRIGGER made",
                               "CREATE TRIGGER made BEFORE UPDATE OF maker ON works WHEN OLD.rev<>0 AND "
                               "NEW.maker<>OLD.maker BEGIN SELECT RAISE(ABORT,'immutable'); END",
                               "PRAGMA user_version=11"})
@@ -281,6 +282,48 @@ class StorageTests : public QObject {
             QVERIFY(!q.exec("UPDATE works SET expects=''"));
         }
         other = {};
+        QSqlDatabase::removeDatabase("tamper");
+    }
+    void correctionsAreKept() {
+        QTemporaryDir temp;
+        const auto path = temp.filePath("jobs.sqlite");
+        Store db(path);
+        db.enroll({"a", "Amber", "/work/amber", false});
+        db.enroll({"b", "Birch", "/work/birch", false});
+        Work w;
+        w.project = "a";
+        w.title = "Prices";
+        w.owner = "Ada";
+        w.id = db.add(w);
+        Correction c{0, w.id, "a", "Show euros", "abc", {"a.py", "b.py"}};
+        c.id = db.correct(c);
+        QCOMPARE(Store(path).corrections("a"), std::vector<Correction>{c});
+        QVERIFY(db.corrections("b").empty());
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.correct({0, w.id, "a", " "}));
+        Lesson l{0, "a", "Prices show euros"};
+        l.id = db.teach(l);
+        const int other = db.teach({0, "b", "Birch only"});
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.file(c.id, other));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.file(c.id, 99));
+        db.file(c.id, l.id);
+        QCOMPARE(db.corrections("a")[0].lesson, l.id);
+        l.work = w.id;
+        l.caught = "2026-12-30";
+        db.save(l);
+        QCOMPARE(Store(path).lessons("a"), std::vector<Lesson>{l});
+        l.dropped = true;
+        db.save(l);
+        QVERIFY(db.lessons("a").empty());
+        auto tamper = QSqlDatabase::addDatabase("QSQLITE", "tamper");
+        tamper.setDatabaseName(path);
+        QVERIFY(tamper.open());
+        {
+            QSqlQuery q(tamper);
+            QVERIFY(!q.exec("UPDATE corrections SET words='x'"));
+            QVERIFY(!q.exec("DELETE FROM corrections"));
+            QVERIFY(!q.exec("UPDATE lessons SET project='b'"));
+        }
+        tamper = {};
         QSqlDatabase::removeDatabase("tamper");
     }
     void rollback() {

@@ -37,7 +37,9 @@ const char *vocabulary(bool tool) {
     return tool ? "run add \"Buy milk\"\nsee \"text\"\ndon't see \"text\"\n"
                 : "open /page\nclick \"Button text\"\ntype \"words\" into \"Field label\"\n"
                   "choose \"Option\" in \"List label\"\npress Enter\nsee \"text\"\ndon't see \"text\"\n"
-                  "use a phone screen\nit fits the screen\n";
+                  "use a phone screen\nit fits the screen\n"
+                  "post {\"title\": \"Emma\"} to /books\nput {\"read\": true} to /books/1\n"
+                  "delete /books/1\n";
 }
 std::optional<QStringList> spelled(const QString &text) {
     QStringList all;
@@ -86,6 +88,18 @@ std::optional<Act> readAct(const QString &line) {
     if (const auto m = runs.match(text); m.hasMatch())
         return spelled(m.captured(1)) ? std::optional(Act{Act::run, m.captured(1).trimmed(), {}, text})
                                       : std::nullopt;
+    static const QRegularExpression sends("\\A(post|put|patch) ([{\\[].*[}\\]]) to (\\S+)\\z",
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression drops("\\Adelete (\\S+)\\z",
+                                          QRegularExpression::CaseInsensitiveOption);
+    if (const auto m = sends.match(text); m.hasMatch())
+        return local(m.captured(3)) && !QJsonDocument::fromJson(m.captured(2).toUtf8()).isNull()
+                   ? std::optional(
+                         Act{Act::call, m.captured(1).toUpper(), m.captured(3), text, m.captured(2)})
+                   : std::nullopt;
+    if (const auto m = drops.match(text); m.hasMatch())
+        return local(m.captured(1)) ? std::optional(Act{Act::call, "DELETE", m.captured(1), text})
+                                    : std::nullopt;
     if (text.compare("use a phone screen", Qt::CaseInsensitive) == 0)
         return Act{Act::phone, {}, {}, text};
     if (text.compare("it fits the screen", Qt::CaseInsensitive) == 0)
@@ -167,8 +181,8 @@ QString flaw(const std::vector<Act> &acts, bool tool) {
     if (tool && (acts.empty() || acts.front().kind != Act::run))
         return "The first step must run the project.";
     const auto first = std::ranges::find_if(acts, [](const Act &act) { return act.kind != Act::phone; });
-    if (!tool && (first == acts.end() || first->kind != Act::open))
-        return "The first step must open a page.";
+    if (!tool && (first == acts.end() || (first->kind != Act::open && first->kind != Act::call)))
+        return "The first step must open a page or send something.";
     if (std::ranges::none_of(
             acts, [](const Act &act) { return act.kind == Act::see || act.kind == Act::fits; }))
         return "It doesn't say what you should see.";

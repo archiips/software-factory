@@ -2,10 +2,11 @@
 #include "cell.hpp"
 namespace live {
 struct Act {
-    enum Kind { open, click, type, choose, press, see, unsee, phone, fits, run } kind = open;
+    enum Kind { open, click, type, choose, press, see, unsee, phone, fits, run, call } kind = open;
     QString what;
     QString where{};
     QString line{};
+    QString body{};
     bool operator==(const Act &) const = default;
 };
 std::optional<Act> readAct(const QString &line);

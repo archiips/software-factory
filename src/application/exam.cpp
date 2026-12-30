@@ -1,4 +1,5 @@
 #include "exam.hpp"
+#include "lessons.hpp"
 #include <QRegularExpression>
 namespace live {
 using policy::Result;
@@ -184,6 +185,18 @@ void Exam::rewalked() {
     seen.note += " It was already like that before this job.";
     emit finished();
 }
+void Exam::relive() {
+    if (subject.pasts.empty())
+        return end(Result::missing, "There's no old version left to try this check on.");
+    const auto &past = subject.pasts[back];
+    if (past.overlay.isEmpty())
+        return end(Result::missing, "Nothing checks for this mistake yet.");
+    auto earlier = subject.order;
+    earlier.commit = past.commit;
+    earlier.later = subject.order.commit;
+    earlier.overlay = past.overlay;
+    run(Stage::past, earlier);
+}
 void Exam::heard() {
     const auto seen = cell->outcome();
     const auto counted = [&] {
@@ -217,6 +230,26 @@ void Exam::heard() {
                    ? end(Result::missing,
                          "The new test passes without the fix too, so it proves nothing.")
                    : end(Result::unsure, "The tests pass, but they couldn't be tried without the fix.");
+    if (stage == Stage::past) {
+        const auto all = subject.pasts.size();
+        if (seen.how != Ran::passed && seen.how != Ran::failed)
+            return end(Result::unsure,
+                       "The tests pass, but the check couldn't be tried on the work you sent back.");
+        if (seen.how == Ran::failed && !bears(seen.tail, subject.lesson))
+            return end(Result::missing, "The tests fail on the work you sent back, but the new check "
+                                        "isn't what fails. Put \"" +
+                                            sign(subject.lesson) + "\" in its name.");
+        caught += seen.how == Ran::failed;
+        if (++back < all)
+            return relive();
+        if (!caught)
+            return end(Result::missing, "The new check passes on the work you sent back, so it doesn't "
+                                        "catch the mistake.");
+        if (caught < all)
+            return end(Result::unsure, "The new check catches " + QString::number(caught) + " of the " +
+                                           QString::number(all) + " versions you sent back.");
+        return end(Result::pass, counted() + ", and the new check catches the work you sent back.");
+    }
     first = seen;
     auto earlier = subject.order;
     earlier.commit = subject.base;
@@ -224,6 +257,8 @@ void Exam::heard() {
     case Ran::failed:
         return run(Stage::before, earlier);
     case Ran::passed: {
+        if (subject.lesson)
+            return relive();
         if (!subject.bug)
             return end(Result::pass, counted() + ".");
         const auto tests = testFiles(subject.files);

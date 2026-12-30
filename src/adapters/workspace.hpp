@@ -79,6 +79,8 @@ class Workspaces {
                     QStringList &conflicts) const;
     Refusal accept(const Space &) const;
     QString tip(const Space &) const;
+    bool pin(const QString &source, const QString &commit, const QString &name) const;
+    QStringList top(const QString &source) const;
     std::optional<std::vector<Copy>> copies(const QString &source,
                                             const std::function<bool(QString)> &wanted) const;
     Refusal purge(const QString &source, const Copy &) const;

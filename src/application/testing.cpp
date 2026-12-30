@@ -79,6 +79,10 @@ void Crew::test(Work &w) {
         return next.subject.tests ? mark(w, {}) : void();
     }
     next.subject.bug = w.bug;
+    if (const auto lesson = taught(w)) {
+        next.subject.lesson = lesson->id;
+        next.subject.pasts = pasts(*lesson, *space, files);
+    }
     next.subject.files = files;
     if (next.subject.tests)
         mark(w, {Result::running});
@@ -185,6 +189,8 @@ void Crew::examined(int id, int turn) {
         if (checks) {
             mark(*w, same ? marks : Marks{Result::stale, "The files changed while the tests ran."});
             store.note(id, "The app", "ran the tests");
+            if (same && marks.result == Result::fail)
+                recognize(*w, marks.output);
         }
         if (walks && same) {
             auto record = keep(id, seen, w->fingerprint);

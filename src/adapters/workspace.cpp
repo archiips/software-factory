@@ -356,6 +356,13 @@ Refusal Workspaces::accept(const Space &space) const {
     return git(space.source, {"merge", "--quiet", "--ff-only", space.branch}).ok ? Refusal::none
                                                                                  : Refusal::failed;
 }
+bool Workspaces::pin(const QString &source, const QString &commit, const QString &name) const {
+    return git(source, {"update-ref", "refs/factory/" + name, commit}).ok;
+}
+QStringList Workspaces::top(const QString &source) const {
+    const auto listed = git(source, {"ls-tree", "--name-only", "-z", "HEAD"});
+    return listed.ok ? entries(listed.text) : QStringList{};
+}
 QString Workspaces::tip(const Space &space) const {
     if (!ours(space))
         return {};

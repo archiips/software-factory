@@ -72,6 +72,25 @@ struct Finding {
     QString fingerprint;
     bool operator==(const Finding &) const = default;
 };
+struct Correction {
+    int id = 0;
+    int work = 0;
+    QString project;
+    QString words;
+    QString commit{};
+    QStringList files{};
+    int lesson = 0;
+    bool operator==(const Correction &) const = default;
+};
+struct Lesson {
+    int id = 0;
+    QString project;
+    QString title;
+    int work = 0;
+    QString caught{};
+    bool dropped = false;
+    bool operator==(const Lesson &) const = default;
+};
 class Store final {
     QSqlDatabase db;
     QSqlQuery sql(const QString &, QVariantList args = {}) const;
@@ -113,5 +132,11 @@ class Store final {
     std::vector<Note> notes(int work) const;
     void judge(std::vector<Finding> &);
     std::vector<Finding> findings() const;
+    int correct(const Correction &);
+    void file(int correction, int lesson);
+    std::vector<Correction> corrections(const QString &project) const;
+    int teach(const Lesson &);
+    void save(const Lesson &);
+    std::vector<Lesson> lessons(const QString &project) const;
 };
 }
