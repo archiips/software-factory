@@ -118,9 +118,9 @@ add_custom_target(package_local
   COMMAND codesign --verify --deep --strict "${CMAKE_SOURCE_DIR}/out/phase02/Factory.app"
   COMMAND "${CMAKE_COMMAND}" -E echo "${terms}"
   DEPENDS Factory VERBATIM)
-add_library(adapters STATIC src/adapters/protocol.cpp src/adapters/transport.cpp src/adapters/workspace.cpp src/adapters/courier.cpp)
+add_library(adapters STATIC src/adapters/protocol.cpp src/adapters/transport.cpp src/adapters/workspace.cpp src/adapters/courier.cpp src/adapters/vigil.cpp)
 target_include_directories(adapters PUBLIC src/adapters)
-target_link_libraries(adapters PUBLIC Qt6::Core PRIVATE Qt6::Network)
+target_link_libraries(adapters PUBLIC Qt6::Core PRIVATE Qt6::Network "-framework IOKit" "-framework CoreFoundation")
 add_executable(fake_provider tests/fake_provider.cpp)
 qt_add_executable(test_live tests/live.cpp)
 target_link_libraries(test_live PRIVATE adapters storage Qt6::Test)

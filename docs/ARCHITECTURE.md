@@ -172,7 +172,11 @@ Releasing a workspace refuses if anything is uncommitted, ignored by git or left
 
 `Crew` joins these for the Jobs screen. It saves each job in `jobs.sqlite`, starts what `dispatch` allows, and marks a job checked only for the exact fingerprint it read back. The file check confirms that changed files are readable, not empty and not half merged. The next section covers the other rules. A job that changes files it was not given cannot be combined until the operator allows them. This is found after the job ends. The folder is separate, but nothing stops a program from writing elsewhere on the Mac.
 
-Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished. The built-in practice agent contacts no provider.
+Combining merges finished branches in a new worktree and checks the result. The project only moves when the operator accepts, and only if its commit, its files, the combined files and the rules version are all unchanged. Jobs that were running when the app closed come back paused and never count as finished.
+
+`Vigil` asks macOS not to fall asleep on its own while bots work, check, plan or send, and lets go as soon as they stop. The screen can still turn off. macOS can sleep anyway, for example when the lid closes. It warns the app first, so `Crew::doze` stops every bot, saves why, and only then lets the Mac sleep. Checks that were cut off are marked as unfinished. A job that paused for a named reason, such as sleep, a usage limit or closing the app, starts again with the others when you press Continue. A job you paused yourself waits for you.
+
+The built-in practice agent contacts no provider.
 
 ## The Jobs page
 

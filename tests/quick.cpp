@@ -34,6 +34,17 @@ class Workshop final : public QObject {
     }
     Q_INVOKABLE QObject *freshJobs(const QString &pause) {
         ++number;
+        return sameJobs(pause);
+    }
+    Q_INVOKABLE void cutShort() {
+        ++number;
+        live::Crew crew(folder.filePath(QString::number(number) + ".sqlite"),
+                        folder.filePath(QString::number(number)),
+                        {QCoreApplication::applicationDirPath() + "/practice_agent", {"5000"}});
+        crew.add({{"title", "One"}, {"owner", "Ada"}, {"paths", QStringList{"one.md"}}});
+        crew.start();
+    }
+    Q_INVOKABLE QObject *sameJobs(const QString &pause) {
         auto *made =
             new live::Jobs(folder.filePath(QString::number(number) + ".sqlite"),
                            folder.filePath(QString::number(number)),

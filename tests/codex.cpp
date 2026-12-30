@@ -137,6 +137,10 @@ class CodexTest final : public Bench {
         QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"], QVariant(int(office::Phase::paused)), 30000);
         QVERIFY(crew->state()["trouble"].toString().contains("limit is used up"));
         QCOMPARE(crew->state()["flowing"], QVariant(false));
+        QVERIFY(job(1)["why"].toString().contains("limit is used up"));
+        write(dir->filePath("work"), "write");
+        crew->start();
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["phase"].toInt() == int(office::Phase::ended), 30000);
     }
     void practiceStaysPretend() {
         begin();

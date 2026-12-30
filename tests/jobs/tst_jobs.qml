@@ -116,6 +116,18 @@ Item {
             compare(part("status").text, "Done and checked")
             compare(page.job.contributors.length, 2)
         }
+        function test_continueAfterClosing() {
+            workshop.cutShort()
+            page = createTemporaryObject(screen, root, { jobs: workshop.sameJobs("0") })
+            tryCompare(part("jobs"), "count", 1, 30000)
+            compare(part("status").text, "Paused")
+            verify(part("reason").text.startsWith("The app was closed. Its files are safe."), part("reason").text)
+            compare(part("begin").text, "Continue 1 job")
+            verify(!part("seek").visible)
+            press("begin")
+            settle()
+            compare(part("status").text, "Done and checked")
+        }
         function test_shortLists() {
             open("0")
             compare(page.few(["a", "b", "c", "d", "e", "f"]), "a, b, c, d and 2 more")

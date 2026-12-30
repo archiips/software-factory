@@ -1,4 +1,5 @@
 #include "bench.hpp"
+#include <QProcess>
 class CrewTest final : public Bench {
     Q_OBJECT
   private slots:
@@ -102,6 +103,98 @@ class CrewTest final : public Bench {
         settle();
         QCOMPARE(job(1)["verdict"], QVariant(int(Verdict::verified)));
     }
+    void keepsTheMacAwakeOnlyWhileBusy() {
+        const auto held = [] {
+            QProcess pmset;
+            pmset.start("/usr/bin/pmset", {"-g", "assertions"});
+            pmset.waitForFinished(20000);
+            const auto mine = "pid " + QByteArray::number(QCoreApplication::applicationPid()) + "(";
+            for (const auto &line : pmset.readAllStandardOutput().split('\n'))
+                if (line.contains(mine) && line.contains("PreventUserIdleSystemSleep") &&
+                    line.contains("Software Factory"))
+                    return true;
+            return false;
+        };
+        open("600");
+        QVERIFY(!held());
+        add("One", "Say one", "Ada", {"one.md"});
+        QVERIFY(!held());
+        crew->start();
+        QVERIFY(crew->state()["awake"].toBool());
+        QVERIFY(held());
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["checking"].toInt(), 1, 20000);
+        QVERIFY(held());
+        settle();
+        QVERIFY(!crew->state()["awake"].toBool());
+        QVERIFY(!held());
+        crew->propose("say two", {});
+        QVERIFY(held());
+        crew->dismiss();
+        QVERIFY(!held());
+        add("Two", "Say two", "Ada", {"two.md"});
+        crew->start();
+        QVERIFY(held());
+        crew->halt();
+        QVERIFY(!held());
+    }
+    void sleepPausesAndSaysWhy() {
+        open("600");
+        add("One", "Say one", "Ada", {"one.md"});
+        add("Two", "Say two", "Bo", {"two.md"});
+        add("Three", "Reword one", "Cleo", {"one.md"});
+        crew->start();
+        QTRY_VERIFY(!job(1)["steps"].toStringList().isEmpty());
+        crew->pause(2);
+        crew->doze();
+        QCOMPARE(crew->state()["running"], QVariant(0));
+        QCOMPARE(crew->state()["awake"], QVariant(false));
+        QCOMPARE(crew->state()["flowing"], QVariant(false));
+        QCOMPARE(crew->state()["held"], QVariant(1));
+        QVERIFY(trouble().contains("went to sleep"));
+        QCOMPARE(job(1)["why"], QVariant("The Mac went to sleep."));
+        QCOMPARE(standing(1), QString("held"));
+        QCOMPARE(standing(2), QString("paused"));
+        QCOMPARE(phase(3), int(Phase::queued));
+        QTest::qWait(1500);
+        QCOMPARE(crew->state()["running"], QVariant(0));
+        open();
+        QCOMPARE(job(1)["why"], QVariant("The Mac went to sleep."));
+        crew->start();
+        settle();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(standing(2), QString("paused"));
+        QCOMPARE(standing(3), QString("done"));
+    }
+    void sleepCutsChecksAndPlansShort() {
+        open("600");
+        add("One", "Say one", "Ada", {"one.md"});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["checking"].toInt(), 1, 20000);
+        crew->propose("say two", {});
+        crew->doze();
+        QCOMPARE(crew->state()["checking"], QVariant(0));
+        QCOMPARE(standing(1), QString("unchecked"));
+        QVERIFY(!job(1)["ready"].toBool());
+        const auto plan = crew->state()["plan"].toMap();
+        QCOMPARE(plan["thinking"], QVariant(false));
+        QCOMPARE(plan["goal"], QVariant("say two"));
+        QVERIFY(plan["trouble"].toString().contains("went to sleep"));
+        crew->check(1);
+        settle();
+        QCOMPARE(standing(1), QString("done"));
+        crew->doze();
+        QCOMPARE(trouble(), QString());
+    }
+    void slowBotsArePausedWithAReason() {
+        crew = std::make_unique<Crew>(
+            dir->filePath("jobs.sqlite"), dir->filePath("root"),
+            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {"5000"}, true, 700});
+        add("One", "Say one", "Ada", {"one.md"});
+        crew->start();
+        settle();
+        QCOMPARE(phase(1), int(Phase::paused));
+        QCOMPARE(job(1)["why"], QVariant("It took too long, so it was paused."));
+    }
     void crashIsUnknown() {
         add("One", "Say one", "Ada", {"one.md"});
         {
@@ -114,6 +207,10 @@ class CrewTest final : public Bench {
         open();
         QCOMPARE(phase(1), int(Phase::paused));
         QCOMPARE(ending(1), int(Ending::unknown));
+        QCOMPARE(job(1)["why"], QVariant("The app closed before it finished."));
+        crew->start();
+        settle();
+        QCOMPARE(standing(1), QString("done"));
     }
     void failureIsNeverReady() {
         add("Hard one", "Try, then give up", "Ada", {"one.md"});

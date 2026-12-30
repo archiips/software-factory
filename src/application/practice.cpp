@@ -206,6 +206,7 @@ int report(const QJsonObject &task, int wait) {
         {"lost", "%1 stopped before reporting back."},
         {"failed", "%1 couldn't do this one."},
         {"paused", "%1 is paused."},
+        {"held", "%1 was cut short and is ready to continue."},
         {"working", "%1 is working on it now."},
         {"checking", "%1 is done, and it's being checked."},
         {"waiting", "%1 hasn't started yet."},

@@ -303,7 +303,7 @@ QString Crew::standing(const Work &w) const {
     if (w.phase == Phase::running)
         return "working";
     if (w.phase == Phase::paused)
-        return w.ending == Ending::stopped ? "paused" : "lost";
+        return !holdup(w).isEmpty() ? "held" : w.ending == Ending::stopped ? "paused" : "lost";
     if (w.ending != Ending::finished)
         return w.ending == Ending::accepted   ? "kept"
                : w.ending == Ending::proposed ? "reviewing"

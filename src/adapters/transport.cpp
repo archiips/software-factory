@@ -5,7 +5,10 @@
 namespace live {
 Transport::Transport(QObject *parent) : QObject(parent) {
     timeout.setSingleShot(true);
-    connect(&timeout, &QTimer::timeout, this, &Transport::stop);
+    connect(&timeout, &QTimer::timeout, this, [this] {
+        late = !stopping && !closed;
+        stop();
+    });
     process.setChildProcessModifier([] { ::setpgid(0, 0); });
     connect(&process, &QProcess::started, this, [this] {
         family = process.processId();

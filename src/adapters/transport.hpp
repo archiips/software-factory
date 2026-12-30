@@ -8,7 +8,7 @@ class Transport final : public QObject {
     QProcess process;
     QByteArray buffer;
     QTimer timeout;
-    bool stopping = false, closed = false;
+    bool stopping = false, closed = false, late = false;
     int lines = 0;
     qint64 total = 0;
     qint64 family = 0;
@@ -24,6 +24,9 @@ class Transport final : public QObject {
                 int patience = 120000);
     bool send(const QJsonObject &);
     void stop();
+    bool expired() const {
+        return late;
+    }
   signals:
     void message(QJsonObject frame);
     void ended(bool clean);

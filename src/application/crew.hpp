@@ -6,6 +6,7 @@
 #include "store.hpp"
 #include "transport.hpp"
 #include "trial.hpp"
+#include "vigil.hpp"
 #include "workspace.hpp"
 #include <QElapsedTimer>
 #include <QTimer>
@@ -82,6 +83,11 @@ class Crew final : public QObject {
     int turns = 0;
     int plans = 0;
     int limit = 3;
+    Vigil vigil;
+    bool busy() const;
+    void rest(const QString &why);
+    static QString holdup(const std::vector<office::Note> &);
+    QString holdup(const office::Work &) const;
     office::Work *find(int id);
     std::vector<office::Job> board(int resumed = 0, bool strict = false) const;
     bool practising(const QString &where) const;
@@ -201,6 +207,7 @@ class Crew final : public QObject {
     void dismiss();
     void ask();
     void halt();
+    void doze();
     static const QStringList &people();
   signals:
     void changed(QVariantMap state);

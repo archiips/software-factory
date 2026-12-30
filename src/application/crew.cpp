@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
+#include <ranges>
 namespace live {
 namespace {
 using office::Ending;
@@ -77,6 +78,7 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
             space && w.phase == Phase::ended && w.ending == Ending::finished)
             if (const auto files = spaces.changed(*space))
                 notice(w, *files);
+    connect(&vigil, &Vigil::sleeping, this, &Crew::doze);
     connect(&beat, &QTimer::timeout, this, &Crew::follow);
     beat.start(61000);
     follow();
@@ -171,6 +173,7 @@ void Crew::hire(const QString &maker) {
 }
 void Crew::look() {
     survey();
+    learn();
     weigh();
     follow();
     publish();
@@ -287,6 +290,12 @@ void Crew::addPractice() {
 void Crew::start() {
     trouble.clear();
     survey();
+    for (auto &w : works)
+        if (w.project == project && !holdup(w).isEmpty()) {
+            w.phase = Phase::queued;
+            w.ending = Ending::none;
+            store.save(w);
+        }
     flows.insert(project);
     pump();
 }
@@ -401,6 +410,9 @@ void Crew::ended(int id, bool clean) {
     const bool finished = found->second.finished && clean;
     const bool failed = found->second.failed;
     const bool stopping = found->second.stopping;
+    const auto why = stopping || finished || failed  ? QString()
+                     : found->second.pipe->expired() ? "It took too long, so it was paused."
+                                                     : found->second.trouble;
     if (!found->second.trouble.isEmpty()) {
         trouble = found->second.trouble;
         flows.erase(w->project);
@@ -409,13 +421,18 @@ void Crew::ended(int id, bool clean) {
     runs.erase(found);
     if (stopping || (!finished && !failed)) {
         w->phase = Phase::paused;
-        w->ending = stopping ? Ending::stopped : Ending::unknown;
+        w->ending = stopping || !why.isEmpty() ? Ending::stopped : Ending::unknown;
     } else {
         w->phase = Phase::ended;
         w->ending = finished ? Ending::finished : Ending::failed;
     }
     store.save(*w);
-    store.note(id, w->owner, stopping ? "stopped" : finished ? "finished" : failed ? "failed" : "lost");
+    store.note(id, w->owner,
+               stopping         ? "stopped"
+               : finished       ? "finished"
+               : failed         ? "failed"
+               : !why.isEmpty() ? "held: " + why
+                                : "lost");
     if (w->ending == Ending::finished)
         examine(*w);
     pump();
@@ -644,23 +661,64 @@ bool Crew::accept() {
     publish();
     return true;
 }
-void Crew::halt() {
+void Crew::rest(const QString &why) {
     flows.clear();
-    reviews.clear();
-    chief.errand.reset();
-    courier.reset();
     for (auto &[id, run] : runs) {
         run.pipe.reset();
         if (auto *w = find(id)) {
             w->phase = Phase::paused;
             w->ending = Ending::stopped;
             store.save(*w);
-            store.note(id, w->owner, "stopped");
+            store.note(id, w->owner, run.stopping ? "stopped" : "held: " + why);
         }
     }
     runs.clear();
+    std::vector<office::Finding> cut;
+    for (const auto &[id, review] : reviews)
+        if (const auto *w = find(id))
+            for (const auto &q : review.questions)
+                cut.push_back(
+                    {0, id, q.rule, q.part, Result::error, review.who, why, {}, w->fingerprint});
+    reviews.clear();
+    judge(cut);
+}
+void Crew::halt() {
+    chief.errand.reset();
+    courier.reset();
+    rest("The app was closed.");
+    vigil.keep(false);
+}
+void Crew::doze() {
+    scout.reset();
+    if (runs.empty() && reviews.empty() && !chief.errand)
+        return publish();
+    trouble = "The Mac went to sleep, so the bots stopped. Nothing was lost.";
+    if (chief.errand) {
+        chief.errand.reset();
+        hitch = "The Mac went to sleep before Chief finished. Ask again.";
+    }
+    rest("The Mac went to sleep.");
+    publish();
+}
+bool Crew::busy() const {
+    return !runs.empty() || !reviews.empty() || chief.errand || (courier && !trip.watching);
+}
+QString Crew::holdup(const std::vector<office::Note> &notes) {
+    for (const auto &n : notes | std::views::reverse) {
+        if (n.event.startsWith("held: "))
+            return n.event.mid(6);
+        if (n.event == "interrupted")
+            return "The app closed before it finished.";
+        if (n.event == "stopped" || n.event == "lost")
+            return {};
+    }
+    return {};
+}
+QString Crew::holdup(const Work &w) const {
+    return w.phase == Phase::paused ? holdup(store.notes(w.id)) : QString();
 }
 void Crew::publish() {
+    vigil.keep(busy());
     emit changed(state());
 }
 QVariantMap Crew::state() const {
@@ -670,6 +728,7 @@ QVariantMap Crew::state() const {
     int complete = 0;
     int running = 0;
     int checking = 0;
+    int held = 0;
     const auto maker = hired();
     const auto named = [&](const QString &id) {
         const auto known = std::ranges::find(makers, id, &Maker::id);
@@ -698,8 +757,11 @@ QVariantMap Crew::state() const {
         const auto log = logs.find(w.id);
         const auto space = spaces.find(w.space);
         QVariantList story;
-        for (const auto &n : store.notes(w.id))
+        const auto notes = store.notes(w.id);
+        for (const auto &n : notes)
             story.append(QVariantMap{{"who", n.who}, {"event", n.event}});
+        const auto why = w.phase == Phase::paused ? holdup(notes) : QString();
+        held += !why.isEmpty();
         waiting += w.phase == Phase::queued;
         complete += ready(w);
         jobs.append(QVariantMap{{"id", w.id},
@@ -712,6 +774,7 @@ QVariantMap Crew::state() const {
                                 {"stopping", run != runs.end() && run->second.stopping},
                                 {"hold", wait == waits.end() ? 0 : int(wait->hold)},
                                 {"behind", behind},
+                                {"why", why},
                                 {"steps", log == logs.end() ? QStringList{} : log->second},
                                 {"strays", stray == strays.end() ? QStringList{} : stray->second},
                                 {"expects", w.expects},
@@ -758,6 +821,8 @@ QVariantMap Crew::state() const {
             {"flowing", flows.contains(project)},
             {"limit", limit},
             {"waiting", waiting},
+            {"held", held},
+            {"awake", vigil.keeping()},
             {"complete", complete},
             {"checking", checking},
             {"plan", proposal()},
