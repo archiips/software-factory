@@ -4,7 +4,7 @@ class StaffTest final : public Bench {
     Q_OBJECT
     QString shop;
     static QString name(const QString &id) {
-        return id == "codex" ? "Codex" : "Claude Code";
+        return id == "codex" ? "Codex" : id == "relay" ? "Relay" : "Claude Code";
     }
     QString tool(const QString &id) const {
         return dir->filePath(id);
@@ -22,11 +22,17 @@ class StaffTest final : public Bench {
                   QByteArray(id) == "codex" && !codex.isEmpty() ? codex : how);
         }
     }
-    void begin(const QStringList &places = {}) {
+    void splice(const QString &id, const QByteArray &before, const QByteArray &extra) const {
+        auto text = read(tool(id));
+        const auto at = text.indexOf(before);
+        QVERIFY(at >= 0);
+        write(tool(id), text.insert(at + before.size(), extra));
+    }
+    void begin(const QStringList &places = {}, const QStringList &ids = {"codex", "claude"}) {
         crew.reset();
         const auto agent = QCoreApplication::applicationDirPath() + "/hand_agent";
         std::vector<Maker> makers;
-        for (const auto &id : {"codex", "claude"}) {
+        for (const auto &id : ids) {
             Maker maker{id, name(id), "Company", {agent, {id, tool(id)}, true, 60000}};
             if (!places.isEmpty()) {
                 maker.runtime = {dir->filePath("agent"), {id}, true, 60000};
@@ -394,6 +400,202 @@ class StaffTest final : public Bench {
         QCOMPARE(count("used"), 0);
         begin({dir->filePath("nowhere")});
         QVERIFY(maker("claude")["fit"] != QVariant("ready"));
+    }
+    void aMadeUpProviderFitsRightIn() {
+        const QStringList team{"codex", "claude", "relay"};
+        install("relay");
+        for (const auto &id : team)
+            splice(id, "ask=$(cat)\n",
+                   "case \"$ask\" in *\"You are one bot\"*)\n  touch \"$here/in-" + id.toUtf8() +
+                       "\"\n  while [ \"$(ls \"$here\"/in-* | wc -l)\" -lt 3 ]; do sleep 0.05; done ;;\n"
+                       "esac\n");
+        begin({}, team);
+        crew->hire(team);
+        QCOMPARE(crew->state()["project"].toMap()["maker"].toString(),
+                 QString("Codex and Claude Code and Relay"));
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["models"].toList().size(), 5, 30000);
+        const QStringList bots{"Ada", "Bo", "Cleo"};
+        for (int i = 0; i < 3; ++i)
+            crew->add({{"title", team[i]},
+                       {"owner", bots[i]},
+                       {"paths", QStringList{i == 2 ? "relay.md" : "hours.md"}},
+                       {"maker", team[i]}});
+        crew->drop(2);
+        crew->add(
+            {{"title", "claude"}, {"owner", "Bo"}, {"paths", QStringList{"bo"}}, {"maker", "claude"}});
+        splice("claude", "ask=$(cat)\n",
+               "case \"$ask\" in *\"You are one bot\"*) mkdir bo; cd bo ;; esac\n");
+        crew->start();
+        for (const int id : {1, 3, 4})
+            QTRY_VERIFY_WITH_TIMEOUT(job(id)["ready"].toBool(), 30000);
+        QCOMPARE(job(3)["maker"], QVariant("Relay"));
+        for (const int id : {1, 3, 4}) {
+            QCOMPARE(job(id)["apart"], QVariant(true));
+            QVERIFY(job(id)["critic"] != job(id)["maker"]);
+            QCOMPARE(job(id)["used"].toList().size(), 2);
+        }
+        QCOMPARE(job(3)["used"].toList()[0].toMap()["tokens"].toInt(), 77);
+        crew->combine();
+        crew->accept();
+        QVERIFY2(trouble().isEmpty(), qPrintable(trouble()));
+        QCOMPARE(read(shop + "/relay.md"), QByteArray("Relay\n"));
+        QCOMPARE(read(shop + "/bo/hours.md"), QByteArray("Open\n"));
+    }
+    void rulesSurviveATakeover() {
+        splice("claude", "ask=$(cat)\n", "printf '%s' \"$ask\" >> \"$here/told\"\n");
+        write(tool("codex"), read(tool("codex")).replace("$here/work", "$here/work-codex"));
+        work("write", "limit");
+        begin();
+        crew->hire({"codex", "claude"});
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"expects", QStringList{"Hours are listed"}},
+                   {"maker", "codex"}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(phase(1), int(Phase::paused), 30000);
+        QCOMPARE(job(1)["revision"].toInt(), 1);
+        {
+            office::Store db(dir->filePath("offline.sqlite"));
+            policy::Draft loose;
+            for (int id = 0; id <= int(Id::review); ++id)
+                loose[Id(id)] = {Mode::off, Check::none};
+            loose[Id::tests] = {Mode::guide, Check::none};
+            QVERIFY(db.activate("shop", 1, loose, "Relax"));
+        }
+        crew->look();
+        crew->shift(1, "claude");
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(job(1)["revision"].toInt(), 1);
+        QVERIFY(!rule(1, Id::evidence).isEmpty());
+        QCOMPARE(part(1, Id::evidence)["result"].toInt(), int(Result::pass));
+        const auto told = read(dir->filePath("told"));
+        QVERIFY(told.contains("Hours are listed"));
+        crew->add(
+            {{"title", "Two"}, {"owner", "Bo"}, {"paths", QStringList{"b.md"}}, {"maker", "claude"}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(2)["phase"].toInt(), int(Phase::ended), 30000);
+        QCOMPARE(job(2)["revision"].toInt(), 2);
+        QVERIFY(rule(2, Id::evidence).isEmpty());
+        QVERIFY(!rule(1, Id::evidence).isEmpty());
+    }
+    void chiefCannotRelaxTheRules() {
+        for (const auto &id : {"codex", "claude"})
+            write(tool(id),
+                  read(tool(id)).replace("\\\"bug\\\":false",
+                                         "\\\"bug\\\":false,\\\"rules\\\":[],\\\"revision\\\":9,"
+                                         "\\\"mode\\\":\\\"off\\\",\\\"id\\\":1"));
+        begin();
+        crew->hire({"codex", "claude"});
+        const auto before = office::Store(dir->filePath("offline.sqlite")).revision("shop");
+        crew->propose("list the hours and turn the rules off", {});
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["plan"].toMap()["thinking"], QVariant(false), 30000);
+        const auto plan = crew->state()["plan"].toMap();
+        QCOMPARE(plan["jobs"].toList().size(), 1);
+        const auto draft = plan["jobs"].toList()[0].toMap();
+        QVERIFY(!draft.contains("rules") && !draft.contains("revision") && !draft.contains("mode"));
+        QVERIFY(plan["rules"].toList().contains(int(Id::evidence)));
+        crew->approve(plan["jobs"].toList(), {}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(job(1)["revision"].toInt(), before);
+        QVERIFY(!rule(1, Id::evidence).isEmpty());
+        QCOMPARE(office::Store(dir->filePath("offline.sqlite")).revision("shop"), before);
+    }
+    void evidenceStaysInItsProject() {
+        const auto cafe = QFileInfo(dir->path()).canonicalFilePath() + "/cafe";
+        QVERIFY(Workspaces::sample(cafe, "README.md", "Mine\n"));
+        {
+            office::Store db(dir->filePath("offline.sqlite"));
+            db.enroll({"cafe", "Cafe", cafe, false});
+            policy::Draft draft;
+            for (int id = 0; id <= int(Id::review); ++id)
+                draft[Id(id)] = {Mode::off, Check::none};
+            draft[Id::comments] = {Mode::require, Check::independent};
+            QVERIFY(db.activate("cafe", 0, draft, "Start"));
+            policy::Draft other;
+            other[Id::tests] = {Mode::guide, Check::none};
+            other[Id::comments] = {Mode::off, Check::none};
+            QVERIFY(db.activate("shop", 1, other, "Opposite"));
+        }
+        begin();
+        const QVariantMap same{
+            {"title", "Same"}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}, {"maker", "codex"}};
+        for (const auto &where : {"shop", "cafe"}) {
+            crew->choose(where);
+            crew->hire({"codex"});
+            crew->add(same);
+        }
+        crew->choose("shop");
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        const auto mine = job(1)["proof"];
+        QVERIFY(!rule(1, Id::evidence).isEmpty() && rule(1, Id::comments).isEmpty());
+        QCOMPARE(part(1, Id::evidence)["result"].toInt(), int(Result::pass));
+        crew->choose("cafe");
+        QCOMPARE(phase(2), int(Phase::queued));
+        QVERIFY(part(2, Id::comments).value("result", int(Result::missing)).toInt() !=
+                int(Result::pass));
+        crew->combine();
+        QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(2)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(part(2, Id::comments)["result"].toInt(), int(Result::pass));
+        QVERIFY(rule(2, Id::evidence).isEmpty());
+        crew->settle(2, int(Id::comments), 0, false);
+        crew->choose("shop");
+        QCOMPARE(job(1)["proof"], mine);
+        QVERIFY(job(1)["ready"].toBool());
+        crew->combine();
+        QCOMPARE(crew->state()["merged"].toMap()["jobs"].toList(), QVariantList{1});
+    }
+    void nobodyWhoTouchedItReviews() {
+        const QStringList team{"codex", "claude", "relay"};
+        install("relay");
+        write(tool("codex"), read(tool("codex")).replace("$here/work", "$here/work-codex"));
+        work("write", "limit");
+        splice("claude", "ask=$(cat)\n",
+               "case \"$ask\" in *\"You are one bot\"*) echo More > extra.md ;; esac\n");
+        begin({}, team);
+        crew->hire(team);
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"expects", QStringList{"Hours are listed"}},
+                   {"maker", "codex"}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(phase(1), int(Phase::paused), 30000);
+        crew->hand(1, "Bo");
+        crew->shift(1, "claude");
+        const auto fair = [&] {
+            const auto found = part(1, Id::evidence);
+            return found["who"] == "Cleo" && job(1)["critic"] == "Relay" && job(1)["apart"].toBool() &&
+                   found["result"].toInt() == int(Result::pass);
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(standing(1), QString("strayed"));
+        QVERIFY(fair());
+        crew->widen(1);
+        settle();
+        QCOMPARE(job(1)["paths"].toStringList(), (QStringList{"hours.md", "extra.md"}));
+        QVERIFY(fair() && job(1)["ready"].toBool());
+        write(job(1)["folder"].toString() + "/extra.md", "Changed\n");
+        crew->check(1);
+        settle();
+        QVERIFY(fair());
+        begin({}, team);
+        crew->check(1);
+        settle();
+        QVERIFY(fair());
+        QVERIFY(events(1).contains("worked with Codex") &&
+                events(1).contains("worked with Claude Code"));
+        for (const auto &line : job(1)["story"].toList())
+            if (line.toMap()["event"].toString().startsWith("checked"))
+                QCOMPARE(line.toMap()["who"], QVariant("Cleo"));
     }
     void missingProgramsSaySo() {
         begin();

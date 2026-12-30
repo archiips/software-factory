@@ -8,6 +8,7 @@ Item {
     QtObject {
         id: fake
         property var state: ({})
+        property var hands: ["Codex", "Claude Code"]
         property bool busy: false
         property int launched: -1
         property string decision: ""

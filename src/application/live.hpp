@@ -24,6 +24,7 @@ class Panel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(QStringList hands READ hands CONSTANT)
     QString path;
     QVariantMap view;
     std::unique_ptr<Job> job;
@@ -38,6 +39,9 @@ class Panel final : public QObject {
     }
     bool busy() const {
         return job != nullptr;
+    }
+    static QStringList hands() {
+        return {"Codex", "Claude Code"};
     }
     Q_INVOKABLE void start(int mode);
     Q_INVOKABLE void cancel();

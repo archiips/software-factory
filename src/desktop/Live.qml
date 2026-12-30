@@ -22,12 +22,14 @@ Item {
         Row {
             spacing: 10
             topPadding: 6
-            Pill { text: "Run Codex"; primary: true; enabled: !page.panel.busy; onClicked: page.panel.start(0) }
-            Pill { text: "Run Claude Code"; primary: true; enabled: !page.panel.busy; onClicked: page.panel.start(1) }
+            Repeater {
+                model: page.panel.hands
+                Pill { required property int index; required property string modelData; text: "Run " + modelData; primary: true; enabled: !page.panel.busy; onClicked: page.panel.start(index) }
+            }
         }
         Item { width: 1; height: 18 }
         Copy { title: true; text: "Test a permission request" }
-        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Codex asks to create one empty file. You allow or deny it. The folder is removed after the run." }
+        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.panel.hands[0] + " asks to create one empty file. You allow or deny it. The folder is removed after the run." }
         Item {
             width: ask.width
             height: 46
@@ -54,7 +56,7 @@ Item {
             y: Math.max(14, (words.y - height) / 2)
             height: Math.max(80, Math.min(176, details.height - words.height - 54))
             whole: true
-            shell: page.state.owner === "Codex" ? theme.shells[5] : page.state.owner ? "#ef7f45" : theme.shells[4]
+            shell: [theme.shells[5], "#ef7f45"][page.panel.hands.indexOf(page.state.owner)] ?? theme.shells[4]
             awake: page.panel.busy && !!page.state.owner
             raised: page.choosing
         }

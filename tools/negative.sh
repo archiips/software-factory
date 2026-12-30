@@ -13,6 +13,11 @@ if cmake --preset core > guard.log 2>&1; then exit 1; fi
 grep 'Forbidden dependency in domain' guard.log
 cp original.cmake CMakeLists.txt
 cmake --preset core >/dev/null
+printf 'QString leak() { return "Codex"; }\n' >> src/application/crew.cpp
+if cmake --preset core > guard.log 2>&1; then exit 1; fi
+grep 'Provider named in' guard.log
+sed -i '' '$d' src/application/crew.cpp
+cmake --preset core >/dev/null
 cmake --build --preset core >/dev/null
 ctest --preset core
 cp src/policy/policy.cpp original

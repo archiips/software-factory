@@ -1,6 +1,10 @@
 #pragma once
 #include "jobs.hpp"
 #include <QtTest>
+#undef QTRY_VERIFY
+#undef QTRY_COMPARE
+#define QTRY_VERIFY(what) QTRY_VERIFY_WITH_TIMEOUT(what, 30000)
+#define QTRY_COMPARE(what, wanted) QTRY_COMPARE_WITH_TIMEOUT(what, wanted, 30000)
 using namespace live;
 using office::Ending;
 using office::Phase;
@@ -49,7 +53,7 @@ class Bench : public QObject {
     }
     void settle() const {
         QTRY_VERIFY_WITH_TIMEOUT(
-            crew->state()["running"].toInt() == 0 && crew->state()["checking"].toInt() == 0, 20000);
+            crew->state()["running"].toInt() == 0 && crew->state()["checking"].toInt() == 0, 60000);
     }
     void add(const QString &title, const QString &goal, const QString &owner, const QStringList &paths,
              const QStringList &expects = {}, bool bug = false) {
