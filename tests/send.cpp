@@ -1,4 +1,5 @@
 #include "bench.hpp"
+#include "browser.hpp"
 class SendTest final : public Bench {
     Q_OBJECT
     QString shop;
@@ -84,6 +85,47 @@ class SendTest final : public Bench {
     void cleanup() {
         crew.reset();
     }
+    void whatWasTriedIsInThePullRequest() {
+        if (Browser::find().isEmpty())
+            QSKIP("No browser");
+        save("app.py", "import http.server, os\n"
+                       "class H(http.server.SimpleHTTPRequestHandler):\n"
+                       "    def log_message(self, *a): pass\n"
+                       "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), "
+                       "H).serve_forever()\n");
+        save("index.html", "<h1>Bread</h1>");
+        QVERIFY(QDir().mkpath(shop + "/.factory/features"));
+        save(".factory/project.json", R"({"start":"/usr/bin/python3 app.py"})");
+        save(".factory/features/a.md", "# Bread\n\n## Try it\n\n- open /\n- see \"Bread\"\n");
+        save(".factory/features/b.md", "# Cake @me\n\n## Try it\n\n- open /\n- see \"Cake\"\n");
+        git(shop, {"push", "-q", "origin", "main"});
+        crew->deliver(true);
+        plan();
+        QTRY_VERIFY(!crew->state()["ask"].toMap()["items"].toList().isEmpty());
+        QVERIFY(text("body").isEmpty());
+        crew->permit({"/usr/bin/python3 app.py"});
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 90000);
+        const auto body = text("body");
+        QVERIFY2(body.contains("- [x] Tried like a user: Bread\n"), body.constData());
+        QVERIFY2(body.contains("- [ ] Tried like a user: Cake"), body.constData());
+        QVERIFY(body.contains("already like that before"));
+        QVERIFY(!body.contains("@me"));
+        QVERIFY(body.contains("The app tried this in a browser."));
+        QVERIFY(!body.contains("Checked by The app"));
+    }
+    void whatAJobSaysIsCheckedToo() {
+        const QString key = "ghp_" + QString(36, 'b');
+        crew->deliver(true);
+        crew->add({{"title", "List the hours"},
+                   {"goal", "Use " + key + " to look them up"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}}});
+        crew->start();
+        QTRY_VERIFY_WITH_TIMEOUT(!trouble().isEmpty(), 30000);
+        QVERIFY2(trouble().contains("password or key in what a job says"), qPrintable(trouble()));
+        QVERIFY(!trouble().contains(key));
+        QVERIFY(!heads().contains("software-factory/"));
+    }
     void endToEnd() {
         const auto before = git(hub(), {"rev-parse", "main"});
         const auto mine = git(shop, {"rev-parse", "HEAD"});
@@ -102,6 +144,7 @@ class SendTest final : public Bench {
         const auto body = text("body");
         QVERIFY(body.contains("Checked by") && body.contains("- [x]") && body.contains("Ada"));
         QVERIFY(!body.contains("@someone") && !body.contains("#4"));
+        QVERIFY(body.contains("Nobody has run this."));
         const auto branch = heads().split('\n').last();
         git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + branch});
         write(here + "/pull", "MERGED");

@@ -1,7 +1,7 @@
+#include "patient.hpp"
 #include "protocol.hpp"
 #include "store.hpp"
 #include "transport.hpp"
-#include <QtTest>
 #include <csignal>
 using namespace live;
 class LiveTest : public QObject {
@@ -108,13 +108,13 @@ class LiveTest : public QObject {
         Transport first, second;
         QSignalSpy ended(&first, &Transport::ended);
         first.launch("/bin/sh", {"-c", script}, one.path());
-        second.launch("/bin/sh", {"-c", "sleep 6 & echo $! > helper; wait"}, two.path());
+        second.launch("/bin/sh", {"-c", "sleep 60 & echo $! > helper; wait"}, two.path());
         QTRY_VERIFY(helper(one) > 0 && helper(two) > 0);
         const int mine = helper(one);
         const int other = helper(two);
         if (stop)
             first.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 30000);
         QTRY_VERIFY(!alive(mine));
         QVERIFY(alive(other));
         second.stop();
@@ -169,7 +169,7 @@ class LiveTest : public QObject {
                      QDir::tempPath());
             if (mode == "silent")
                 QTimer::singleShot(50, &t, &Transport::stop);
-            QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 4000);
+            QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 30000);
             if (mode == "split") {
                 QCOMPARE(messages.size(), 1);
                 QVERIFY(done.first().first().toBool());

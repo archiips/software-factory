@@ -229,6 +229,75 @@ The app runs this trial itself before it uses a program, and again whenever that
 
 This shows the limits work as set up. It can't prove that a sandbox has no bugs.
 
+### Running a project's tests
+
+`Cell` runs one approved command on one exact commit. The app starts it, so neither provider's sandbox covers it. It uses `sandbox-exec` with rules that deny everything first.
+
+- **Files.** A fresh copy of the commit, made in `/private/tmp` and deleted afterwards. The run can write only there. It can read that copy, macOS, developer tools and Homebrew. It can't read `.env` files, keys or anything in your home folder. Installed packages are cloned in: see below.
+- **Network.** Only this Mac. Ports that were already in use when the run started are blocked, so a test can't reach your local database.
+- **Programs.** It can't open apps, start background services or signal programs outside the run. When the run ends, the app finds everything still inside its fence, even programs that detached themselves, and stops them.
+- **Packages.** `Pantry` keeps finished installs in the app's data folder, named after the exact lock file. If your project folder already has the same ones, those are used. Otherwise the app asks to run `npm ci` or `pip install -r requirements.txt`. That step runs in the same fence with one opening: secure web addresses. Its copy holds only the package lists, never the project's code or its own install scripts. Projects that install packages from their own folders skip this step. Only the newest six installs are kept.
+- **Crashes.** A small watcher ends the run if the app disappears. The next start clears anything that got away.
+- **Limits.** Five minutes, 5 GB of disk and 400 extra programs.
+- **Keys.** If a test or a page prints something shaped like a password or key, the app replaces it with [hidden] before it's shown, saved or sent to a bot (`secrets.*`). It knows the common shapes, not every one. Pictures aren't checked, so they stay on this Mac.
+
+`Exam` decides what the result means. A failure is compared with the starting commit. A bug fix is also tried with its new tests on the old code, where they have to fail.
+
+Known limits: packages can run their own install scripts, which have the internet but find nothing of yours to send. A port opened by another app after the run starts isn't blocked. A run can tell whether a file outside exists, but can't read it. Apple calls `sandbox-exec` deprecated, though macOS still uses the same fence itself.
+
+### Trying a project like a user
+
+`Guide` reads `.factory/` from one exact commit: how to start the project, and one page per feature. Under "Try it", a page lists steps from a short fixed list:
+
+```
+- open /
+- type "Ada" into "Your name"
+- choose "Large" in "Size"
+- click "Say hello"
+- press Enter
+- see "Hello Ada"
+- don't see "Error"
+```
+
+Any other step makes the whole page untried. So a page can never run a command. Every page must say what you should see.
+
+`Walk` starts the project in the fence on a free port, waits until its ready page answers, then tries each feature in a clean browser window. `Browser` drives the Chrome that's already on this Mac, using real clicks and typing. A button that's covered or switched off fails, as it would for you.
+
+Chrome runs beside the fence with its own sandbox on, an empty profile and one reachable address: the project's. It never sees your Chrome profile. macOS makes a second launch wait about ten seconds after the first, so back-to-back tries start slower.
+
+Not covered yet: frames inside a page, new tabs and downloads. Each finished job is tried after its tests pass, and the combined work is tried again. The rules of blame are the same as for tests:
+
+- A feature that fails now but worked on the starting commit goes back to the bot, twice at most. So does a page the job itself wrote or changed. So does work the bot stopped halfway, if it changed something. The bot gets the reason in the reviewer's own words.
+- A feature that was already failing is shown, but doesn't hold the job up.
+- A browser crash, a busy port or a missing Chrome is never the job's fault. The app says it wasn't tried.
+
+When everything works, the app also opens the starting commit and takes the same pictures. The job card shows before and now side by side if they differ.
+
+You can say "It's fine like this" for one job, or "Not now" when the app asks to start the project. Neither skips the tests.
+
+One failure isn't proof, because a busy Mac can cause one. So everything that fails gets one more try before anyone is blamed. A feature is tried again alone on a freshly started copy, so one feature can't spoil the next. A project that stopped is started again. Tests that failed run again, and if they pass the second time the app says they may be unreliable and leaves it to you.
+
+### The tester
+
+Tests and reviewers miss things. In the first real run, the tests passed and the reviewer approved a page that said "undefined finished". The reviewer had only seen the changed lines.
+
+So once the tests pass and the guide works, a bot that didn't do the job tries to break it (`tester.*`, `probe.cpp`). It uses the other provider when it can. It gets the wish, the promises, the guide and what the pages show, but no code. It writes steps, the app does them, and the bot sees what happened. It gets three turns.
+
+- A problem counts only if the app's own try failed. The bot can explain a failure, but it can't make one up. If it says its own step was wrong, that try proves nothing either way.
+- A failure outside the promises is tried on the starting commit too. If it was already broken, the job isn't blamed.
+- A failed job goes back with the exact steps. The next round starts by repeating them.
+- It sees the page as it was right after starting, and what each guide page left behind, each marked as such. Otherwise it reports leftovers as bugs.
+- A job that only changes guide pages isn't given to a tester, because it can't break the project.
+- Every try starts from a clean copy, so none depends on another. Up to two that prove a promise become feature pages when jobs are put together.
+- If no bot could finish, the job says so. It never counts as tested.
+- A reviewer only reads, so it is often unsure about things like "fits a phone". It then gets the steps and what the pages showed, and answers just those questions again, once (`Crew::weigh`). A passed try never settles a promise by itself.
+
+Tries share one Chrome, each in its own private window. It closes after two quiet minutes. A page can reach only the project's own port.
+
+A guide page can say "## Broken today" when the project already has a bug. The step stays right, the job isn't blamed, and the note goes away when a job fixes the bug. If the page worked before the job, the note hides nothing.
+
+"Teach the app to try this project" adds a normal job that writes the guide. The guide counts only once the app has started the project and every page works.
+
 ### End to end
 
 A person decides twice: once on the plan, and once on the pull request. Everything between is the bots' work.

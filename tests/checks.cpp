@@ -153,7 +153,7 @@ class ChecksTest final : public Bench {
         open("500");
         add("One", "Say one", "Ada", {"one.md"});
         crew->start();
-        QTRY_COMPARE_WITH_TIMEOUT(standing(1), QString("checking"), 8000);
+        QTRY_COMPARE(standing(1), QString("checking"));
         open();
         QCOMPARE(standing(1), QString("unchecked"));
         QCOMPARE(part(1, Id::comments)["result"], QVariant(int(Result::error)));
@@ -165,7 +165,7 @@ class ChecksTest final : public Bench {
         open("500");
         add("One", "Say one", "Ada", {"one.md"});
         crew->start();
-        QTRY_COMPARE_WITH_TIMEOUT(standing(1), QString("checking"), 8000);
+        QTRY_COMPARE(standing(1), QString("checking"));
         crew->settle(1, int(Id::comments), 0, true);
         QCOMPARE(standing(1), QString("checking"));
         crew->drop(1);

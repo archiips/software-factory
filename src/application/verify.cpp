@@ -67,10 +67,16 @@ const Crew::Rulebook &Crew::book(const QString &where, int revision) const {
     const auto &from = shelf(where);
     Rulebook fresh{from.snapshot(where, revision), {}};
     for (const auto &r : from.revisions(where))
-        if (r.number == revision)
-            for (const auto &entry : QJsonDocument::fromJson(r.bindings).object()["manual"].toArray())
+        if (r.number == revision) {
+            const auto bound = QJsonDocument::fromJson(r.bindings).object();
+            for (const auto &entry : bound["manual"].toArray())
                 fresh.steps.push_back(
                     {entry.toObject()["action"].toString(), entry.toObject()["expected"].toString()});
+            const auto runner = bound["behavior"].toObject();
+            fresh.kind = runner["kind"].toString();
+            fresh.target = runner["target"].toString();
+            fresh.label = runner["label"].toString();
+        }
     return books.emplace(key, std::move(fresh)).first->second;
 }
 const Crew::Rulebook &Crew::book(const Work &w) const {
@@ -102,7 +108,8 @@ const Finding *Crew::latest(const Work &w, Id id, int part) const {
 }
 Result Crew::outcome(const Work &w, Id id, int part) const {
     const auto check = book(w).profile[static_cast<size_t>(id)].check;
-    if (check != Check::manual && !judged(check) && (check != Check::behavior || !practising(w.project)))
+    if (check != Check::manual && !judged(check) &&
+        (check != Check::behavior || (!practising(w.project) && !testable(book(w)))))
         return Result::unsupported;
     const auto *last = latest(w, id, part);
     if (!last)
@@ -178,6 +185,7 @@ void Crew::examine(Work &w) {
         }
     }
     judge(round);
+    test(w);
     if (questions.empty())
         return;
     auto &review = reviews[w.id];
@@ -199,7 +207,7 @@ void Crew::reviewed(int id, int turn, bool ok) {
     auto review = std::move(found->second);
     reviews.erase(found);
     meter(id, review);
-    if (!ok && ranOut(review.maker, review.errand->kind(), review.errand->trouble())) {
+    if (!ok && ranOut(review.maker, review.errand->kind(), review.errand->trouble()) && !review.again) {
         const auto next = critic(*w);
         if (!next.isEmpty() && usable(next)) {
             review.errand.release()->deleteLater();
@@ -214,6 +222,8 @@ void Crew::reviewed(int id, int turn, bool ok) {
         const auto answer = same
                                 ? readAnswer(q, review.change, review.errand->answers(), ok)
                                 : Answer{Result::stale, "The files changed while they were being read."};
+        if (review.again && (answer.result == Result::error || answer.result == Result::missing))
+            continue;
         round.push_back(
             finding(*w, q.rule, q.part, answer.result, review.who, answer.note, answer.places));
     }
@@ -223,13 +233,16 @@ void Crew::reviewed(int id, int turn, bool ok) {
     judge(round);
     store.note(id, review.who,
                !ok || !same             ? "could not check"
+               : review.again           ? "read what was tried"
                : review.maker.isEmpty() ? "checked"
                                         : "checked with " + called(review.maker));
+    if (rally(*w))
+        return;
     gather();
     publish();
 }
 bool Crew::open(const Work &w) const {
-    return w.phase == Phase::ended && w.ending == Ending::finished && !reviews.contains(w.id);
+    return w.phase == Phase::ended && w.ending == Ending::finished && !examining(w.id);
 }
 bool Crew::unchanged(Work &w) {
     const auto space = spaces.find(w.space);
@@ -253,18 +266,33 @@ void Crew::check(int id) {
     if (!w || !open(*w))
         return;
     trouble.clear();
-    examine(*w);
+    const auto asked = policy::checked(book(*w).profile, scope(*w));
+    const bool read = std::ranges::all_of(asked, [&](Id rule) {
+        const auto check = book(*w).profile[static_cast<size_t>(rule)].check;
+        const auto result = outcome(*w, rule);
+        return !judged(check) || result == Result::pass || result == Result::fail ||
+               result == Result::unsure;
+    });
+    if (!read || practising(w->project) || !testable(book(*w)) || tested(book(*w), scope(*w)).empty())
+        examine(*w);
+    else if (unchanged(*w))
+        test(*w);
     if (merged.value("jobs").toList().contains(id))
         forget();
     publish();
+}
+bool Crew::settleable(const Work &w, Id rule) const {
+    const auto check = book(w).profile[static_cast<size_t>(rule)].check;
+    const auto *last = latest(w, rule, 0);
+    return judged(check) || (check == Check::behavior && last && last->fingerprint == w.fingerprint &&
+                             (last->result == Result::unsure || last->who == "You"));
 }
 void Crew::settle(int id, int rule, int part, bool met) {
     auto *w = find(id);
     if (!w || !open(*w) || rule < 0 || rule > int(Id::review))
         return;
     const auto asked = policy::checked(book(*w).profile, scope(*w));
-    if (std::ranges::find(asked, Id(rule)) == asked.end() ||
-        !judged(book(*w).profile[static_cast<size_t>(rule)].check) || part < 0 ||
+    if (std::ranges::find(asked, Id(rule)) == asked.end() || !settleable(*w, Id(rule)) || part < 0 ||
         part >= parts(*w, Id(rule)).size())
         return;
     trouble.clear();
@@ -312,7 +340,8 @@ policy::Decision Crew::verdict(const Work &w) const {
     return policy::judge(rules, scope(w), run, all);
 }
 bool Crew::ready(const Work &w) const {
-    return open(w) && !strays.contains(w.id) && verdict(w).verdict == policy::Verdict::verified;
+    return open(w) && !strays.contains(w.id) && !asks.contains(w.id) && !tripped(w) &&
+           verdict(w).verdict == policy::Verdict::verified;
 }
 QString Crew::standing(const Work &w) const {
     if (w.phase == Phase::queued)
@@ -326,16 +355,18 @@ QString Crew::standing(const Work &w) const {
                : w.ending == Ending::proposed ? "reviewing"
                : w.ending == Ending::dropped  ? "left out"
                                               : "failed";
-    if (reviews.contains(w.id))
+    if (examining(w.id))
         return "checking";
     if (strays.contains(w.id))
         return "strayed";
     if (ready(w))
         return verdict(w).warning ? "warned" : "done";
+    if (tripped(w))
+        return "broken";
     const auto &rules = book(w).profile;
-    QString worst = "untested";
+    QString worst = asks.contains(w.id) ? "permit" : "untested";
     const auto raise = [&](const QString &next) {
-        static const QStringList order{"untested", "unchecked", "ticking", "asking"};
+        static const QStringList order{"untested", "unchecked", "ticking", "asking", "permit"};
         if (order.indexOf(next) > order.indexOf(worst))
             worst = next;
     };
@@ -346,7 +377,9 @@ QString Crew::standing(const Work &w) const {
         const auto result = outcome(w, id);
         if (result == Result::fail)
             return "broken";
-        if (result == Result::unsure)
+        if (setting.check == Check::behavior && asks.contains(w.id))
+            raise("permit");
+        else if (result == Result::unsure)
             raise("asking");
         else if (result != Result::pass && result != Result::unsupported)
             raise(setting.check == Check::manual ? "ticking" : "unchecked");
@@ -364,9 +397,10 @@ QVariantList Crew::proof(const Work &w) const {
         QVariantList lines;
         for (int part = 0; part < names.size(); ++part) {
             const auto result = outcome(w, id, part);
-            const auto *last = result == Result::missing || result == Result::unsupported
-                                   ? nullptr
-                                   : latest(w, id, part);
+            const auto *last = latest(w, id, part);
+            if ((result == Result::missing || result == Result::unsupported) && last &&
+                (setting.check != Check::behavior || last->note.isEmpty()))
+                last = nullptr;
             QString over;
             if (last && last->who == "You" && judged(setting.check)) {
                 const auto &past = findings.at(w.id);
@@ -392,6 +426,7 @@ QVariantList Crew::proof(const Work &w) const {
                                {"mode", int(setting.mode)},
                                {"check", int(setting.check)},
                                {"judged", judged(setting.check)},
+                               {"yours", settleable(w, id)},
                                {"result", int(outcome(w, id))},
                                {"parts", lines}});
     }

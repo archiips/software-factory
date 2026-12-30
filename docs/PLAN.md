@@ -8,13 +8,13 @@ The app is C++23, Qt 6, QML and SQLite, with a [policy engine per project](POLIC
 
 ## Where we are
 
-Revised 29 December 2026.
+Revised 30 December 2026.
 
 | Works today | Missing |
 |---|---|
-| Chief turns a wish into jobs, and you approve the plan | Claude Code can't do jobs yet. It only passes a small live check. |
-| Codex bots work side by side in separate copies | Nothing runs the project or its tests |
-| A different bot reviews the change by reading it | The app doesn't learn from work you send back |
+| Chief turns a wish into jobs, and you approve the plan | Claude Code can do every job, but has only been tried with stand-ins |
+| Bots work side by side in separate copies, and one provider can take over from the other | Nothing starts the project and tries it like a user |
+| A different bot reviews the change, and the app runs the project's tests on it | The app doesn't learn from work you send back |
 | The app opens a pull request and notices when you merge it | The app can't merge |
 
 Codex has done real jobs, and one was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
@@ -27,8 +27,8 @@ Codex has done real jobs, and one was sent to GitHub as a pull request by hand. 
 | [02 · Agent adapters](phases/02.md) | 01 | Done |
 | [03 · Interface trials](phases/03.md) | 02 | Mostly done. Small leftovers. |
 | [04 · Original office](phases/04.md) | 03 | Mostly done. Reviews left. |
-| [05 · One team, two providers](phases/05.md) | 02, 03 | **Next.** Give a project Codex, Claude Code or both |
-| [06 · Projects that prove themselves](phases/06.md) | 05 | See each change tested in the running project, with pictures |
+| [05 · One team, two providers](phases/05.md) | 02, 03 | Built. A first real run with Claude Code is left. Give a project Codex, Claude Code or both |
+| [06 · Projects that prove themselves](phases/06.md) | 05 | **Now.** See each change tested in the running project, with pictures |
 | [07 · Lessons that stick](phases/07.md) | 06 | Correct a mistake twice at most |
 | [08 · Merging on earned trust](phases/08.md) | 06, 07 | Let the app merge safe work, with an Undo |
 | [09 · Local beta](phases/09.md) | 05 to 08 | Install it like any other app |

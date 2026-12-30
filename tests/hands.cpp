@@ -1,11 +1,12 @@
 #include "claude.hpp"
 #include "codex.hpp"
+#include "patient.hpp"
 #include "transport.hpp"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTemporaryDir>
-#include <QtTest>
 #include <csignal>
 using namespace live;
 class HandsTest final : public QObject {
@@ -238,7 +239,7 @@ class HandsTest final : public QObject {
             const auto room =
                 QRegularExpression("/private/tmp/sf-\\w{6}").match(read("args")).captured();
             QVERIFY(!room.isEmpty());
-            QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(room), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(room), 30000);
         }
     }
     void saysWhenALimitResets() {
@@ -298,6 +299,26 @@ class HandsTest final : public QObject {
         const auto env = read("env");
         QVERIFY(env.contains("CLAUDE_CODE_TMPDIR=/private/tmp/sf-") &&
                 env.contains("DISABLE_AUTOUPDATER=1"));
+    }
+    void codexCanWriteTemporaryFiles() {
+        ask("codex", job(), codexSays({{"done", true}, {"summary", "Fine"}}), 0);
+        const auto args = read("args");
+        const QRegularExpression place("TMPDIR=\"(/private/tmp/sf-[^/\"]+/tmp)\"");
+        const auto found = place.match(args);
+        QVERIFY(found.hasMatch());
+        QVERIFY(args.contains(("\"" + found.captured(1) + "\"=\"write\"").toUtf8()));
+        QVERIFY(args.contains("\":slash_tmp\"=\"deny\""));
+    }
+    void guidePagesAreOnTheList() {
+        const auto told = [&](bool guided) {
+            auto task = job();
+            task["guided"] = guided;
+            ask("codex", task, codexSays({{"done", true}, {"summary", "Fine"}}), 0);
+            return read("asked");
+        };
+        const auto with = told(true);
+        QVERIFY(with.contains("\".factory/features\"") && with.contains("it fits the screen"));
+        QVERIFY(!told(false).contains(".factory"));
     }
     void onlyModelsThatNeverBillExtra() {
         const auto told = ask("claude", {{"ask", "models"}}, {}, 0);

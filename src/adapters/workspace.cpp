@@ -1,5 +1,5 @@
 #include "workspace.hpp"
-#include "courier.hpp"
+#include "secrets.hpp"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>

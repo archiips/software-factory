@@ -16,7 +16,9 @@ Column {
     readonly property bool open: job?.ending === 1 && job?.standing !== "checking"
     readonly property var answers: ["Met", "Not met", "Not checked", "Out of date", "Refused", "Didn't finish", "Checking", "No check yet", "Skipped", "Your call"]
     signal settled(int rule, int part, bool met)
+    property string tests: ""
     signal ticked(int step, bool worked)
+    signal forbidden
     function result(value: int, mode: int): string {
         return answers[value] + (mode === 2 && value !== 0 && value !== 6 ? ", warning" : "")
     }
@@ -25,13 +27,13 @@ Column {
         return text.slice(0, at) + ", line " + text.slice(at + 1)
     }
     function told(part: var, judged: bool): string {
-        if (part.result === 6 || part.result === 7 || part.result === 8 || !part.who)
+        if (part.result === 6 || part.result === 7 && !part.note || part.result === 8 || !part.who)
             return ""
         if (part.who === "You")
             return part.over ? "You disagreed with " + part.over + "." : part.result === 0 ? "You said yes." : part.result === 1 ? "You said no." : ""
         const where = part.places.length ? " " + part.places.map(place).join("; ") + "." : ""
         if (!judged || part.who === "The app")
-            return part.result === 1 ? "A file is empty, unreadable or half merged." : part.note
+            return part.result === 1 && !part.note ? "A file is empty, unreadable or half merged." : part.note
         const lead = part.result === 0 ? part.who + " says yes." : part.result === 1 ? part.who + " says no." : part.result === 9 ? part.who + " isn't sure." : ""
         return [lead, part.note].filter(text => text).join(" ") + where
     }
@@ -39,7 +41,7 @@ Column {
     visible: rules.length > 0
     Theme { id: theme }
     Words { id: words }
-    Copy { font.weight: Font.Medium; text: "Rules" }
+    Copy { topPadding: 4; font.weight: Font.Medium; text: "Rules" }
     Repeater {
         model: checks.rules.length
         Rectangle {
@@ -73,7 +75,7 @@ Column {
                         id: part
                         required property int index
                         readonly property var entry: rule.entry.parts[index] ?? ({ text: "", expected: "", result: 2, who: "", note: "", places: [], over: "" })
-                        readonly property bool answerable: checks.open && rule.entry.judged
+                        readonly property bool answerable: checks.open && (rule.entry.judged || rule.entry.yours === true)
                         readonly property bool undecided: answerable && entry.result !== 0 && entry.result !== 1
                         width: lines.width
                         Copy { visible: rule.listed; width: parent.width; wrapMode: Text.WordWrap; text: part.entry.text }
@@ -84,6 +86,13 @@ Column {
                             Copy { id: said; objectName: "said" + rule.entry.rule + "." + part.index; visible: text !== ""; topPadding: 4; width: Math.min(implicitWidth, parent.width); wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: checks.told(part.entry, rule.entry.judged) }
                             Link { objectName: "disagree" + rule.entry.rule + "." + part.index; visible: part.answerable && !part.undecided; enabled: !checks.busy; text: part.entry.who === "You" ? "Change my answer" : "I disagree"; onClicked: checks.settled(rule.entry.rule, part.index, part.entry.result === 1) }
                         }
+                        Flow {
+                            width: parent.width
+                            spacing: 14
+                            Link { id: more; property bool shown: false; objectName: "output" + part.index; visible: rule.entry.check === 2 && part.entry.places.length > 0; text: shown ? "Hide what happened" : "Show what happened"; onClicked: shown = !shown }
+                            Link { objectName: "forbid"; visible: rule.entry.check === 2 && checks.tests !== "" && !!checks.job?.maker; enabled: !checks.busy; text: "Stop running tests"; onClicked: checks.forbidden() }
+                        }
+                        Copy { objectName: "printed" + part.index; visible: more.visible && more.shown; width: parent.width; code: true; wrapMode: Text.WrapAnywhere; text: part.entry.places.join("\n") }
                         Row {
                             visible: part.undecided || (checks.open && rule.entry.check === 1)
                             topPadding: 6

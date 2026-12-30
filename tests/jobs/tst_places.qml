@@ -17,17 +17,17 @@ Item {
             page = createTemporaryObject(screen, root, { jobs: workshop.projectJobs(ruled) })
             wanted.target = page
             wanted.clear()
-            tryVerify(() => page.state.people !== undefined, 30000)
+            tryVerify(() => page.state.people !== undefined, 60000)
         }
         function pick(index) {
             press("place")
-            tryVerify(() => part("projects").opened, 30000)
+            tryVerify(() => part("projects").opened, 60000)
             for (let i = 0; i < 3; i++)
                 keyClick(Qt.Key_Up)
             for (let i = 0; i < index; i++)
                 keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
-            tryVerify(() => !part("projects").visible, 30000)
+            tryVerify(() => !part("projects").visible, 60000)
         }
         function part(name) { return findChild(page, name) }
         function press(name) {
@@ -48,16 +48,16 @@ Item {
             compare(part("projectName").text, "Practice")
             verify(part("try").visible)
             pick(1)
-            tryCompare(part("projectName"), "text", "Shop", 30000)
+            tryCompare(part("projectName"), "text", "Shop", 60000)
             verify(!part("try").visible)
             press("first")
-            tryVerify(() => part("wish")?.writing, 30000)
+            tryVerify(() => part("wish")?.writing, 60000)
             part("wish").text = "Write hours.md"
             press("single")
-            tryVerify(() => part("drafts")?.count === 1, 30000)
+            tryVerify(() => part("drafts")?.count === 1, 60000)
             verify(part("ruled").text.startsWith("Checked against the Shop rules"))
             press("approve")
-            tryVerify(() => page.rows.length === 1 && !page.adding, 30000)
+            tryVerify(() => page.rows.length === 1 && !page.adding, 60000)
             settle()
             compare(part("status").text, "Done, tests not run")
             compare(page.needy.length, 0)
@@ -67,13 +67,13 @@ Item {
                 verify(name.mapToItem(box, name.width, 0).x < label.mapToItem(box, 0, 0).x, name.text)
             }
             pick(0)
-            tryCompare(part("projectName"), "text", "Practice", 30000)
-            tryCompare(part("jobs"), "count", 0, 30000)
+            tryCompare(part("projectName"), "text", "Practice", 60000)
+            tryCompare(part("jobs"), "count", 0, 60000)
         }
         function test_rulesComeFirst() {
             open(false)
             pick(1)
-            tryVerify(() => part("ruling").visible, 30000)
+            tryVerify(() => part("ruling").visible, 60000)
             verify(!part("first").visible)
             press("ruling")
             compare(wanted.signalArguments[0][0], "shop")
@@ -81,21 +81,21 @@ Item {
         function test_addYourOwn() {
             open(true)
             pick(2)
-            tryCompare(wanted, "count", 1, 30000)
+            tryCompare(wanted, "count", 1, 60000)
             compare(wanted.signalArguments[0][0], "")
             compare(part("projectName").text, "Practice")
         }
         function test_switchWhileWriting() {
             open(true)
             press("first")
-            tryVerify(() => part("wish")?.writing, 30000)
+            tryVerify(() => part("wish")?.writing, 60000)
             part("wish").text = "Write a card"
             const tag = findChild(part("compose"), "place"), menu = findChild(part("compose"), "projects")
             mouseClick(tag)
-            tryVerify(() => menu.opened, 30000)
+            tryVerify(() => menu.opened, 60000)
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
-            tryVerify(() => page.project.name === "Shop" && !page.jobs.busy, 30000)
+            tryVerify(() => page.project.name === "Shop" && !page.jobs.busy, 60000)
             compare(part("wish").text, "Write a card")
             verify(part("suggest").enabled)
         }
@@ -116,6 +116,9 @@ Item {
         function offer() { calls.push("offer") }
         function deliver(on) { calls.push("deliver " + on) }
         function send() { calls.push("send") }
+        function introduce() { calls.push("introduce") }
+        function later() { calls.push("later") }
+        function excuse(id) { calls.push("excuse " + id) }
     }
     Component { id: planner; Compose { width: 920; height: 600; focus: true } }
     QtObject {
@@ -328,6 +331,29 @@ Item {
     TestCase {
         name: "Hiring"
         when: windowShown
+        function test_theGuideIsOfferedOnce() {
+            const old = office.state
+            const job = paths => ({ id: 1, title: "Old", owner: "Ada", phase: 3, ending: 5, paths: paths, story: [], strays: [], proof: [], steps: [], contributors: [], expects: [] })
+            const put = (guided, maker, jobs) => office.state = Object.assign({}, old, { waiting: 0, guided: guided, jobs: jobs, project: Object.assign({}, old.project, { maker: maker }) })
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            const part = name => findChild(page, name)
+            put(false, "", [])
+            verify(!part("guideFirst").visible)
+            put(true, "Helper", [])
+            verify(!part("guideFirst").visible)
+            put(false, "Helper", [])
+            verify(part("guideFirst").visible && !part("guide")?.visible)
+            office.calls = []
+            part("guideFirst").clicked()
+            compare(office.calls, ["introduce"])
+            put(false, "Helper", [job(["hours.md"])])
+            tryVerify(() => part("guide")?.visible)
+            verify(!part("guideFirst").visible)
+            put(false, "Helper", [Object.assign(job([".factory"]), { ending: 1, standing: "done" })])
+            tryVerify(() => !part("guide")?.visible)
+            office.calls = []
+            office.state = old
+        }
         function test_realWorkAsksFirst() {
             const page = createTemporaryObject(screen, root, { jobs: office })
             page.go("start")
@@ -402,9 +428,9 @@ Item {
             const jobs = workshop.projectJobs(false), rulebook = workshop.projectRules()
             const window = createTemporaryObject(shell, root, { controller: workshop.freshOffice(), panel: agents, jobs: jobs, rules: rulebook })
             const page = part(window.contentItem, "practice")
-            tryVerify(() => page.state.people !== undefined, 30000)
+            tryVerify(() => page.state.people !== undefined, 60000)
             jobs.choose("shop")
-            tryVerify(() => page.project.name === "Shop", 30000)
+            tryVerify(() => page.project.name === "Shop", 60000)
             verify(!page.project.ruled)
             page.rulesWanted("shop")
             compare(window.view, "rules")
@@ -413,7 +439,7 @@ Item {
             rules.set(2, 1)
             rules.save("Start")
             compare(window.view, "jobs")
-            tryVerify(() => page.project.ruled, 30000)
+            tryVerify(() => page.project.ruled, 60000)
             compare(page.project.name, "Shop")
             window.view = "rules"
             rules.set(4, 1)

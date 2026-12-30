@@ -60,7 +60,7 @@ Crew::Fit Crew::fit(const QString &maker) const {
     for (const auto &place : places | std::views::take(3)) {
         const auto key = fenceKey(place);
         const auto said = store.setting("fence:" + key);
-        if (said.isEmpty() && !tried.contains(key))
+        if (said.isEmpty() && !surveyed.contains(key))
             return {Fit::checking, "Checking that " + found->name + " stays inside its copy."};
         if (hole.isEmpty())
             hole = said;
@@ -73,7 +73,7 @@ Crew::Fit Crew::fit(const QString &maker) const {
 bool Crew::settling(const QString &maker) const {
     const auto now = fit(maker).now;
     return now == Fit::checking || (now == Fit::ready && known(maker) && !models.contains(maker) &&
-                                    !tried.contains("models:" + maker));
+                                    !surveyed.contains("models:" + maker));
 }
 bool Crew::usable(const QString &maker) const {
     return fit(maker).now == Fit::ready && !spent.contains(maker);
@@ -158,11 +158,11 @@ void Crew::learn() {
                 const auto said = store.setting("fence:" + key);
                 if (said == "held")
                     break;
-                if (said.isEmpty() && !tried.contains(key))
+                if (said.isEmpty() && !surveyed.contains(key))
                     return test(*found, place, key);
             }
         if (fit(maker).now == Fit::ready && !models.contains(maker) &&
-            !tried.contains("models:" + maker))
+            !surveyed.contains("models:" + maker))
             return survey(*found);
     }
 }
@@ -172,7 +172,7 @@ void Crew::test(const Maker &maker, const QString &place, const QString &key) {
     how.patience = 120000;
     scout = std::make_unique<Errand>(how, QJsonObject{{"ask", "fence"}});
     connect(scout.get(), &Errand::finished, this, [this, key](bool ok) {
-        tried.insert(key);
+        surveyed.insert(key);
         for (const auto &frame : scout->answers())
             if (frame["type"] == "fence" && frame["worked"].toBool()) {
                 const auto holes = frame["holes"].toVariant().toStringList();
@@ -187,7 +187,7 @@ void Crew::test(const Maker &maker, const QString &place, const QString &key) {
 void Crew::survey(const Maker &maker) {
     scout = std::make_unique<Errand>(runtime(maker.id), QJsonObject{{"ask", "models"}});
     connect(scout.get(), &Errand::finished, this, [this, id = maker.id](bool ok) {
-        tried.insert("models:" + id);
+        surveyed.insert("models:" + id);
         auto found = ok ? readModels(scout->answers()) : std::vector<Model>{};
         for (auto &model : found)
             model.maker = id;
@@ -218,7 +218,7 @@ void Crew::hire(const QStringList &chosen) {
     for (const auto &maker : chosen)
         if (!before.contains(maker))
             spent.erase(maker);
-    tried.clear();
+    surveyed.clear();
     learn();
     pump();
 }
@@ -244,6 +244,7 @@ void Crew::dismissed(const QString &maker) {
                            why,
                            {},
                            w->fingerprint});
+        meter(w->id, entry.second);
         return true;
     });
     judge(cut);
@@ -313,7 +314,12 @@ QJsonObject Crew::handover(const Work &w, const Space &space) const {
             if (const auto *last = latest(w, id, part))
                 (last->result == policy::Result::pass ? passed : left).append(names[part]);
     }
+    QString said;
+    for (const auto &n : store.notes(w.id))
+        if (n.event.startsWith("said: "))
+            said = n.event.mid(6);
     return {{"files already changed here", QJsonArray::fromStringList(files.mid(0, 40))},
+            {"what the last bot said about it", said},
             {"checks that passed before", QJsonArray::fromStringList(passed)},
             {"checks still open", QJsonArray::fromStringList(left)}};
 }

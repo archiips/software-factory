@@ -2,8 +2,10 @@
 #include "chief.hpp"
 #include "courier.hpp"
 #include "errand.hpp"
+#include "exam.hpp"
 #include "review.hpp"
 #include "store.hpp"
+#include "tester.hpp"
 #include "transport.hpp"
 #include "trial.hpp"
 #include "vigil.hpp"
@@ -31,6 +33,7 @@ class Crew final : public QObject {
         QString kind;
         QElapsedTimer clock;
         QJsonObject usage;
+        QString from;
         bool finished = false;
         bool failed = false;
         bool stopping = false;
@@ -43,6 +46,7 @@ class Crew final : public QObject {
         QElapsedTimer clock;
         std::vector<Question> questions;
         std::vector<Added> change;
+        bool again = false;
     };
     struct Step {
         QString action;
@@ -51,6 +55,16 @@ class Crew final : public QObject {
     struct Rulebook {
         policy::Profile profile;
         std::vector<Step> steps;
+        QString kind{};
+        QString target{};
+        QString label{};
+    };
+    struct Test {
+        std::unique_ptr<Exam> exam;
+        int turn = 0;
+        bool began = false;
+        bool checks = false;
+        bool walks = false;
     };
     struct Talk {
         std::unique_ptr<Errand> errand;
@@ -72,7 +86,7 @@ class Crew final : public QObject {
     std::vector<Maker> makers;
     std::map<QString, std::vector<Model>> models;
     std::unique_ptr<Errand> scout;
-    std::set<QString> tried;
+    std::set<QString> surveyed;
     std::map<QString, QString> spent;
     struct Fit {
         enum Now { ready, checking, missing, unsafe, broken } now;
@@ -116,6 +130,27 @@ class Crew final : public QObject {
     std::vector<office::Work> works;
     std::map<int, Run> runs;
     std::map<int, Review> reviews;
+    struct Probe {
+        std::unique_ptr<Tester> tester;
+        int turn = 0;
+        QString who;
+        QString maker;
+        QElapsedTimer clock;
+    };
+    std::map<int, Test> exams;
+    std::map<int, Probe> probes;
+    std::shared_ptr<Chrome> chrome;
+    QTimer closing;
+    std::shared_ptr<Chrome> window();
+    bool probe(office::Work &);
+    void probed(int id, int turn);
+    void unprobe(int id);
+    bool weigh(office::Work &);
+    void unfinished(const office::Work &, const QString &why);
+    void save(const Space &, const QVariantList &jobs) const;
+    std::map<int, std::vector<Command>> asks;
+    Pantry pantry;
+    QString proofs;
     std::map<int, std::vector<office::Finding>> findings;
     mutable std::map<std::pair<QString, int>, Rulebook> books;
     std::map<int, QStringList> logs;
@@ -163,12 +198,51 @@ class Crew final : public QObject {
     void reviewed(int id, int turn, bool ok);
     QString reviewer(const office::Work &) const;
     bool open(const office::Work &) const;
+    bool awaiting(const office::Work &) const;
     bool unchanged(office::Work &);
     policy::Decision verdict(const office::Work &) const;
     bool ready(const office::Work &) const;
     QString standing(const office::Work &) const;
     QVariantList proof(const office::Work &) const;
     void answered(office::Work &);
+
+    static bool testable(const Rulebook &);
+    static std::vector<policy::Id> tested(const Rulebook &, policy::Scope);
+    bool permitted(const QString &where, const Command &) const;
+    bool examining(int id) const;
+    bool concerns(int id) const;
+    bool settleable(const office::Work &, policy::Id) const;
+    void mark(const office::Work &, const Marks &);
+    void test(office::Work &);
+    struct Prepared {
+        Subject subject;
+        std::vector<Command> asks;
+        void leaveOut();
+    };
+    Prepared prepare(const QString &where, const Space &, const QString &tip, const Rulebook &,
+                     bool checks) const;
+    mutable std::map<int, QJsonObject> trips;
+    bool guided = false;
+    QString album(int id) const;
+    QJsonObject keep(int id, const Tryout &, const QString &fingerprint) const;
+    static QJsonObject entry(const Tried &, const QString &picture);
+    QJsonObject tryout(int id) const;
+    void tried(int id, const QJsonObject &record);
+    std::optional<QJsonObject> current(const office::Work &) const;
+    bool tripped(const office::Work &) const;
+    bool excused(const Tryout &) const;
+    static QVariantMap shownTryout(const QJsonObject &);
+    static QString permission(const QString &where, const Command &);
+    void enter(int id, Subject);
+    void invigilate();
+    void examined(int id, int turn);
+    void proven(const Marks &);
+    void prove();
+    void retest();
+    bool rally(office::Work &);
+    bool nudge(office::Work &, const QString &event);
+    bool vouched() const;
+    QVariantMap request() const;
 
     std::optional<QStringList> begin(const QString &wish, const QStringList &limits);
     bool thinking() const;
@@ -244,6 +318,11 @@ class Crew final : public QObject {
     void settle(int id, int rule, int part, bool met);
     void tick(int id, int step, bool worked);
     void redo(int id);
+    void permit(const QStringList &texts);
+    void forbid();
+    void excuse(int id);
+    void later();
+    void introduce();
     void combine();
     bool accept();
     void deliver(bool on);

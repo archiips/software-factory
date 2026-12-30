@@ -25,7 +25,12 @@ void Crew::weigh() {
     parcel = practising(project) ? std::nullopt : outgoing(home(project), post);
 }
 void Crew::gather() {
-    if (practising(project) || !merged.isEmpty())
+    if (practising(project))
+        return;
+    for (auto &w : works)
+        if (w.project == project && !probe(w))
+            weigh(w);
+    if (!merged.isEmpty())
         return;
     bool any = false;
     for (const auto &w : works) {
@@ -108,6 +113,8 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     Parcel out{home(project), load.repo, load.head, {}, link, {}, {}};
     QStringList titles;
     QStringList parts;
+    bool ran = true;
+    bool used = true;
     for (const int id : carriedJobs(load.subjects)) {
         const auto w = std::ranges::find(works, id, &Work::id);
         if (w == works.end() || w->project != project)
@@ -115,15 +122,39 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
         titles.append(w->title);
         QString text = "### " + calm(w->title) + "\n\n" + calm(w->goal) + "\n\n";
         QString who;
+        bool tested = false;
         for (const auto rule : policy::checked(book(*w).profile, scope(*w)))
             for (int part = 0; part < this->parts(*w, rule).size(); ++part) {
                 const auto result = outcome(*w, rule, part);
-                if (const auto *last = latest(*w, rule, part); last && who.isEmpty())
-                    who = last->who;
+                if (const auto *last = latest(*w, rule, part)) {
+                    if (last->who == "The app")
+                        tested |= result == Result::pass;
+                    else if (who.isEmpty())
+                        who = last->who;
+                }
                 if (result != Result::unsupported)
                     text += (result == Result::pass ? "- [x] " : "- [ ] ") +
                             calm(this->parts(*w, rule)[part]) + "\n";
             }
+        ran &= tested;
+        bool tried = false;
+        if (const auto seen = current(*w))
+            for (const auto &item : (*seen)["items"].toArray()) {
+                const bool works = item[u"result"].toInt() == int(Result::pass);
+                auto why = item[u"note"].toString();
+                if (why.isEmpty() || item[u"result"].toInt() == int(Result::fail))
+                    why = (why + " " + (*seen)["note"].toString()).trimmed();
+                tried |= works;
+                text += (works ? "- [x] " : "- [ ] ") + QString("Tried like a user: ") +
+                        calm(item[u"title"].toString()) + (works ? "" : ". " + calm(why)) + "\n";
+            }
+        if (const auto seen = current(*w)) {
+            for (const auto &promise : (*seen)["untested"].toArray())
+                text += "- [ ] Not tried in a browser: " + calm(promise.toString()) + "\n";
+            if (const auto gap = (*seen)["gap"].toString(); !gap.isEmpty())
+                text += "- [ ] " + calm(gap) + "\n";
+        }
+        used &= tried;
         QStringList tools = workers(*w);
         if (!w->model.isEmpty())
             tools.append(w->model);
@@ -148,9 +179,12 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
                     : titles[0] + " and " + QString::number(titles.size() - 1) + " more";
     if (parts.isEmpty())
         parts.append("Changes made on this Mac.\n");
-    out.body = parts.join("\n") +
-               "\n### Before you merge\n\nThe reviewer read the change but didn't run it. Try it "
-               "yourself first.\n\nSent by Software Factory.\n";
+    out.body = parts.join("\n") + "\n### Before you merge\n\n" +
+               (titles.isEmpty() ? "Nobody has checked this. Try it yourself first."
+                : used           ? "The app tried this in a browser. Look at anything that isn't ticked."
+                : ran            ? "The tests passed, but nobody has used it. Try it yourself first."
+                                 : "Nobody has run this. Try it yourself first.") +
+               "\n\nSent by Software Factory.\n";
     auto slug = titles.isEmpty() ? QString("changes") : titles[0].toLower();
     static const QRegularExpression other("[^a-z0-9]+");
     slug = slug.replace(other, "-").left(40);

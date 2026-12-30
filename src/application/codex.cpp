@@ -7,23 +7,27 @@
 #include <QProcess>
 namespace live {
 namespace {
-QString fence(const Brief &brief) {
+QString fence(const Brief &brief, const QString &temporary) {
     QString inside = brief.role == Role::build ? "\".\"=\"write\"" : "\".\"=\"read\"";
     for (const auto &glob : secrets(brief.paths))
         inside += ",\"" + glob + "\"=\"deny\"";
     return "permissions.factory.filesystem={\":root\"=\"deny\",\":minimal\"=\"read\",\":slash_tmp\"="
            "\"deny\",glob_scan_max_depth=12,\":workspace_roots\"={" +
-           inside + "}}";
+           inside + "},\"" + temporary + "\"=\"write\"}";
 }
 Order order(const Brief &brief, const Room &room) {
+    const auto temporary = room.spare + "/tmp";
+    QDir().mkpath(temporary);
     Order order;
     order.args = {"exec",   "--ignore-user-config",  "--ignore-rules", "--ephemeral",
                   "--json", "--skip-git-repo-check", "--color",        "never"};
     for (const auto &setting :
-         {QString("default_permissions=\"factory\""), fence(brief),
+         {QString("default_permissions=\"factory\""), fence(brief, temporary),
           QString("skills.include_instructions=false"), QString("skills.bundled.enabled=false"),
           QString("web_search=\"disabled\""), QString("approval_policy=\"never\""),
-          QString("agents.enabled=false"), QString("shell_environment_policy.inherit=\"core\"")})
+          QString("agents.enabled=false"), QString("shell_environment_policy.inherit=\"core\""),
+          "shell_environment_policy.set={TMPDIR=\"" + temporary + "\",TMPPREFIX=\"" + temporary +
+              "/sh\"}"})
         order.args << "-c" << setting;
     for (const auto &feature :
          {"plugins", "apps", "hooks", "browser_use", "browser_use_external", "computer_use",

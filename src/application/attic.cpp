@@ -27,7 +27,7 @@ QString about(const Copy &copy) {
 }
 bool Crew::past(const Work &w) const {
     return w.project == project && !w.space.isEmpty() && w.phase == Phase::ended &&
-           (w.ending == Ending::accepted || w.ending == Ending::dropped) && !reviews.contains(w.id) &&
+           (w.ending == Ending::accepted || w.ending == Ending::dropped) && !examining(w.id) &&
            !(courier && trip.jobs.contains(w.id));
 }
 void Crew::rummage() {

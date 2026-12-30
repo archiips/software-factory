@@ -1,5 +1,4 @@
 #include "review.hpp"
-#include <QJsonArray>
 #include <algorithm>
 namespace live {
 namespace {
@@ -47,7 +46,8 @@ bool readable(const std::vector<Added> &change) {
                 size += line.second.size() + 12;
     return change.size() <= files && size <= most;
 }
-QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change) {
+QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change,
+                       const QJsonArray &tries) {
     QJsonArray asked;
     for (const auto &q : questions)
         asked.append(QJsonObject{
@@ -60,7 +60,10 @@ QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector
                                 {"partial", file.partial},
                                 {"deleted", file.deleted}});
     }
-    return {{"ask", "review"}, {"questions", asked}, {"change", read}};
+    QJsonObject task{{"ask", "review"}, {"questions", asked}, {"change", read}};
+    if (!tries.isEmpty())
+        task["tries"] = tries;
+    return task;
 }
 Answer readAnswer(const Question &question, const std::vector<Added> &change,
                   const std::vector<QJsonObject> &heard, bool ok) {
@@ -75,7 +78,7 @@ Answer readAnswer(const Question &question, const std::vector<Added> &change,
     const auto verdict = said.front()["answer"].toString();
     if (std::ranges::any_of(said, [&](const auto &f) { return f["answer"].toString() != verdict; }))
         return {Result::unsure, "The reviewer gave two different answers."};
-    const auto note = plain(said.front()["note"].toString(), 200);
+    const auto note = plain(said.front()["note"].toString(), 400);
     const auto places = located(said.front()["places"].toArray(), change);
     if (verdict == "met")
         return {Result::pass, note, places};

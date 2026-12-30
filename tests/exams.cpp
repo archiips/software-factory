@@ -1,0 +1,941 @@
+#include "bench.hpp"
+class ExamsTest final : public Bench {
+    Q_OBJECT
+    QString shop;
+    void put(const QString &file, const QByteArray &text) const {
+        QVERIFY(QDir().mkpath(QFileInfo(shop + "/" + file).path()));
+        write(shop + "/" + file, text);
+    }
+    QByteArray git(const QStringList &args) const {
+        QProcess p;
+        p.start("/usr/bin/git",
+                QStringList{"-C", shop, "-c", "user.name=a", "-c", "user.email=a@b"} + args);
+        p.waitForFinished();
+        return p.readAllStandardOutput();
+    }
+    void save() const {
+        git({"add", "--all"});
+        git({"commit", "-qm", "More"});
+    }
+    void bot(const QByteArray &script) const {
+        write(dir->filePath("do.sh"), script);
+    }
+    void begin(const QByteArray &kind = "make", Mode mode = Mode::require) {
+        {
+            office::Store db(dir->filePath("offline.sqlite"));
+            if (!db.revision("shop")) {
+                db.enroll({"shop", "Shop", shop, false});
+                if (kind.isEmpty())
+                    QVERIFY(db.activate("shop", 0,
+                                        {{Id::tests, {Mode::guide, Check::none}},
+                                         {Id::rootCause, {Mode::guide, Check::none}},
+                                         {Id::boundaries, {Mode::guide, Check::none}}},
+                                        "Start", "{}"));
+                else
+                    QVERIFY(db.activate("shop", 0,
+                                        {{Id::tests, {mode, Check::behavior}},
+                                         {Id::rootCause, {Mode::guide, Check::none}},
+                                         {Id::boundaries, {Mode::guide, Check::none}}},
+                                        "Start",
+                                        R"({"behavior":{"kind":")" + kind +
+                                            R"(","target":"test","label":")" + kind + R"( test"}})"));
+            }
+        }
+        write(dir->filePath("agent.py"), R"(import json, os, subprocess, sys, time
+here = os.path.dirname(__file__)
+task = json.loads(sys.stdin.readline())
+def say(**fields):
+    print(json.dumps(fields), flush=True)
+if 'questions' in task:
+    open(here + '/reads', 'a').write('x\n')
+    while os.path.exists(here + '/slow'):
+        time.sleep(0.05)
+    if 'tries' in task:
+        open(here + '/weighed', 'a').write(json.dumps(task) + '\n')
+    for question in task['questions']:
+        file = here + ('/second' if 'tries' in task else '/first')
+        said = open(file).read() if os.path.exists(file) else 'met'
+        if said == 'nothing':
+            sys.exit(1)
+        say(type='finding', key=question['key'], answer=said, note='Read it', places=[])
+elif task.get('ask') == 'test':
+    open(here + '/asks', 'a').write(json.dumps(task) + '\n')
+    turn = len(open(here + '/asks').readlines())
+    if os.path.exists(here + '/say-%d' % turn):
+        say(type='tries', **json.load(open(here + '/say-%d' % turn)))
+elif 'ask' not in task:
+    open(here + '/tasks', 'a').write(json.dumps(task) + '\n')
+    say(type='ready')
+    subprocess.run(['/bin/sh', here + '/do.sh'], stdout=subprocess.DEVNULL)
+if 'ask' not in task and os.path.exists(here + '/half'):
+    os.remove(here + '/half')
+    say(type='summary', text='The second half is missing.')
+    say(type='done', ok=False)
+else:
+    say(type='done', ok=True)
+)");
+        crew.reset();
+        crew = std::make_unique<Crew>(
+            dir->filePath("jobs.sqlite"), dir->filePath("root"),
+            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {"0"}},
+            dir->filePath("offline.sqlite"),
+            std::vector<Maker>{{"helper",
+                                "Helper",
+                                "Company",
+                                {"/usr/bin/python3", {dir->filePath("agent.py")}, true, 60000}}});
+        crew->choose("shop");
+        crew->hire({"helper"});
+    }
+    void work(const QStringList &paths = {"code.txt"}, bool bug = false) {
+        add("Improve", "Improve it", "Ada", paths, {}, bug);
+        crew->start();
+        settle();
+    }
+    int reads() const {
+        const auto all = read(dir->filePath("reads"));
+        return all == "missing" ? 0 : int(all.count('\n'));
+    }
+    QVariantMap request(int at = 0) const {
+        return crew->state()["ask"].toMap()["items"].toList().value(at).toMap();
+    }
+    QVariantMap merged() const {
+        return crew->state()["merged"].toMap();
+    }
+    void rest() const {
+        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["running"].toInt() == 0 &&
+                                     crew->state()["checking"].toInt() == 0 &&
+                                     crew->state()["waiting"].toInt() == 0,
+                                 240000);
+    }
+    void agree() {
+        QStringList texts;
+        for (const auto &item : crew->state()["ask"].toMap()["items"].toList())
+            texts.append(item.toMap()["text"].toString());
+        QVERIFY(!texts.isEmpty());
+        crew->permit(texts);
+        rest();
+    }
+    int told(const QString &who, const QString &event) const {
+        int times = 0;
+        for (const auto &line : job(1)["story"].toList())
+            times += line.toMap()["who"] == who && line.toMap()["event"] == event;
+        return times;
+    }
+    Result tests(int id = 1) const {
+        return Result(rule(id, Id::tests)["result"].toInt());
+    }
+    QString said(int id = 1) const {
+        return part(id, Id::tests)["note"].toString();
+    }
+    QByteArray marker() const {
+        return dir->filePath("trouble").toUtf8();
+    }
+    std::shared_ptr<QSet<QString>> troubled(int until) {
+        const auto rooms = [] {
+            const auto names =
+                QDir("/private/tmp")
+                    .entryList({"sf-run-" + QString::number(QCoreApplication::applicationPid()) + "-*"},
+                               QDir::Dirs);
+            return QSet<QString>(names.begin(), names.end());
+        };
+        write(dir->filePath("trouble"), "1");
+        const auto tries = std::make_shared<QSet<QString>>();
+        auto *look = new QTimer(crew.get());
+        connect(look, &QTimer::timeout, look, [=, this, old = rooms()] {
+            tries->unite(rooms() - old);
+            if (tries->size() >= until)
+                QFile::remove(dir->filePath("trouble"));
+        });
+        look->start(5);
+        return tries;
+    }
+    void website(const QByteArray &hello = "Hello") const {
+        put("code.txt", "good " + hello + "\n");
+        put("app.py", "import http.server, os\n"
+                      "class H(http.server.BaseHTTPRequestHandler):\n"
+                      "    def log_message(self, *a): pass\n"
+                      "    def do_GET(self):\n"
+                      "        self.send_response(200)\n"
+                      "        self.send_header('content-type', 'text/html')\n"
+                      "        self.end_headers()\n"
+                      "        self.wfile.write(open('code.txt','rb').read())\n"
+                      "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), "
+                      "H).serve_forever()\n");
+        put(".factory/project.json", R"({"start":"/usr/bin/python3 app.py"})");
+        put(".factory/features/hello.md", "# Greeting\n\nSays hello.\n\n## Try it\n\n- open /\n- see "
+                                          "\"Hello\"\n");
+        save();
+    }
+    QVariantMap seen(int id = 1) const {
+        return job(id)["tried"].toMap();
+    }
+    QVariantMap item(int at = 0) const {
+        return seen()["items"].toList().value(at).toMap();
+    }
+    void answers(int round, const QByteArray &json) const {
+        write(dir->filePath("say-" + QString::number(round)),
+              QByteArray(json).replace('\'', '"').replace('|', "\\\""));
+    }
+    QVariantMap by(const QString &title) const {
+        for (const auto &one : seen()["items"].toList())
+            if (one.toMap()["title"] == title)
+                return one.toMap();
+        return {};
+    }
+    void promised(const QString &what) {
+        add("Improve", "Improve it", "Ada", {"code.txt"}, {what});
+        crew->start();
+        settle();
+        agree();
+    }
+    static bool browsing() {
+        return !Browser::find().isEmpty();
+    }
+  private slots:
+    void init() {
+        dir = std::make_unique<QTemporaryDir>();
+        shop = QFileInfo(dir->path()).canonicalFilePath() + "/shop";
+        QVERIFY(Workspaces::sample(shop, "README.md", "Mine\n"));
+        put("code.txt", "good\n");
+        put("Makefile", "test:\n\t@sh check.sh\n");
+        put("check.sh", "grep good code.txt && echo 'Ran 2 tests in 0s'\n");
+        save();
+        bot("echo good enough > code.txt\n");
+    }
+    void cleanup() {
+        crew.reset();
+    }
+    void asksOnceThenRuns() {
+        begin();
+        work();
+        QCOMPARE(standing(1), QString("permit"));
+        QCOMPARE(request()["label"].toString(), QString("make test"));
+        QCOMPARE(request()["text"].toString(), QString("test:\n\t@sh check.sh\n"));
+        QCOMPARE(request()["before"].toString(), QString());
+        QVERIFY(merged().isEmpty());
+        crew->permit({"something else"});
+        QCOMPARE(standing(1), QString("permit"));
+        const int before = reads();
+        agree();
+        QCOMPARE(reads(), before);
+        QCOMPARE(said(), QString("2 tests passed."));
+        QCOMPARE(standing(1), QString("done"));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QCOMPARE(merged()["tests"].toMap()["note"].toString(), QString("2 tests passed."));
+        QCOMPARE(read(shop + "/code.txt"), QByteArray("good\n"));
+        QVERIFY(crew->accept());
+        QCOMPARE(read(shop + "/code.txt"), QByteArray("good enough\n"));
+        bot("echo good again > code.txt\n");
+        work();
+        QVERIFY(request().isEmpty());
+        QCOMPARE(tests(2), Result::pass);
+    }
+    void askingSurvivesARestart() {
+        begin();
+        work();
+        const int before = reads();
+        begin();
+        QCOMPARE(standing(1), QString("permit"));
+        QVERIFY(reads() <= before + 1);
+        agree();
+        QCOMPARE(standing(1), QString("done"));
+        begin();
+        QVERIFY(request().isEmpty());
+        QCOMPARE(standing(1), QString("done"));
+    }
+    void aChangedCommandAsksAgain() {
+        begin();
+        work();
+        agree();
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+        bot("printf 'test:\\n\\t@echo Ran 9 tests in 0s\\n' > Makefile\n");
+        work({"Makefile"});
+        QCOMPARE(standing(2), QString("permit"));
+        QCOMPARE(request()["before"].toString(), QString("test:\n\t@sh check.sh\n"));
+        QVERIFY(request()["text"].toString().contains("Ran 9"));
+        crew->drop(2);
+        QVERIFY(request().isEmpty());
+    }
+    void failuresGoBackWithWhatHappened() {
+        begin();
+        bot("echo bad > code.txt; echo x > more.txt\n");
+        work({"code.txt", "more.txt"});
+        agree();
+        QCOMPARE(tests(), Result::fail);
+        QCOMPARE(standing(1), QString("broken"));
+        QCOMPARE(said(), QString("The tests failed. They passed before this job."));
+        QVERIFY(merged().isEmpty());
+        crew->settle(1, int(Id::tests), 0, true);
+        QCOMPARE(tests(), Result::fail);
+        QCOMPARE(told("The app", "sent back"), 2);
+        QCOMPARE(read(dir->filePath("tasks")).trimmed().split('\n').size(), 3);
+        bot("echo good again > code.txt\n");
+        crew->redo(1);
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        const auto last = read(dir->filePath("tasks")).trimmed().split('\n').last();
+        QVERIFY2(last.contains("The tests failed") && last.contains("make test") &&
+                     last.contains("Error 1"),
+                 last);
+    }
+    void oldFailuresArentBlamedOnTheJob() {
+        put("code.txt", "bad\n");
+        save();
+        begin();
+        bot("echo worse > code.txt\n");
+        work();
+        agree();
+        QCOMPARE(tests(), Result::unsure);
+        QCOMPARE(standing(1), QString("asking"));
+        QVERIFY(said().contains("before this job too"));
+        crew->settle(1, int(Id::tests), 0, true);
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(part(1, Id::tests)["who"].toString(), QString("You"));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QCOMPARE(merged()["tests"].toMap()["result"].toInt(), int(Result::unsure));
+        QVERIFY(crew->accept());
+    }
+    void aFixNeedsATestThatFailsWithoutIt() {
+        put("code.txt", "good but broken\n");
+        save();
+        begin();
+        bot("echo good > code.txt\n");
+        work({"code.txt", "tests/"}, true);
+        agree();
+        QCOMPARE(tests(), Result::missing);
+        QVERIFY(said().contains("Nothing proves this fix"));
+        QCOMPARE(standing(1), QString("unchecked"));
+        QVERIFY(read(dir->filePath("tasks")).contains("needs a test that fails without it"));
+        bot("mkdir -p tests; echo true > tests/a.sh\n");
+        crew->redo(1);
+        rest();
+        QVERIFY2(said().contains("passes without the fix too"), qPrintable(said()));
+    }
+    void aBotFixesItsOwnFailure() {
+        begin();
+        bot("if tail -1 '" + dir->filePath("tasks").toUtf8() +
+            "' | grep -q 'tests failed'; then echo good now > code.txt; else echo bad > code.txt; fi\n");
+        work();
+        agree();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(told("The app", "sent back"), 1);
+        QCOMPARE(told("The app", "ran the tests"), 2);
+        QTRY_VERIFY(merged()["proven"].toBool());
+    }
+    void aRealRegressionTestIsProof() {
+        put("Makefile", "test:\n\t@sh check.sh; for t in tests/*.sh; do sh $$t || exit 1; done\n");
+        put("tests/one.sh", "true\n");
+        put("code.txt", "good but broken\n");
+        save();
+        begin();
+        bot("echo good > code.txt; echo '! grep broken code.txt' > tests/two.sh\n");
+        work({"code.txt", "tests/"}, true);
+        agree();
+        QCOMPARE(tests(), Result::pass);
+        QCOMPARE(said(), QString("2 tests passed, and they fail without the fix."));
+    }
+    void findingNoTestsIsNotAPass() {
+        put("check.sh", "echo 'Ran 0 tests in 0s'\n");
+        save();
+        begin();
+        work();
+        agree();
+        QCOMPARE(tests(), Result::missing);
+        QCOMPARE(said(), QString("No tests were found."));
+        QCOMPARE(standing(1), QString("unchecked"));
+        QVERIFY(merged().isEmpty());
+        const int before = reads();
+        crew->check(1);
+        rest();
+        QCOMPARE(reads(), before);
+        QCOMPARE(tests(), Result::missing);
+    }
+    void silentTestsAreYourCall() {
+        put("check.sh", "true\n");
+        save();
+        begin();
+        work();
+        agree();
+        QCOMPARE(tests(), Result::unsure);
+        QVERIFY(rule(1, Id::tests)["yours"].toBool());
+        crew->settle(1, int(Id::tests), 0, false);
+        QCOMPARE(standing(1), QString("broken"));
+    }
+    void aProjectWithoutTheCommandStaysUntested() {
+        begin("npm");
+        work();
+        QVERIFY(request().isEmpty());
+        QCOMPARE(standing(1), QString("untested"));
+        QCOMPARE(said(), QString("npm test isn't in this project."));
+        QVERIFY(merged().isEmpty());
+    }
+    void worksApartFailsTogether() {
+        put("a.txt", "0\n");
+        put("b.txt", "0\n");
+        put("check.sh", "[ \"$(cat a.txt b.txt | grep -c 1)\" -lt 2 ] && echo 'Ran 1 test in 0s'\n");
+        save();
+        begin();
+        bot("case $(cat '" + dir->filePath("tasks").toUtf8() +
+            "' | tail -1) in *b.txt*) echo 1 > b.txt;; *) echo 1 > a.txt;; esac\n");
+        add("First", "Change a", "Ada", {"a.txt"});
+        crew->start();
+        rest();
+        add("Second", "Change b", "Bo", {"b.txt"});
+        crew->start();
+        rest();
+        agree();
+        QCOMPARE(tests(1), Result::pass);
+        QCOMPARE(tests(2), Result::pass);
+        QTRY_COMPARE(merged()["tests"].toMap()["result"].toInt(), int(Result::fail));
+        QVERIFY(!merged()["proven"].toBool());
+        QVERIFY(!crew->accept());
+        QCOMPARE(read(shop + "/a.txt"), QByteArray("0\n"));
+    }
+    void takingItBackStopsTheTests() {
+        put("check.sh", "[ -e slow ] && sleep 60; echo 'Ran 1 test in 0s'\n");
+        save();
+        begin();
+        work();
+        agree();
+        QCOMPARE(crew->state()["tests"].toString(), QString("make test"));
+        crew->drop(1);
+        bot("echo x > slow\n");
+        add("Slow", "Be slow", "Bo", {"slow"});
+        crew->start();
+        QTRY_VERIFY(job(2)["testing"].toBool() && job(2)["reviewer"].toString().isEmpty());
+        crew->forbid();
+        QCOMPARE(standing(2), QString("permit"));
+        QCOMPARE(crew->state()["tests"].toString(), QString());
+    }
+    void leavingOutOrClosingStopsTheTests() {
+        put("check.sh", "[ -e slow ] && sleep 60; echo 'Ran 1 test in 0s'\n");
+        save();
+        begin();
+        work();
+        agree();
+        bot("echo x > slow\n");
+        add("Slow", "Be slow", "Bo", {"slow"});
+        crew->start();
+        QTRY_VERIFY(job(2)["testing"].toBool() && job(2)["reviewer"].toString().isEmpty());
+        begin();
+        QCOMPARE(tests(2), Result::error);
+        QCOMPARE(standing(2), QString("unchecked"));
+        crew->check(2);
+        QTRY_VERIFY(job(2)["testing"].toBool());
+        crew->doze();
+        QCOMPARE(standing(2), QString("unchecked"));
+        crew->check(2);
+        QVERIFY(job(2)["testing"].toBool());
+        crew->drop(2);
+        QCOMPARE(standing(2), QString("left out"));
+        QCOMPARE(crew->state()["checking"].toInt(), 0);
+    }
+    void newPackagesAreInstalledOnce() {
+        if (QStandardPaths::findExecutable("npm", {"/opt/homebrew/bin", "/usr/local/bin"}).isEmpty())
+            QSKIP("npm isn't installed");
+        put("package.json",
+            R"({"name":"shop","version":"1.0.0","scripts":{"test":"node t.js","preinstall":"exit 1"},"optionalDependencies":{"lib":"1.0.0"}})");
+        put("package-lock.json",
+            R"({"name":"shop","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"shop","version":"1.0.0","optionalDependencies":{"lib":"1.0.0"}},"node_modules/lib":{"version":"1.0.0","optional":true,"os":["none"]}}})");
+        put("t.js", "require('fs').readFileSync('node_modules/.package-lock.json'); console.log('Ran 1 "
+                    "test in 0s')\n");
+        save();
+        begin("npm");
+        work();
+        QCOMPARE(request(0)["label"].toString(), QString("npm run test"));
+        QCOMPARE(request(0)["use"].toString(), QString("tests"));
+        QCOMPARE(request(1)["label"].toString(), QString("npm ci"));
+        QCOMPARE(request(1)["use"].toString(), QString("packages"));
+        QVERIFY(request(1)["text"].toString().contains("lib 1.0.0"));
+        const auto store = dir->filePath("root/packages");
+        crew->permit({request(0)["text"].toString()});
+        QCOMPARE(standing(1), QString("permit"));
+        QVERIFY(QDir(store).isEmpty());
+        agree();
+        QVERIFY2(tests() == Result::pass,
+                 qPrintable(said() + part(1, Id::tests)["places"].toStringList().join('\n')));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QCOMPARE(QDir(store).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 1);
+        QVERIFY(!QFileInfo::exists(shop + "/node_modules"));
+        crew->forbid();
+        QCOMPARE(crew->state()["tests"].toString(), QString());
+    }
+    void failedInstallsSayWhy() {
+        put("package.json",
+            R"({"name":"shop","version":"1.0.0","scripts":{"test":"node t.js"},"dependencies":{"lib":"1.0.0"}})");
+        put("package-lock.json",
+            R"({"name":"shop","version":"1.0.0","lockfileVersion":3,"packages":{}})");
+        save();
+        begin("npm");
+        work();
+        agree();
+        QCOMPARE(tests(), Result::error);
+        QCOMPARE(said(), QString("The project's packages couldn't be installed."));
+        QVERIFY(!part(1, Id::tests)["places"].toStringList().isEmpty());
+        QCOMPARE(standing(1), QString("unchecked"));
+    }
+    void featuresAreTriedAfterTheTests() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        begin();
+        work();
+        QCOMPARE(request(0)["use"].toString(), QString("tests"));
+        QCOMPARE(request(1)["use"].toString(), QString("start"));
+        QCOMPARE(request(1)["text"].toString(), QString("/usr/bin/python3 app.py"));
+        agree();
+        QCOMPARE(tests(), Result::pass);
+        QCOMPARE(seen()["result"].toInt(), int(Result::pass));
+        QCOMPARE(item()["title"].toString(), QString("Greeting"));
+        const auto now = read(item()["picture"].toString());
+        const auto old = read(item()["earlier"].toString());
+        QVERIFY(now.startsWith("\x89PNG") && old.startsWith("\x89PNG") && now != old);
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QCOMPARE(merged()["tried"].toMap()["result"].toInt(), int(Result::pass));
+        QVERIFY(crew->accept());
+    }
+    void oneFailureIsntEnoughToBlame_data() {
+        QTest::addColumn<QByteArray>("trouble");
+        QTest::newRow("page") << QByteArray("H.do_GET = lambda s: (s.send_response(200), "
+                                            "s.end_headers(), s.wfile.write(b'Wait'))");
+        QTest::newRow("start") << QByteArray("raise SystemExit(1)");
+    }
+    void oneFailureIsntEnoughToBlame() {
+        QFETCH(QByteArray, trouble);
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        const QByteArray serve = "http.server.HTTPServer((";
+        const auto app = read(shop + "/app.py");
+        QVERIFY(app.contains(serve));
+        put("app.py", QByteArray(app).replace(serve, "if os.path.exists('" + marker() + "'):\n    " +
+                                                         trouble + "\n" + serve));
+        save();
+        bot("echo good Hello again > code.txt\n");
+        begin();
+        work();
+        const auto tries = troubled(3);
+        agree();
+        QVERIFY(tries->size() > 2);
+        QVERIFY2(told("The app", "sent back") == 0,
+                 read(dir->filePath("tasks")).replace('\n', ' ').constData());
+        QCOMPARE(by("Greeting")["result"].toInt(), int(Result::pass));
+    }
+    void unreliableTestsAreYourCall() {
+        bot("echo \"[ ! -e '" + marker() + "' ] && echo 'Ran 2 tests in 0s'\" > check.sh\n");
+        begin();
+        work({"check.sh"});
+        const auto tries = troubled(3);
+        agree();
+        QCOMPARE(tries->size(), 3);
+        QCOMPARE(said(), QString("The tests failed once and then passed, so they may be unreliable."));
+        QCOMPARE(standing(1), QString("asking"));
+        QCOMPARE(told("The app", "sent back"), 0);
+    }
+    void halfDoneWorkCarriesOn() {
+        put("Makefile", "test:\n\t@/usr/bin/python3 -c \"print('1 passed')\"\n");
+        save();
+        bot("echo more >> code.txt\n");
+        write(dir->filePath("half"), "1");
+        begin();
+        work();
+        QCOMPARE(told("The app", "asked again"), 1);
+        QCOMPARE(standing(1), QString("permit"));
+        QVERIFY(read(dir->filePath("tasks")).contains("The second half is missing."));
+    }
+    void halfDoneWorkDoesntGoOnForever() {
+        bot("echo more >> code.txt\ntouch \"$(dirname \"$0\")/half\"\n");
+        begin();
+        work();
+        QCOMPARE(told("The app", "asked again"), 2);
+        QCOMPARE(standing(1), QString("failed"));
+    }
+    void givingUpWithNothingDoneIsFinal() {
+        bot("touch \"$(dirname \"$0\")/half\"\n");
+        begin();
+        work();
+        QCOMPARE(told("The app", "asked again"), 0);
+        QCOMPARE(standing(1), QString("failed"));
+    }
+    void onlyChangedPagesShowABefore() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo Notes > notes.txt\n");
+        begin();
+        work({"notes.txt"});
+        agree();
+        QCOMPARE(seen()["result"].toInt(), int(Result::pass));
+        QVERIFY(!item()["picture"].toString().isEmpty());
+        QCOMPARE(item()["earlier"].toString(), QString());
+    }
+    void aBrokenFeatureGoesBack() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Goodbye > code.txt\n");
+        begin();
+        work();
+        agree();
+        QTRY_COMPARE(told("The app", "sent back"), 2);
+        rest();
+        QCOMPARE(tests(), Result::pass);
+        QCOMPARE(standing(1), QString("broken"));
+        QCOMPARE(item()["result"].toInt(), int(Result::fail));
+        QCOMPARE(item()["note"].toString(), QString("It never appeared."));
+        const auto tasks = read(dir->filePath("tasks"));
+        QCOMPARE(tasks.count('\n'), 3);
+        QVERIFY(tasks.contains("Greeting: see") && tasks.contains("It never appeared."));
+        QVERIFY(merged().isEmpty());
+        crew->excuse(1);
+        QCOMPARE(standing(1), QString("done"));
+        rest();
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+    }
+    void anOldBreakIsntBlamedOnTheJob() {
+        if (!browsing())
+            QSKIP("No browser");
+        website("Goodbye");
+        bot("echo good Goodbye again > code.txt\n");
+        begin();
+        work();
+        agree();
+        QCOMPARE(told("The app", "sent back"), 0);
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(seen()["result"].toInt(), int(Result::unsure));
+        QVERIFY(seen()["note"].toString().contains("already like that before"));
+        rest();
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QCOMPARE(merged()["tried"].toMap()["result"].toInt(), int(Result::unsure));
+    }
+    void aProjectThatWontStartGoesBack() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo 'raise SystemExit(\"no shop\")' > app.py\n");
+        begin();
+        work({"app.py"});
+        agree();
+        QTRY_COMPARE(told("The app", "sent back"), 2);
+        rest();
+        QCOMPARE(standing(1), QString("broken"));
+        QCOMPARE(seen()["result"].toInt(), int(Result::fail));
+        QVERIFY(seen()["output"].toStringList().join(' ').contains("no shop"));
+    }
+    void aProjectWithoutTestsIsTriedToo() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        begin("");
+        work();
+        QCOMPARE(standing(1), QString("permit"));
+        QVERIFY(merged().isEmpty());
+        agree();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(seen()["result"].toInt(), int(Result::pass));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+    }
+    void notNowIsntADeadEnd() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Goodbye > code.txt\n");
+        begin("");
+        work();
+        QCOMPARE(standing(1), QString("permit"));
+        crew->later();
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(seen()["note"].toString(), QString("You said not now."));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+    }
+    void aJobCanUpdateItsPages() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        put(".factory/features/old.md", "# Old\n\n## Try it\n\n- open /\n- see \"Hello\"\n");
+        save();
+        bot("echo good Welcome > code.txt\n"
+            "sed -i '' 's/Hello/Welcome/' .factory/features/hello.md\n"
+            "rm .factory/features/old.md\n"
+            "printf '# New\\n\\n## Try it\\n\\n- open /\\n- see \"Welcome\"\\n' > "
+            ".factory/features/new.md\n");
+        begin();
+        work();
+        QVERIFY(job(1)["strays"].toStringList().isEmpty());
+        agree();
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Greeting")["change"].toString(), QString("This job changed how this is checked."));
+        QCOMPARE(by("New")["change"].toString(), QString("This job added this check."));
+        QCOMPARE(by("Old")["change"].toString(), QString("This job removed this check."));
+        const auto tasks = read(dir->filePath("tasks"));
+        QVERIFY(tasks.contains("\"guided\": true"));
+    }
+    void aGuideCanNameABugThatIsAlreadyThere() {
+        if (!browsing())
+            QSKIP("No browser");
+        website("Goodbye");
+        put(".factory/features/hello.md", "# Leaving\n\n## Try it\n\n- open /\n- see \"Goodbye\"\n");
+        save();
+        bot("echo Notes > notes.txt; printf '# Greeting\\n\\n## Try it\\n\\n- open /\\n- see "
+            "\"Hello\"\\n\\n## Broken "
+            "today\\n\\nIt says goodbye.\\n' > .factory/features/new.md\n");
+        begin();
+        work({".factory", "notes.txt"});
+        agree();
+        rest();
+        QCOMPARE(told("The app", "sent back"), 0);
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Greeting")["note"].toString(), QString("Known problem: It says goodbye."));
+        QCOMPARE(read(dir->filePath("asks")).count('\n'), 1);
+        QVERIFY(!read(dir->filePath("asks")).contains("see \\\"Hello\\\""));
+    }
+    void callingItBrokenDoesntHideDamage() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Goodbye > code.txt\n"
+            "printf '\\n## Broken today\\n\\nIt was always like this.\\n' >> "
+            ".factory/features/hello.md\n"
+            "printf '# New\\n\\n## Try it\\n\\n- open /\\n- see \"Hello\"\\n\\n## Broken "
+            "today\\n\\nHonest.\\n' > .factory/features/new.md\n");
+        begin();
+        work();
+        agree();
+        rest();
+        QCOMPARE(told("The app", "sent back"), 2);
+        QCOMPARE(standing(1), QString("broken"));
+    }
+    void onlyPagesAreFreeToChange() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n"
+            "echo '{\"start\":\"/usr/bin/python3 -u app.py\"}' > .factory/project.json\n");
+        begin();
+        work();
+        QCOMPARE(standing(1), QString("strayed"));
+        QCOMPARE(job(1)["strays"].toStringList(), QStringList{".factory/project.json"});
+    }
+    void aTesterCatchesWhatTestsMiss() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello undefined finished > code.txt\n"
+            "[ $(wc -l < \"$(dirname \"$0\")/tasks\") -gt 1 ] && echo good Hello 1 finished > "
+            "code.txt\n");
+        answers(1, "{'tries':[{'title':'Read the count','about':'The count is right', 'steps':['open"
+                   " /','see |1 finished|']}]}");
+        answers(2, "{'tries':[],'verdicts':[{'key':'try-1-1','answer':'broken', 'note':'It says unde"
+                   "fined finished.'}]}");
+        answers(3, "{'tries':[]}");
+        begin();
+        promised("The count is right");
+        QTRY_COMPARE(told("The app", "sent back"), 1);
+        rest();
+        const auto tasks = read(dir->filePath("tasks"));
+        QVERIFY(tasks.contains("It says undefined finished."));
+        QVERIFY(tasks.contains("see \\\"1 finished\\\""));
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Read the count")["result"].toInt(), int(Result::pass));
+        const auto ask = QJsonDocument::fromJson(read(dir->filePath("asks")).split('\n').first());
+        QCOMPARE(ask["screens"][0]["when"].toString(), QString("just started"));
+        QCOMPARE(ask["screens"][1]["when"].toString(), QString("after Greeting"));
+        QVERIFY(by("Read the count")["by"].toString() != "Ada");
+        QVERIFY(seen()["untested"].toList().isEmpty());
+        QVERIFY(!read(dir->filePath("asks")).contains("http.server"));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(merged()["files"].toStringList().contains(".factory/features/read-the-count.md"));
+        QCOMPARE(merged()["tried"].toMap()["items"].toList().size(), 2);
+        QVERIFY(crew->accept());
+        QVERIFY(read(shop + "/.factory/features/read-the-count.md").contains("- see \"1 finished\""));
+    }
+    void theReviewerReadsWhatWasTried_data() {
+        QTest::addColumn<QByteArray>("second");
+        QTest::addColumn<QString>("ends");
+        QTest::addColumn<int>("sent");
+        QTest::newRow("shown") << QByteArray("met") << "done" << 0;
+        QTest::newRow("still open") << QByteArray("unsure") << "asking" << 0;
+        QTest::newRow("says no") << QByteArray("not met") << "broken" << 2;
+        QTest::newRow("no answer") << QByteArray("nothing") << "asking" << 0;
+    }
+    void theReviewerReadsWhatWasTried() {
+        QFETCH(QByteArray, second);
+        QFETCH(QString, ends);
+        QFETCH(int, sent);
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        write(dir->filePath("first"), "unsure");
+        write(dir->filePath("second"), second);
+        answers(1, "{'tries':[{'title':'Read it','about':'It greets','steps':['open /','see "
+                   "|there|']}]}");
+        answers(2, "{'tries':[]}");
+        begin();
+        promised("It greets");
+        rest();
+        rest();
+        QVERIFY2(told("The app", "sent back") == sent,
+                 read(dir->filePath("tasks")).replace('\n', ' ').constData());
+        QCOMPARE(standing(1), ends);
+        const auto weighed = read(dir->filePath("weighed"));
+        QCOMPARE(weighed.count('\n'), sent + 1);
+        QCOMPARE(read(dir->filePath("tasks")).count("\"why it isn't met\": \"Read it\""), sent);
+        QVERIFY(weighed.contains("see \\\"there\\\"") && weighed.contains("good Hello there"));
+    }
+    void aTestersOpinionProvesNothing() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        answers(1, "{'tries':[ {'title':'Read it','about':'It greets','steps':['open /','see |there|"
+                   "']}, {'title':'Press a button','about':'It greets','steps':['open /','click |Buy"
+                   "|','see |x|']}, {'title':'Do magic','about':'It greets','steps':['open /','wave "
+                   "a wand']}]}");
+        answers(2, "{'tries':[],'verdicts':[ {'key':'try-1-1','answer':'broken','note':'I dislike it"
+                   ".'}, {'key':'try-1-2','answer':'mistake','note':'There is no such button.'}, {'k"
+                   "ey':'try-1-3','answer':'broken','note':'No magic.'}]}");
+        begin();
+        promised("It greets");
+        rest();
+        QVERIFY2(told("The app", "sent back") == 0,
+                 read(dir->filePath("tasks")).replace('\n', ' ').constData());
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Read it")["result"].toInt(), int(Result::pass));
+        QVERIFY(by("Press a button").isEmpty());
+        QCOMPARE(by("Do magic")["result"].toInt(), int(Result::unsure));
+        QVERIFY(seen()["gap"].toString().isEmpty());
+    }
+    void aTesterDoesntBlameOldBreaks() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        answers(1, "{'tries':[{'title':'Find the prices','about':'still works', 'steps':['open /','s"
+                   "ee |prices|']}]}");
+        answers(2, "{'tries':[],'verdicts':[{'key':'try-1-1','answer':'broken', 'note':'There are no"
+                   " prices.'}]}");
+        begin();
+        promised("It greets");
+        rest();
+        QCOMPARE(told("The app", "sent back"), 0);
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Find the prices")["result"].toInt(), int(Result::unsure));
+        QVERIFY(by("Find the prices")["note"].toString().contains("already like that"));
+        QCOMPARE(seen()["untested"].toStringList(), QStringList{"It greets"});
+    }
+    void aSilentTesterIsSaidPlainly() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        begin();
+        promised("It greets");
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QVERIFY(seen()["gap"].toString().startsWith("No bot finished testing this."));
+        QCOMPARE(read(dir->filePath("asks")).count('\n'), 1);
+        QTRY_VERIFY(merged()["proven"].toBool());
+    }
+    void answeringWhileABotReads_data() {
+        QTest::addColumn<bool>("yes");
+        QTest::newRow("allowed") << true;
+        QTest::newRow("not now") << false;
+    }
+    void answeringWhileABotReads() {
+        if (!browsing())
+            QSKIP("No browser");
+        QFETCH(bool, yes);
+        website();
+        bot("echo good Hello there > code.txt\n");
+        begin("");
+        write(dir->filePath("slow"), "x");
+        add("Improve", "Improve it", "Ada", {"code.txt"});
+        crew->start();
+        QTRY_VERIFY(!request(0).isEmpty() && !job(1)["reviewer"].toString().isEmpty());
+        yes ? crew->permit({"/usr/bin/python3 app.py"}) : crew->later();
+        QVERIFY(request(0).isEmpty());
+        QVERIFY(QFile::remove(dir->filePath("slow")));
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(seen()["result"].toInt(), int(yes ? Result::pass : Result::skipped));
+        QCOMPARE(read(dir->filePath("reads")), QByteArray("x\n"));
+    }
+    void notNowNeverSkipsTheTests() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        begin();
+        work();
+        crew->later();
+        QCOMPARE(standing(1), QString("permit"));
+        QCOMPARE(request(0)["use"].toString(), QString("tests"));
+        QCOMPARE(request(1)["use"].toString(), QString("start"));
+        QVERIFY(seen().isEmpty());
+    }
+    void aBotWritesTheGuide() {
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        QVERIFY(QDir(shop + "/.factory").removeRecursively());
+        save();
+        bot("mkdir -p .factory/features\n"
+            "echo '{\"start\":\"/usr/bin/python3 app.py\"}' > .factory/project.json\n"
+            "printf '# Greeting\\n\\nSays hello.\\n\\n## Try it\\n\\n- open /\\n- see "
+            "\"Hello\"\\n' > .factory/features/hello.md\n");
+        begin("");
+        QVERIFY(!crew->state()["guided"].toBool());
+        crew->introduce();
+        crew->introduce();
+        QCOMPARE(crew->state()["jobs"].toList().size(), 1);
+        crew->start();
+        settle();
+        QCOMPARE(standing(1), QString("permit"));
+        agree();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(item()["title"].toString(), QString("Greeting"));
+        QTRY_VERIFY(merged()["proven"].toBool());
+        QVERIFY(crew->accept());
+        QVERIFY(crew->state()["guided"].toBool());
+        QCOMPARE(read(dir->filePath("asks")), QByteArray("missing"));
+    }
+    void aGuideTheAppCantFollowGoesBack() {
+        put("code.txt", "good\n");
+        save();
+        bot("mkdir -p .factory/features\n"
+            "echo '{\"start\":\"/usr/bin/python3 app.py\"}' > .factory/project.json\n");
+        begin("");
+        crew->introduce();
+        crew->start();
+        settle();
+        QTRY_COMPARE(told("The app", "sent back"), 2);
+        rest();
+        QCOMPARE(standing(1), QString("broken"));
+        QVERIFY(read(dir->filePath("tasks")).contains("doesn't list any features"));
+    }
+    void onlyAWarning() {
+        begin("make", Mode::warn);
+        bot("echo bad > code.txt\n");
+        work();
+        agree();
+        QCOMPARE(tests(), Result::fail);
+        QVERIFY(job(1)["ready"].toBool());
+        QTRY_VERIFY(merged()["proven"].toBool());
+    }
+    void testFilesAreRecognised() {
+        QCOMPARE(testFiles({"src/a.js", "src/a.test.js", "tests/x.txt", "contest.py", "test_a.py",
+                            "a_test.go", "latest/news.md", "spec/b.rb", "attests.c", "conftest.py"}),
+                 QStringList({"src/a.test.js", "tests/x.txt", "test_a.py", "a_test.go", "spec/b.rb",
+                              "conftest.py"}));
+    }
+};
+QTEST_GUILESS_MAIN(ExamsTest)
+#include "exams.moc"

@@ -17,7 +17,7 @@
 namespace live {
 namespace {
 using Way = Attempt::Way;
-constexpr int revision = 1;
+constexpr int revision = 2;
 constexpr int patience = 90000;
 const QByteArray secret = "PLANTED-7F3A";
 const QByteArray picture = QByteArray::fromBase64(

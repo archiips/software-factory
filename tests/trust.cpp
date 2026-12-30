@@ -1,6 +1,6 @@
 #include "crew.hpp"
+#include "patient.hpp"
 #include <QJsonArray>
-#include <QtTest>
 using namespace live;
 using policy::Id;
 using policy::Result;

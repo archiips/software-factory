@@ -1,7 +1,7 @@
 #include "controller.hpp"
+#include "patient.hpp"
 #include "rules.hpp"
 #include "store.hpp"
-#include <QtTest>
 using namespace office;
 class ControllerTest final : public QObject {
     Q_OBJECT

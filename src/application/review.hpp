@@ -1,6 +1,7 @@
 #pragma once
 #include "policy.hpp"
 #include "workspace.hpp"
+#include <QJsonArray>
 #include <QJsonObject>
 #include <vector>
 namespace live {
@@ -17,7 +18,8 @@ struct Answer {
 };
 QString plain(const QString &text, qsizetype most);
 bool readable(const std::vector<Added> &change);
-QJsonObject reviewTask(const std::vector<Question> &, const std::vector<Added> &change);
+QJsonObject reviewTask(const std::vector<Question> &, const std::vector<Added> &change,
+                       const QJsonArray &tries = {});
 Answer readAnswer(const Question &, const std::vector<Added> &change,
                   const std::vector<QJsonObject> &heard, bool ok);
 }

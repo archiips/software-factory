@@ -1,5 +1,5 @@
 #include "trial.hpp"
-#include <QtTest>
+#include "patient.hpp"
 using namespace live;
 struct Bench {
     QTemporaryDir dir;

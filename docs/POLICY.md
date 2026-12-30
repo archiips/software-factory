@@ -89,7 +89,7 @@ A prior verdict remains true only for its recorded inputs. A separate release as
 
 ### Executable decision examples
 
-The [C++23 verdict tests](../tests/verdict.cpp) exercise the policy library on already normalized inputs. They check seven examples and 12,960 two-rule combinations. Jobs done by Codex go through the same checks. A project's own tests are not run yet.
+The [C++23 verdict tests](../tests/verdict.cpp) exercise the policy library on already normalized inputs. They check seven examples and 12,960 two-rule combinations. Every real job goes through the same checks, whichever provider did it. The app runs the project's own tests for the test rule. See [the fence for tests](ARCHITECTURE.md#running-a-projects-tests).
 
 ```sh
 cmake --preset core

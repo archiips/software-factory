@@ -38,6 +38,9 @@ class Jobs final : public QObject {
     Q_INVOKABLE void hire(QStringList makers);
     Q_INVOKABLE void shift(int id, QString maker);
     Q_INVOKABLE void addPractice();
+    Q_INVOKABLE void excuse(int id);
+    Q_INVOKABLE void later();
+    Q_INVOKABLE void introduce();
     Q_INVOKABLE void add(QVariantMap job);
     Q_INVOKABLE void start();
     Q_INVOKABLE void pause(int id);
@@ -49,6 +52,8 @@ class Jobs final : public QObject {
     Q_INVOKABLE void settle(int id, int rule, int part, bool met);
     Q_INVOKABLE void tick(int id, int step, bool worked);
     Q_INVOKABLE void redo(int id);
+    Q_INVOKABLE void permit(QStringList commands);
+    Q_INVOKABLE void forbid();
     Q_INVOKABLE void combine();
     Q_INVOKABLE void accept();
     Q_INVOKABLE void deliver(bool on);

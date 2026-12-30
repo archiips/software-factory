@@ -39,6 +39,12 @@ bool deliver(Role role, const QJsonObject &answer) {
         auto plan = answer;
         plan["type"] = "plan";
         say(plan);
+    } else if (role == Role::test) {
+        if (!answer["tries"].isArray())
+            return false;
+        auto tries = answer;
+        tries["type"] = "tries";
+        say(tries);
     } else {
         const auto list = answer[role == Role::review ? "findings" : "claims"];
         if (!list.isArray())

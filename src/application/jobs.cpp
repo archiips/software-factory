@@ -79,6 +79,15 @@ void Jobs::look() {
 void Jobs::choose(QString project) {
     ask([project](Crew &c) { c.choose(project); });
 }
+void Jobs::excuse(int id) {
+    ask([id](Crew &c) { c.excuse(id); });
+}
+void Jobs::later() {
+    ask([](Crew &c) { c.later(); });
+}
+void Jobs::introduce() {
+    ask([](Crew &c) { c.introduce(); });
+}
 void Jobs::addPractice() {
     ask([](Crew &c) { c.addPractice(); });
 }
@@ -111,6 +120,12 @@ void Jobs::settle(int id, int rule, int part, bool met) {
 }
 void Jobs::tick(int id, int step, bool worked) {
     ask([=](Crew &c) { c.tick(id, step, worked); });
+}
+void Jobs::permit(QStringList commands) {
+    ask([commands = std::move(commands)](Crew &c) { c.permit(commands); });
+}
+void Jobs::forbid() {
+    ask([](Crew &c) { c.forbid(); });
 }
 void Jobs::redo(int id) {
     ask([id](Crew &c) { c.redo(id); });

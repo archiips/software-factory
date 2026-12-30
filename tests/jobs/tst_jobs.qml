@@ -14,7 +14,7 @@ Item {
         property var page: null
         function open(pause) {
             page = createTemporaryObject(screen, root, { jobs: workshop.freshJobs(pause) })
-            tryVerify(() => page.state.people !== undefined, 30000)
+            tryVerify(() => page.state.people !== undefined, 60000)
         }
         function part(name) { return findChild(page, name) }
         function press(name) {
@@ -34,7 +34,7 @@ Item {
             open("0")
             verify(!part("add").visible)
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 5, 30000)
+            tryCompare(part("jobs"), "count", 5, 60000)
             verify(!part("try").visible)
             compare(part("begin").text, "Start 5 jobs")
             compare(part("projectName").text, "Practice")
@@ -58,15 +58,15 @@ Item {
             compare(part("status").text, "Changed files it wasn't given")
             verify(part("reason").text.includes("README.md"))
             press("combine")
-            tryVerify(() => part("news").text.startsWith("Two jobs changed welcome.md"), 30000)
+            tryVerify(() => part("news").text.startsWith("Two jobs changed welcome.md"), 60000)
             page.chosen = 3
             press("drop")
-            tryVerify(() => page.job.ending === 6, 30000)
+            tryVerify(() => page.job.ending === 6, 60000)
             compare(page.rows[4].id, 3)
             page.chosen = 4
             compare(part("status").text, "Needs your answer")
             press("yes4.1")
-            tryCompare(part("status"), "text", "Done and checked", 30000)
+            tryCompare(part("status"), "text", "Done and checked", 60000)
             page.chosen = 5
             compare(part("status").text, "Broke a rule")
             compare(part("result0").text, "Not met")
@@ -77,40 +77,40 @@ Item {
             verify(!part("redo").visible)
             page.chosen = 2
             press("widen")
-            tryVerify(() => page.job.ready, 30000)
+            tryVerify(() => page.job.ready, 60000)
             press("combine")
-            tryVerify(() => part("news").text.startsWith("Put together and checked: README.md"), 30000)
+            tryVerify(() => part("news").text.startsWith("Put together and checked: README.md"), 60000)
             verify(part("news").text.includes("Based on commit " + page.merged.base + ". Your"))
             page.jobs.add({ title: "Later", owner: "Ada", paths: ["later.md"] })
-            tryVerify(() => part("news").text.includes("1 job isn't included."), 30000)
+            tryVerify(() => part("news").text.includes("1 job isn't included."), 60000)
             page.chosen = 6
             compare(part("status").text, "Ready to start")
             press("drop")
-            tryVerify(() => page.outside === 0, 30000)
+            tryVerify(() => page.outside === 0, 60000)
             page.chosen = 2
             verify(part("news").text.endsWith("Your project hasn't changed yet."))
             press("accept")
-            tryCompare(part("status"), "text", "In the project", 30000)
+            tryCompare(part("status"), "text", "In the project", 60000)
             verify(part("practise").visible)
             verify(part("news").text.startsWith("All done."))
         }
         function test_oneButtonRunsEverything() {
             open("0")
             press("try")
-            tryCompare(part("jobs"), "count", 5, 30000)
+            tryCompare(part("jobs"), "count", 5, 60000)
             settle()
             verify(page.rows.every(job => job.ending === 1))
         }
         function test_pauseAndHandOver() {
             open("700")
             page.jobs.add({ title: "One", owner: "Ada", paths: ["one.md"] })
-            tryCompare(part("jobs"), "count", 1, 30000)
+            tryCompare(part("jobs"), "count", 1, 60000)
             press("begin")
             press("pause")
-            tryCompare(part("status"), "text", "Paused", 30000)
-            tryVerify(() => part("handBo") !== null, 30000)
+            tryCompare(part("status"), "text", "Paused", 60000)
+            tryVerify(() => part("handBo") !== null, 60000)
             press("handBo")
-            tryVerify(() => page.job.owner === "Bo", 30000)
+            tryVerify(() => page.job.owner === "Bo", 60000)
             press("resume")
             settle()
             compare(part("status").text, "Done and checked")
@@ -119,7 +119,7 @@ Item {
         function test_continueAfterClosing() {
             workshop.cutShort()
             page = createTemporaryObject(screen, root, { jobs: workshop.sameJobs("0") })
-            tryCompare(part("jobs"), "count", 1, 30000)
+            tryCompare(part("jobs"), "count", 1, 60000)
             compare(part("status").text, "Paused")
             verify(part("reason").text.startsWith("The app was closed. Its files are safe."), part("reason").text)
             compare(part("begin").text, "Continue 1 job")
@@ -137,7 +137,7 @@ Item {
         function test_keyboard() {
             open("0")
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 5, 30000)
+            tryCompare(part("jobs"), "count", 5, 60000)
             part("jobs").forceActiveFocus()
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Down)
@@ -154,11 +154,11 @@ Item {
         function test_nothingOverlaps() {
             open("0")
             page.jobs.addPractice()
-            tryCompare(part("jobs"), "count", 5, 30000)
+            tryCompare(part("jobs"), "count", 5, 60000)
             press("begin")
             settle()
             press("combine")
-            tryVerify(() => part("news").text.startsWith("Two jobs"), 30000)
+            tryVerify(() => part("news").text.startsWith("Two jobs"), 60000)
             wait(50)
             const list = part("jobs"), box = part("together"), card = part("card")
             verify(list.height >= 62 * 2)

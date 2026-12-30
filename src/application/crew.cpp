@@ -37,7 +37,16 @@ const QStringList &Crew::people() {
 Crew::Crew(const QString &database, const QString &root, Runtime program, const QString &rules,
            std::vector<Maker> hands, Post courierPost)
     : store(database), spaces(root + "/jobs"), folder(root + "/practice"), agent(std::move(program)),
-      makers(std::move(hands)), post(std::move(courierPost)) {
+      makers(std::move(hands)), pantry(root + "/packages"), proofs(root + "/proof"),
+      post(std::move(courierPost)) {
+    closing.setSingleShot(true);
+    connect(&closing, &QTimer::timeout, this, [this] {
+        if (exams.empty() && probes.empty())
+            chrome.reset();
+        else
+            closing.start();
+    });
+    clearRooms();
     if (!Workspaces::sample(folder, "README.md", "# Practice\n\nA safe place to try jobs.\n"))
         trouble = "The practice project could not be created.";
     folder = QFileInfo(folder).canonicalFilePath();
@@ -105,7 +114,7 @@ QString Crew::slot(const QString &name) const {
 int Crew::elsewhere() const {
     int count = 0;
     for (const auto &w : works)
-        count += w.project != project && (runs.contains(w.id) || reviews.contains(w.id));
+        count += w.project != project && (runs.contains(w.id) || examining(w.id));
     return count;
 }
 void Crew::survey() {
@@ -138,10 +147,12 @@ void Crew::settleIn() {
         courier.reset();
     learn();
     weigh();
+    guided = !practising(project) && readGuide(home(project), "HEAD").found;
+    retest();
 }
 void Crew::look() {
     survey();
-    tried.clear();
+    surveyed.clear();
     learn();
     weigh();
     follow();
@@ -366,13 +377,21 @@ bool Crew::launch(int id) {
     auto &run = runs[id];
     run.pipe = std::make_unique<Transport>();
     run.clock.start();
+    run.from = spaces.fingerprint(*space);
     auto *pipe = run.pipe.get();
     const auto rules = QString::fromStdString(policy::brief(book(*w).profile, scope(*w)));
-    const QJsonObject task{{"title", w->title}, {"goal", w->goal},
-                           {"rules", rules},    {"expects", QJsonArray::fromStringList(w->expects)},
-                           {"fixes", fixes},    {"paths", QJsonArray::fromStringList(w->paths)},
-                           {"model", w->model}, {"effort", w->effort},
-                           {"sofar", sofar}};
+    const QJsonObject task{
+        {"title", w->title},
+        {"goal", w->goal},
+        {"rules", rules},
+        {"expects", QJsonArray::fromStringList(w->expects)},
+        {"fixes", fixes},
+        {"paths", QJsonArray::fromStringList(w->paths)},
+        {"model", w->model},
+        {"effort", w->effort},
+        {"tested", testable(book(*w))},
+        {"guided", !w->maker.isEmpty() && readGuide(space->source, space->base).found},
+        {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
@@ -428,6 +447,7 @@ void Crew::ended(int id, bool clean) {
             flows.erase(w->project);
     }
     meter(id, w->owner, "work", w->maker, found->second.clock, found->second.usage);
+    const auto from = found->second.from;
     found->second.pipe.release()->deleteLater();
     runs.erase(found);
     if (stopping || (!finished && !failed)) {
@@ -446,6 +466,10 @@ void Crew::ended(int id, bool clean) {
                                 : "lost");
     if (w->ending == Ending::finished)
         examine(*w);
+    if (const auto space = spaces.find(w->space); w->ending == Ending::failed && !w->maker.isEmpty() &&
+                                                  space && spaces.fingerprint(*space) != from &&
+                                                  nudge(*w, "asked again"))
+        return;
     pump();
 }
 QJsonArray Crew::repairs(const Work &w) const {
@@ -453,18 +477,39 @@ QJsonArray Crew::repairs(const Work &w) const {
     for (const auto id : policy::checked(book(w).profile, scope(w)))
         for (int part = 0; part < parts(w, id).size(); ++part) {
             const auto *last = latest(w, id, part);
-            if (!last || last->result != Result::fail)
+            const bool gap = last && last->result == Result::missing && !last->note.isEmpty() &&
+                             book(w).profile[static_cast<size_t>(id)].check == policy::Check::behavior;
+            if (!last || (last->result != Result::fail && !gap))
                 continue;
-            fixes.append(QJsonObject{{"rule", QString::fromStdString(policy::name(id))},
-                                     {"what", parts(w, id)[part]},
-                                     {"places", QJsonArray::fromStringList(last->places)}});
+            if (book(w).profile[static_cast<size_t>(id)].check == policy::Check::behavior &&
+                !practising(w.project)) {
+                fixes.append(QJsonObject{{"rule", QString::fromStdString(policy::name(id))},
+                                         {"what", last->note},
+                                         {"command", book(w).label},
+                                         {"output", last->places.join('\n')}});
+                continue;
+            }
+            QJsonObject fix{{"rule", QString::fromStdString(policy::name(id))},
+                            {"what", parts(w, id)[part]},
+                            {"places", QJsonArray::fromStringList(last->places)}};
+            if (!last->note.isEmpty())
+                fix["why it isn't met"] = last->note;
+            fixes.append(fix);
         }
+    if (const auto seen = tryout(w.id); seen["result"].toInt() == int(Result::fail)) {
+        fixes.append(QJsonObject{
+            {"rule", "The project guide in .factory must keep working"},
+            {"what", seen["note"]},
+            {"output", QStringList(seen["output"].toVariant().toStringList()).join('\n').right(4000)}});
+    }
     return fixes;
 }
 void Crew::notice(const Work &w, const QStringList &files) {
     strays.erase(w.id);
+    const auto space = spaces.find(w.space);
+    const bool explained = space && !w.maker.isEmpty() && readGuide(space->source, space->base).found;
     for (const auto &file : files)
-        if (!covered(file, w.paths))
+        if (!covered(file, w.paths) && !(explained && describes(file)))
             strays[w.id].append(file);
 }
 void Crew::pause(int id) {
@@ -539,6 +584,11 @@ void Crew::drop(int id) {
         reviews.erase(reading);
         judge(skipped);
     }
+    unprobe(id);
+    if (exams.erase(id) > 0)
+        mark(*w, {Result::skipped});
+    asks.erase(id);
+    invigilate();
     w->phase = Phase::ended;
     w->ending = Ending::dropped;
     store.save(*w);
@@ -573,6 +623,9 @@ void Crew::remember() {
                   QJsonDocument(QJsonObject::fromVariantMap(merged)).toJson(QJsonDocument::Compact));
 }
 void Crew::forget() {
+    exams.erase(0);
+    asks.erase(0);
+    invigilate();
     if (const auto space = spaces.find(merged.value("space").toString()))
         spaces.release(*space);
     merged.clear();
@@ -608,6 +661,7 @@ void Crew::combine() {
             trouble = explain(refusal);
         return publish();
     }
+    save(made, ids);
     const auto files = spaces.changed(made).value_or(QStringList{});
     merged = {{"space", made.id},
               {"base", made.base.left(8)},
@@ -616,8 +670,8 @@ void Crew::combine() {
               {"check", int(practising(project) ? inspect(made, files) : whole(made, files))},
               {"revision", shelf(project).revision(project)},
               {"fingerprint", spaces.fingerprint(made)}};
-    remember();
-    if (delivering())
+    prove();
+    if (merged["proven"].toBool() && delivering())
         return offer();
     publish();
 }
@@ -646,7 +700,9 @@ std::optional<Space> Crew::sound() {
     const auto fingerprint = spaces.fingerprint(*space);
     if (fingerprint.isEmpty() || fingerprint != merged.value("fingerprint").toString())
         return reset("The combined files changed after they were checked. Combine again.");
-    if (merged.value("check").toInt() != int(Result::pass))
+    if (!practising(project) && !merged.contains("proven"))
+        return reset("Combine again so the tests can run on the finished work.");
+    if (merged.value("check").toInt() != int(Result::pass) || !merged.value("proven", true).toBool())
         return std::nullopt;
     return space;
 }
@@ -670,6 +726,7 @@ bool Crew::accept() {
                 spaces.release(*part);
         }
     forget();
+    guided = readGuide(home(project), "HEAD").found;
     weigh();
     publish();
     return true;
@@ -697,6 +754,21 @@ void Crew::rest(const QString &why) {
         }
     reviews.clear();
     judge(cut);
+    while (!probes.empty()) {
+        const int id = probes.begin()->first;
+        unprobe(id);
+        if (const auto *w = find(id))
+            unfinished(*w, why);
+    }
+    std::vector<int> going;
+    for (const auto &[id, test] : exams)
+        going.push_back(id);
+    exams.clear();
+    for (const int id : going)
+        if (const auto *w = find(id))
+            mark(*w, {Result::error, why});
+        else
+            proven({Result::error, why});
 }
 void Crew::halt() {
     chief.errand.reset();
@@ -707,7 +779,7 @@ void Crew::halt() {
 }
 void Crew::doze() {
     scout.reset();
-    if (runs.empty() && reviews.empty() && !thinking())
+    if (runs.empty() && reviews.empty() && exams.empty() && probes.empty() && !thinking())
         return publish();
     trouble = "The Mac went to sleep, so the bots stopped. Nothing was lost.";
     if (thinking()) {
@@ -719,7 +791,8 @@ void Crew::doze() {
     publish();
 }
 bool Crew::busy() const {
-    return !runs.empty() || !reviews.empty() || thinking() || (courier && !trip.watching);
+    return !runs.empty() || !reviews.empty() || !exams.empty() || !probes.empty() || thinking() ||
+           (courier && !trip.watching);
 }
 QString Crew::holdup(const std::vector<office::Note> &notes) {
     for (const auto &n : notes | std::views::reverse) {
@@ -763,7 +836,7 @@ QVariantMap Crew::state() const {
         if (w.project != project)
             continue;
         running += runs.contains(w.id);
-        checking += reviews.contains(w.id);
+        checking += examining(w.id);
         const auto wait = std::ranges::find(waits, w.id, &office::Wait::job);
         const auto run = runs.find(w.id);
         const auto reading = reviews.find(w.id);
@@ -813,6 +886,9 @@ QVariantMap Crew::state() const {
                                 {"effort", w.effort},
                                 {"standing", standing(w)},
                                 {"reviewer", reading == reviews.end() ? QString() : reading->second.who},
+                                {"tester", probes.contains(w.id) ? probes.at(w.id).who : QString()},
+                                {"testing", exams.contains(w.id)},
+                                {"tried", shownTryout(current(w).value_or(QJsonObject{}))},
                                 {"proof", proof(w)},
                                 {"verdict", int(verdict(w).verdict)},
                                 {"ready", ready(w)},
@@ -843,6 +919,10 @@ QVariantMap Crew::state() const {
             {"projects", places},
             {"elsewhere", elsewhere()},
             {"merged", merged},
+            {"ask", request()},
+            {"tests",
+             QJsonDocument::fromJson(store.setting("tests:" + project).toUtf8())["label"].toString()},
+            {"guided", guided},
             {"clash", clash},
             {"trouble", trouble},
             {"makers", roster()},

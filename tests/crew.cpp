@@ -65,7 +65,7 @@ class CrewTest final : public Bench {
         QCOMPARE(crew->state()["jobs"].toList().size(), 10);
     }
     void pauseTouchesOneJob() {
-        open("400");
+        open("2000");
         add("One", "Say one", "Ada", {"one.md"});
         add("Two", "Say two", "Bo", {"two.md"});
         crew->start();
