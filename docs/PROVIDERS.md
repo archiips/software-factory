@@ -13,6 +13,21 @@
 | Decision candidate | one exact disposable marker command | unavailable |
 | History and resume | unavailable | unavailable |
 
+## Jobs
+
+The table above covers the small live check. Real jobs are a separate contract, and [phase 05](phases/05.md) makes it equal for both.
+
+| Role | Codex | Claude Code |
+|---|---|---|
+| Build in a copy | Works | Planned · 5.12 |
+| Review another bot's work | Works | Planned · 5.12 |
+| Plan and report as Chief | Works | Planned · 5.12 |
+| Fence tested with marker files | Planned · 5.13 | Planned · 5.13 |
+| Name a used-up limit | Works | Planned · 5.12 |
+| Take over from the other | Planned · 5.18 | Planned · 5.18 |
+
+"Works" means it is built and tested against a stand-in. Codex has also built, reviewed and planned real work. Neither is tested with the app's own [project fence](phases/06.md) yet.
+
 ## Version pins
 
 The app starts the first tested version it finds and refuses to run otherwise. For Claude Code it looks inside `~/.local/share/claude/versions`, so an automatic update does not disable the adapter while a tested version remains installed. For Codex it uses the Homebrew cask path. Provider error text is never displayed or stored. Only recognized reason codes are named.

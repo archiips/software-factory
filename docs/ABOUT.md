@@ -29,6 +29,6 @@ My library needs independent review. My prototype can accept a missing test runn
 
 ## Boundaries
 
-The first usable release supports one local project and one session at a time. Codex and Claude Code are both initial targets. Each must demonstrate live start, status and outcome. Only providers with verified request handling offer in-app decisions. The office and simultaneous jobs follow. Voice, billing, cloud sync, team accounts and unattended deployment remain out of scope.
+The first usable release supports one local project and one session at a time. Codex and Claude Code are both initial targets. Each must demonstrate live start, status and outcome. Only providers with verified request handling offer in-app decisions. The office and simultaneous jobs follow. Codex and Claude Code are equal choices, and a project can use both. Other providers wait until these two match. Merging without me is something a project earns, for safe changes only, and I can undo it. Voice, billing, cloud sync, team accounts and unattended deployment remain out of scope.
 
 Success means I can find the right blocked job, explain the consequence of an action, and verify the result without searching through chats. We will measure errors and time to a correct decision before expanding the office. [Acceptance scenarios](ACCEPTANCE.md)

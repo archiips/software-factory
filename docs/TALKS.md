@@ -43,6 +43,23 @@ Research cut on 23 December 2026. These are original notes from accessible trans
 
 The [engineering standard](ENGINEERING.md) converts repeated advice into checks. Keep one canonical adapter fixture and a feature-to-test map in [acceptance](ACCEPTANCE.md). Retire superseded examples once migrations are tested.
 
+## Added 29 December 2026
+
+Read from an [unofficial collection](https://poteto.fyi/en/interviews/) of her talks, which links each point to a timestamp. We did not check the recordings.
+
+- [09:27](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=567s) Once enough corrections have become checks, little is left to review and agents can merge most of their own pull requests. Checks come first, so phase 07 comes before phase 08.
+- [10:10](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=610s) A map of the product from the user's side gives agents shared words for its features. This became the project guide.
+- [12:05](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=725s) Checking takes about 70% of daily tokens. Plan for that cost.
+- [14:21](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=861s) Her team reports about 0.5% of pull requests undone. We track our own number and don't aim for theirs.
+- [15:40](https://www.youtube.com/watch?v=O_zcc6Xl12g&t=940s) Automating a loop that makes poor work only makes more of it.
+
+Read directly from [pstack](https://github.com/cursor/plugins/tree/main/harness/pstack), MIT, © 2026 Lauren Tan:
+
+- `create-verification-skill` runs its own instructions once before handing them over. Ours does the same in 6.3.
+- `blast-radius` asks for the one fact a change is safe because of, then runs code to prove it.
+- `correct` acts on a mistake the second time, at the strongest level that works, and proves the check on a real past mistake.
+- `shipping` and `autopilot-full` let only a verifier that didn't write the code approve it, tie that to one exact change, and never merge on green CI alone.
+
 ## What to test
 
 Take the same saved task and compare baseline and proposed workflows with the same model and inputs. Record result correctness, elapsed time, retries and cost when available. Repeat with a second task that should be unaffected. A technique earns a permanent place if it fixes its target without making ordinary work harder. Published PR volumes are not our targets.

@@ -2,16 +2,18 @@
 
 # Project resources
 
-Reviewed 23 December 2026. Recheck version-sensitive interfaces before adopting them. No new packages or agent skills were installed for this plan.
+Reviewed 23 December 2026, with the Claude Code and pstack rows updated 29 December. Recheck version-sensitive interfaces before adopting them. No new packages or agent skills were installed for this plan.
 
 | Question | Starting point | How to use it |
 |---|---|---|
 | What makes the office readable? | [SAMS](https://samsai.co/) · [Local findings](../SAMS-UI.md) | Study the public rendering and task hierarchy. Desktop internals remain unverified. |
-| What should agents learn from? | [Lauren’s pstack](https://github.com/cursor/plugins/tree/main/pstack) · [Talk guide](TALKS.md) | Compare verification techniques with existing skills before adding any. |
+| What should agents learn from? | [Lauren’s pstack](https://github.com/cursor/plugins/tree/main/harness/pstack) · [Talk guide](TALKS.md) | Compare verification techniques with existing skills before adding any. |
 | How should we structure small changes? | [DORA](https://dora.dev/capabilities/working-in-small-batches/) · [Engineering research](../ENGINEERING-RESEARCH.md) | Keep each behavior independently demonstrable. |
 | How can an agent inspect its work? | [OpenAI engineering case study](https://openai.com/index/harness-engineering/) | Evaluate per-worktree app instances and narrowly scoped diagnostics. |
 | How does a session reach the UI? | [Codex App Server](https://developers.openai.com/codex/app-server/) · [Protocol background](https://openai.com/index/unlocking-the-codex-harness/) | Compare the local schema with published lifecycle and approval semantics. |
 | How does Claude Code connect? | [Programmatic CLI](https://code.claude.com/docs/en/headless) · [SDK approval callback](https://platform.claude.com/docs/en/agent-sdk/user-input) | Distinguish streamed output from verified permission handling. |
+| What does Claude Code's sandbox cover? | [Overview](https://code.claude.com/docs/en/sandboxing) · [Setup](https://code.claude.com/docs/en/sandbox-setup) · [Permission rules](https://code.claude.com/docs/en/permissions) | Shell commands only. File tools need their own deny rules. |
+| May the app run Claude Code for someone? | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) | Recheck before sharing the app. Each person signs in through the official program. |
 | How can other agents connect? | [Agent Client Protocol](https://agentclientprotocol.com/get-started/introduction) | Trial an optional adapter after native integrations. |
 | How should Qt run processes? | [QProcess](https://doc.qt.io/qt-6/qprocess.html) · [Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html) | Verify asynchronous I/O and user interaction. |
 | Can we distribute the office? | [Qt Quick 3D](https://doc.qt.io/qt-6/qtquick3d-index.html) | Commercial or GPLv3. See the [open decision](LICENSING.md). |

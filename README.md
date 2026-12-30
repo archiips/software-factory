@@ -16,7 +16,7 @@ Use the arrow keys to inspect a session. In the list, press / or ⌘F to search,
 | Develop Software Factory itself | [Engineering standard](docs/ENGINEERING.md) |
 | Review the first milestone | [01 · Foundation](docs/phases/01.md) |
 | Check supported CLI versions | [Provider conformance](docs/PROVIDERS.md) |
-| Follow all seven phases | [Plan and dependencies](docs/PLAN.md) |
+| Follow all ten phases | [Plan and dependencies](docs/PLAN.md) |
 | Trace an event, approval or crash | [Architecture and four diagrams](docs/ARCHITECTURE.md) |
 | Evaluate the working product | [Acceptance scenarios](docs/ACCEPTANCE.md) |
 | Learn from Lauren Tan | [Talk notes and timestamped links](docs/TALKS.md) |

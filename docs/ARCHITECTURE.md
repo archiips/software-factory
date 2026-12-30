@@ -24,7 +24,7 @@ The application selects an adapter through a registry. Each adapter declares a v
 |---|---|---|
 | Codex | [App Server](https://developers.openai.com/codex/app-server/) over stdio, initialized against the tested schema | Correlate server requests, results and interruptions on the original connection. |
 | Claude Code | [CLI](https://code.claude.com/docs/en/headless) structured stream for task execution and progress | Verify a documented permission channel. If needed, evaluate an isolated [SDK helper](https://platform.claude.com/docs/en/agent-sdk/user-input) for callbacks. No helper dependency is assumed. |
-| Other agents | Implement the same local contract or trial [ACP](https://agentclientprotocol.com/get-started/introduction) | Pass conformance fixtures and a live test for each exposed operation. A model endpoint alone does not provide an agent lifecycle. |
+| Other agents | Parked until Codex and Claude Code are equal. Later, implement the same local contract or trial [ACP](https://agentclientprotocol.com/get-started/introduction) | Pass conformance fixtures and a live test for each exposed operation. A model endpoint alone does not provide an agent lifecycle. |
 
 Baseline operations are start, observe and report a terminal outcome or uncertainty. Optional operations include cancellation, decisions, resume and history. Model errors, unavailable features and rejection separately. A local run ID binds project, provider, account profile, adapter instance and epoch to provider-specific correlation keys. Keep those keys opaque outside adapters. A CLI with no native thread ID still gets a local run ID. Switching providers starts a fresh run. Never forward context automatically.
 
@@ -160,7 +160,7 @@ The waiting bot steps out from its desk and waves. A running bot types. Finished
 
 ## Running jobs side by side
 
-The Jobs screen uses these parts with a built-in practice agent. Real providers do not use them yet.
+The Jobs screen uses these parts with a built-in practice agent and with Codex. Claude Code comes in [phase 05](phases/05.md).
 
 `dispatch` decides which queued jobs may start. Two jobs in one project overlap when one path contains the other, ignoring letter case. A job without paths, or with a path that climbs out of the project, counts as touching everything. A paused job keeps its paths. A job waits behind an earlier queued job it overlaps, so it cannot be skipped forever. Ownership moves only while a job is queued or paused, and everyone who worked on it is barred from reviewing it.
 
@@ -190,7 +190,7 @@ Once every job has run, new jobs wait for Start again.
 The project menu lists Practice and every folder added in Rules. Sample projects are left out. A project needs its rules turned on first. Opening Rules from Jobs brings you back when you save.
 
 - Bots work in a git worktree in the app's folder. Your files and current branch stay as they are, but each job adds a `factory/` branch to the project's git history.
-- The folder must be the top of a git project with a commit and no unsaved changes.
+- The folder must be the top of a git project with a commit and no unsaved changes, apart from Finder's `.DS_Store` files.
 - Bots are pretend until you choose Codex for that project. `Crew::accept` refuses pretend work in a real project.
 - Each project keeps its own jobs, draft plan, combined work and Start. The three bots are shared by all of them.
 - Rules come from the project's own saved version. The app does not run a project's tests yet, so a job that requires them shows "Done, tests not run" and cannot be put together.
@@ -221,7 +221,7 @@ On a project with GitHub, a sheet asks once if the app may open pull requests by
 - It fixes the commit first, then reads every change GitHub doesn't have, including files that were added and later deleted. A key shape, a secret file name or a value from the project's own `.env` files stops the send. The message names the file, never the value.
 - The pull request lists each job, who did it, who checked it, each check's result and the bot's note.
 - While a pull request is open, the app asks GitHub about it at most once a minute.
-- After a merge, the project is fast-forwarded if it is on the default branch with nothing unsaved. Otherwise the app says to run `git pull`. Closing the pull request leaves the work out.
+- After a merge, the project is fast-forwarded if it is on the default branch with nothing unsaved. Finder's `.DS_Store` files don't count. Otherwise the app says to run `git pull`. Closing the pull request leaves the work out.
 
 `tests/fake_gh.sh` and a local bare repository stand in for GitHub.
 
@@ -232,7 +232,7 @@ When a practice job finishes, `Crew::examine` saves the work, takes its fingerpr
 | Who checks | How |
 |---|---|
 | The app | The file check runs at once, for Practice only. |
-| A different bot | `Errand` starts an agent in an empty folder and sends it the questions and the added lines, with their numbers. It is not told where the work is, and it does not see removed lines yet. |
+| A different bot | `Errand` starts an agent in an empty folder and sends it the questions and the added lines, with their numbers. It is not told where the work is. It also sees up to 400 removed lines per file. Lines from files that usually hold secrets, or that look like a key, are hidden, and it is told so. |
 | You | Your checklist, one step at a time. Ticks count only for the files as they were when you ticked. |
 | Nobody | Dependency, mutation and proof checks have no tool yet, so they never pass. |
 

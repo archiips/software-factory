@@ -2,7 +2,7 @@
 
 # Engineering policy engine
 
-**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Practice jobs are checked against them [automatically](ARCHITECTURE.md#rules-that-check-themselves). Nothing enforces them on live agents yet. [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
+**Purpose** · Give each project a predictable definition of verified work across agents. The policy belongs to the project, independent of the bot, model and provider. The Rules tab edits and saves these rules. Sample tasks show the verdict these rules produce. Jobs done by practice bots and by Codex are checked against them [automatically](ARCHITECTURE.md#rules-that-check-themselves). Claude Code joins in [phase 05](phases/05.md). [Engineering standards](ENGINEERING.md) govern development of Software Factory itself.
 
 ## First project setup
 
@@ -89,7 +89,7 @@ A prior verdict remains true only for its recorded inputs. A separate release as
 
 ### Executable decision examples
 
-The [C++23 verdict tests](../tests/verdict.cpp) exercise the policy library on already normalized inputs. They check seven examples and 12,960 two-rule combinations. The application does not yet enforce these checks on live agents.
+The [C++23 verdict tests](../tests/verdict.cpp) exercise the policy library on already normalized inputs. They check seven examples and 12,960 two-rule combinations. Jobs done by Codex go through the same checks. A project's own tests are not run yet.
 
 ```sh
 cmake --preset core
@@ -99,7 +99,7 @@ ctest --preset core
 
 ## Authority and privacy
 
-The engine controls Software Factory’s own verification and readiness labels. It cannot guarantee changes outside the app or override provider restrictions. Approval, trust, path checks and privilege limits apply even when every configurable rule is off. A passed check never authorizes a command, merge or deployment.
+The engine controls Software Factory’s own verification and readiness labels. It cannot guarantee changes outside the app or override provider restrictions. Approval, trust, path checks and privilege limits apply even when every configurable rule is off. A passed check never authorizes a command, merge or deployment by itself. In [phase 08](phases/08.md) the operator can allow the app to merge safe changes in one project. That permission is separate from the rules, passed checks are only one condition for using it, and it never covers deployment.
 
 Keep editable policy revisions in local SQLite outside managed repositories. Treat repository suggestions, prompts and provider output as untrusted. Only the operator can activate a revision. Do not write AGENTS.md, CLAUDE.md or provider settings. Store check IDs and typed parameters only. No arbitrary shell text or executable policy files. A check that runs repository code still needs the ordinary trust and execution approvals. A denied check stays incomplete.
 

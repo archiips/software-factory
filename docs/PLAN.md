@@ -1,44 +1,120 @@
 [Home](../README.md) / Delivery plan
 
-# From one trustworthy session to a working office
+# From a wish to a merged change
 
-The architecture is C++23, Qt 6, QML, SQLite, a [per-project engineering policy engine](POLICY.md) and provider adapters. Follow the [engineering standard](ENGINEERING.md) from the first change. Start on one Apple silicon Mac. Estimate delivery after measuring build, packaging and both integration spikes.
+You say what you want. Bots build it, test it like a user would, and open a pull request. Once a project has earned it, they merge it too. Every step works the same with Codex and Claude Code.
 
-| Phase and task sheet | Depends on | What becomes usable |
+The app is C++23, Qt 6, QML and SQLite, with a [policy engine per project](POLICY.md). Follow the [engineering standard](ENGINEERING.md) on every change.
+
+## Where we are
+
+Revised 29 December 2026.
+
+| Works today | Missing |
+|---|---|
+| Chief turns a wish into jobs, and you approve the plan | Claude Code can't do jobs yet. It only passes a small live check. |
+| Codex bots work side by side in separate copies | Nothing runs the project or its tests |
+| A different bot reviews the change by reading it | The app doesn't learn from work you send back |
+| The app opens a pull request and notices when you merge it | The app can't merge |
+
+Codex has done real jobs, and one was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
+
+## Roadmap
+
+| Phase | Needs | What you can do after it |
 |---|---|---|
-| [01 · Foundation](phases/01.md) | None | Offline replay, profile resolution and project isolation |
-| [02 · Agent adapters](phases/02.md) | 01 | Serial Codex and Claude Code sessions, pinned guidance, decision recovery and basic evidence checks |
-| [03 · Interface trials](phases/03.md) | 02 for final testing | First configurable release with policy editor, previews and interface trials |
-| [04 · Original office](phases/04.md) | 03 | Office with accessible policy badges and shared inspector |
-| [05 · Parallel ownership](phases/05.md) | 02 and 03 | Concurrent ownership, Chief and policy-safe handoffs |
-| [06 · Verification and release](phases/06.md) | 05 and either 04 or a documented 2D fallback | Local beta with current-policy release checks and rollback |
-| [07 · Supervised routines](phases/07.md) | 06 and a proven manual task | Opt-in routine that stops on policy drift |
+| [01 · Foundation](phases/01.md) | | Done |
+| [02 · Agent adapters](phases/02.md) | 01 | Done |
+| [03 · Interface trials](phases/03.md) | 02 | Mostly done. Small leftovers. |
+| [04 · Original office](phases/04.md) | 03 | Mostly done. Reviews left. |
+| [05 · One team, two providers](phases/05.md) | 02, 03 | **Next.** Give a project Codex, Claude Code or both |
+| [06 · Projects that prove themselves](phases/06.md) | 05 | See each change tested in the running project, with pictures |
+| [07 · Lessons that stick](phases/07.md) | 06 | Correct a mistake twice at most |
+| [08 · Merging on earned trust](phases/08.md) | 06, 07 | Let the app merge safe work, with an Undo |
+| [09 · Local beta](phases/09.md) | 05 to 08 | Install it like any other app |
+| [10 · Supervised routines](phases/10.md) | 09 | Let one job run on a schedule |
 
-Phases 04 and 05 can proceed independently after the interface contract stabilizes. Use separate worktrees. Require both initial providers to pass the live baseline before claiming dual-provider support. A partial build may be used internally with explicit limitations. A failed approval safety check blocks release.
+The leftovers in 03 and 04 don't block 05. Finish them before 09.
 
-## Policy delivery and release boundaries
+```mermaid
+flowchart LR
+    W[Your wish] --> S[Chief says it back] --> P[You approve the plan]
+    P --> B[Bots build it] --> T[Tester runs it] --> R[Another bot reviews it]
+    R --> G[Pull request]
+    G --> Y[You merge]
+    G -.->|trusted project, safe change| A[App merges]
+    Y --> M[Your Mac catches up]
+    A --> M
+    R -.->|sent back| B
+    M -.->|a mistake got through| L[Lesson becomes a check]
+    L -.-> P
+```
 
-Keep the engine in the C++ domain as a deterministic evaluator. An external service would introduce deployment and privacy costs for a single operator. Agent instructions alone cannot demonstrate a result. Use the app service to gather evidence separately and retain the existing permission checks.
+## Rules for both providers
 
-Phase 01 uses two synthetic projects and an in-memory evidence catalog backed by saved policy snapshots. Phase 02 exercises the same behavior with one authorized project at a time. Phase 03 adds project selection and editing across multiple saved projects. Phase 05 introduces simultaneous writers. The full beta must support the eight rule definitions, including honest unavailable states for optional tools. Custom proof tools and mutation runners are integrations, not planned in-house implementations.
+1. **One job, one answer.** Both get the same task and reply in the same format. Only the piece that starts the provider's program knows which one it is.
+2. **The app does the deciding and the acting.** Bots return work and answers. The app runs tests, drives the browser, pushes and merges. That keeps results comparable and gives neither provider extra power.
+3. **One set of tests.** A feature isn't finished until the same tests pass for both. If one can't do something, the app says so.
+4. **Shared knowledge lives in the project.** The guide in phase 06 is plain files that both providers receive in the task. It doesn't depend on `AGENTS.md`, `CLAUDE.md` or either provider's skills.
+5. **No other providers for now.** The app stays open to more, but we won't build a third until these two are equal.
 
-Before accepting a policy change, demonstrate preview, version isolation, reset and recovery. A cross-project leak, fabricated pass or permission escalation stops release. Disable affected managed runs and preserve read-only history until the regression is reproduced and fixed.
+## What we took from Lauren Tan
 
-Use the [verdict cases](../tests/verdict.cpp) in CTest to protect the policy decision table. Distinguish evaluator correctness from the integration work that establishes trustworthy evidence. Before the first configurable release, demonstrate a project with no automated runner, a failed retry and an active-policy change during verification.
+Her [pstack](https://github.com/cursor/plugins/tree/main/harness/pstack) files are MIT licensed. We use the ideas and write our own version. Sources and dates are in the [talk notes](TALKS.md).
+
+| Her idea | Where it goes |
+|---|---|
+| Have the agent restate the request first | 5.20 |
+| A verifier that didn't write the code, from a different company | 5.17, 6.7 |
+| A project skill that starts and drives the app, with a map of its features | 6.1 to 6.4 |
+| Freeze repeated steps into a tool | 6.5, 6.6 |
+| Prove the one fact a change is safe because of | 6.8 |
+| Turn a repeated correction into structure, a type, a lint or a test | Phase 07 |
+| Widen trust in steps, and tie each verdict to an exact change | Phase 08 |
+
+### Two providers: hers and ours
+
+pstack does not officially support Codex. It is written for Cursor, and a script generates the Claude Code copy. A small table translates the names, a step Claude Code can't do is skipped with a note, and her build fails if the copy is out of date. [Requests](https://github.com/cursor/plugins/issues/734) and pull requests for Codex were still open on 29 December 2026. She mixes models from different companies inside Cursor, and her judge always comes from another company than the main model.
+
+| What works for her | What we do |
+|---|---|
+| One source, translated for each tool | One shared task, plus a small piece per provider (5.11) |
+| The build fails when a copy is out of date | One contract test for both (5.14) |
+| Say when a step was skipped | Show what a provider can't do, never hide it (5.14) |
+| A usual model for each role | Suggested defaults per role that Chief starts from (5.16) |
+| The judge comes from another company | The reviewer uses the other provider when allowed (5.17) |
+| A note that lets a new agent carry on | The app writes the takeover note from facts (5.18) |
+
+The difference is that her agents follow written instructions, so each tool needs a translation. Here the app does the steps itself, so there is less to translate.
+
+We left out her routing command, the full principle list and large groups of agents. They suit a person steering agents by chat. Here Chief already routes the work, and she warns that too many skills crowd each other out.
+
+Her team reports about 0.5% of pull requests undone. That is their number on their codebase, not a target or a promise for ours.
 
 ## How to run a phase
 
-1. Read its acceptance cases and write a concrete failure example before implementation. Establish a baseline on the same hardware and provider version.
-2. Deliver one vertical change per review. Include the fixture, behavior check, implementation and visible consequence. Run the focused check first and the shared suite before integration.
-3. Record the exact revision, commands, results, screenshots or redacted replay, unresolved issues and rollback point. Recheck after integration. A changed revision invalidates the earlier green badge.
-4. Review scope with the operator at each release milestone. Keep human judgment for product taste, permissions and ambiguous results. Move repeated mechanical corrections into tests or types.
+1. Write a failing example first. Record the provider versions and the Mac.
+2. Build one visible change at a time: the test, the behavior and what the user sees.
+3. Run it with the stand-ins for both providers. Real runs use the owner's allowance, so ask first.
+4. Record the commit, commands, results and open problems. A new commit makes earlier results out of date.
+5. Show the owner at the end of each phase. Taste, permissions and unclear results stay with a person.
 
-## Decisions that may change the plan
+## Decisions
 
-- **Protocol instability.** The installed Codex CLI labels App Server experimental. Freeze a tested schema and degrade to observation when capabilities are missing. Do not synthesize decisions through terminal input.
-- **Experience.** If the room slows triage, keep it as an optional overview. If graphics are expensive, reduce idle rendering before dropping accessibility or accuracy.
-- **Capability differences.** A provider lacking in-app approval may use a verified provider-native path or remain observation-only. If it cannot safely finish a baseline task, keep its integration experimental.
-- **Distribution.** [Qt Quick 3D](https://doc.qt.io/qt-6/qtquick3d-index.html) lists commercial or GPLv3 licensing. Record the intended distribution model and review all selected modules before linking the room. Keep the 2D client independently buildable. If unresolved, deliver a 2D overview and defer the 3D milestone.
-- **Privacy.** If recovery would require storing sensitive payloads, accept an unresolved state and require reconnection. No raw transcript archive by default.
+| Question | Answer | Why |
+|---|---|---|
+| Who controls the fence around tests? | The app | Neither provider's fence covers the project's own server or browser. [What we tried](phases/06.md#what-we-already-tried) |
+| Who drives the browser? | The app, from steps a bot suggests | Same behavior for both, repeatable, and bots need no network |
+| Where does the project guide live? | In the project, added by a pull request | You review it like any other change |
+| Can text in a project start a command? | No. You approve each command once | A changed command needs approval again |
+| Who decides that a change is risky? | The app, from fixed rules | A bot can raise the risk but never lower it |
 
-[Architecture](ARCHITECTURE.md) · [Test matrix](ACCEPTANCE.md) · [Research](TALKS.md)
+## What could change the plan
+
+- **Claude Code's fence leaks.** Its sandbox covers shell commands only, so file tools need separate rules. If the tests in 5.13 fail, Claude Code can plan and review but not build until that is fixed.
+- **Apple removes `sandbox-exec`.** It is marked deprecated but still works on macOS 26. The replacement would be a virtual machine per test run.
+- **Checking costs too much.** Lauren's talk puts it at about 70% of daily tokens. Start with one tester and three rounds, then measure.
+- **Provider terms.** People must sign in through the provider's own program. Review [Anthropic's rules](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's before sharing the app in phase 09.
+- **The office gets in the way.** Keep it as an optional view.
+
+[Architecture](ARCHITECTURE.md) · [Test matrix](ACCEPTANCE.md) · [Providers](PROVIDERS.md) · [Research](TALKS.md)
