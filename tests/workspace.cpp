@@ -60,6 +60,84 @@ class WorkspaceTest final : public QObject {
         QCOMPARE(read(one.tree + "/shared.txt"), QByteArray("from one\n"));
         QCOMPARE(Workspaces(root()).find("one"), std::optional(one));
     }
+    void undoesOnlyWhatOneMergeBrought_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<QStringList>("files");
+        QTest::newRow("merged") << "merge" << QStringList{"a.txt", "shared.txt"};
+        QTest::newRow("squashed") << "squash" << QStringList{"a.txt", "shared.txt"};
+        QTest::newRow("one by one") << "rebase" << QStringList{};
+    }
+    void undoesOnlyWhatOneMergeBrought() {
+        QFETCH(QString, way);
+        QFETCH(QStringList, files);
+        const Workspaces all(root());
+        git(repo, {"checkout", "-q", "-b", "work"});
+        write(repo + "/a.txt", "new\n");
+        git(repo, {"add", "."});
+        git(repo, {"commit", "-qm", "one"});
+        write(repo + "/shared.txt", "changed\n");
+        git(repo, {"commit", "-qam", "two"});
+        const auto sent = git(repo, {"rev-parse", "HEAD"});
+        git(repo, {"checkout", "-q", "main"});
+        QVERIFY(QDir().mkpath(repo + "/.factory/features"));
+        write(repo + "/.factory/features/old.md", "# Old\n");
+        write(repo + "/before.txt", "elsewhere\n");
+        git(repo, {"add", "."});
+        git(repo, {"commit", "-qm", "elsewhere"});
+        if (way == "merge")
+            git(repo, {"merge", "-q", "--no-ff", "-m", "joined", "work"});
+        else if (way == "squash") {
+            git(repo, {"merge", "-q", "--squash", "work"});
+            git(repo, {"commit", "-qm", "joined"});
+        } else
+            git(repo, {"cherry-pick", "main..work"});
+        const auto commit = git(repo, {"rev-parse", "HEAD"});
+        QCOMPARE(all.brought(repo, commit, sent), files);
+        QCOMPARE(all.brought(repo, "nothing", sent), QStringList{});
+        if (files.isEmpty())
+            return;
+        write(repo + "/later.txt", "later\n");
+        git(repo, {"add", "."});
+        git(repo, {"commit", "-qm", "later"});
+        QCOMPARE(all.reversible(repo, commit), Refusal::none);
+        QCOMPARE(git(repo, {"status", "--porcelain"}), QString());
+        Space space;
+        QCOMPARE(all.prepare(repo, "undo", space), Refusal::none);
+        QCOMPARE(all.reverse(space, commit), Refusal::none);
+        QCOMPARE(read(space.tree + "/shared.txt"), QByteArray("original\n"));
+        QVERIFY(!QFile::exists(space.tree + "/a.txt"));
+        const auto undone = git(space.tree, {"rev-parse", "HEAD"});
+        QVERIFY(!all.restored(repo, commit, undone));
+        QVERIFY(!all.restored(repo, commit, "nothing"));
+        git(repo, {"checkout", "-q", "-b", "exact", commit});
+        git(repo, QStringList{"revert", "--no-edit"} +
+                      (way == "merge" ? QStringList{"-m", "1"} : QStringList{}) + QStringList{commit});
+        QVERIFY(all.restored(repo, commit, "exact"));
+        write(repo + "/.factory/features/new.md", "# New\n");
+        git(repo, {"add", "."});
+        git(repo, {"commit", "-qm", "tried"});
+        QVERIFY(all.restored(repo, commit, "exact"));
+        write(repo + "/.factory/features/old.md", "# Changed\n");
+        git(repo, {"commit", "-qam", "guide"});
+        QVERIFY(!all.restored(repo, commit, "exact"));
+        git(repo, {"revert", "--no-edit", "HEAD"});
+        QVERIFY(all.restored(repo, commit, "exact"));
+        write(repo + "/before.txt", "different\n");
+        git(repo, {"commit", "-qam", "more"});
+        QVERIFY(!all.restored(repo, commit, "exact"));
+        git(repo, {"checkout", "-q", "main"});
+        QVERIFY(QFile::exists(space.tree + "/before.txt") && QFile::exists(space.tree + "/later.txt"));
+        write(repo + "/shared.txt", "later still\n");
+        QCOMPARE(all.reversible(repo, commit), Refusal::unsaved);
+        git(repo, {"commit", "-qam", "again"});
+        QCOMPARE(all.reversible(repo, commit), Refusal::conflict);
+        Space late;
+        QCOMPARE(all.prepare(repo, "late", late), Refusal::none);
+        QCOMPARE(all.reverse(late, commit), Refusal::conflict);
+        QCOMPARE(git(late.tree, {"status", "--porcelain"}), QString());
+        QCOMPARE(read(late.tree + "/shared.txt"), QByteArray("later still\n"));
+        QCOMPARE(all.reversible(repo, QString(40, QChar(48))), Refusal::moved);
+    }
     void finderFilesDontCount() {
         const Workspaces all(root());
         Space space;

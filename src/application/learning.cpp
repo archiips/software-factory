@@ -141,8 +141,9 @@ void Crew::complain(int id, const QString &words) {
 bool Crew::explainable(const Work &w, const std::vector<office::Note> &notes) const {
     const auto any = [&](const auto &test) { return std::ranges::any_of(notes, test); };
     const bool corrected =
-        w.ending == Ending::dropped ||
-        (w.ending == Ending::accepted && any([](const auto &note) { return note.event == retouched; }));
+        w.ending == Ending::dropped || (w.ending == Ending::accepted && any([](const auto &note) {
+                                            return note.event == retouched || note.event == "undid it";
+                                        }));
     return corrected && w.revision && !w.maker.isEmpty() && !practising(w.project) &&
            !any([](const auto &note) { return note.event.startsWith("why: "); });
 }

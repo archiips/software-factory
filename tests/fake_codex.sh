@@ -24,6 +24,13 @@ case "$ask" in
   fi
   say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"big\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
   ;;
+*"You try it the way"*)
+  [ -e "$here/tester" ] || { say 'Fine.'; exit 0; }
+  case "$ask" in
+  *"What happened in your tries"*) say '{\"tries\":[],\"verdicts\":[]}' ;;
+  *) say '{\"tries\":[{\"title\":\"Look at the bread\",\"about\":\"Ask @someone, see #4\",\"steps\":[\"open /\",\"see \\\"Bread\\\"\"]}]}' ;;
+  esac
+  ;;
 *"You review"*)
   all=
   for key in $(printf '%s' "$ask" | sed -n 's/.*"key": "\([^"]*\)".*/\1/p'); do
@@ -46,6 +53,7 @@ case "$ask" in
     printf '\211PNG\000\377' > logo.png
   else
     echo Open > hours.md
+    [ -e "$here/tester" ] && printf '# Hours\n\n## Try it\n\n- open /\n- see "Bread"\n' > .factory/features/hours.md
   fi
   if [ "$(cat "$here/work")" = short ]; then
     say '{\"done\":false,\"summary\":\"Written, but I could not run the tests.\"}'

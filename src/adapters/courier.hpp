@@ -43,6 +43,9 @@ class Courier final : public QObject {
     QTimer clock;
     QString base;
     QString said;
+    QString worry;
+    QString way;
+    QString made;
     QString address;
     Edits edits;
     QString tip;
@@ -51,6 +54,7 @@ class Courier final : public QObject {
     bool joined = false;
     bool landed = false;
     bool newer = false;
+    bool late = false;
     bool over = false;
     std::function<void(bool, const QByteArray &)> next;
     void run(const QString &program, const QStringList &args,
@@ -67,6 +71,7 @@ class Courier final : public QObject {
     void trace();
     void list();
     void settle();
+    void join();
     void bring();
     void end(const QString &trouble = {});
 
@@ -76,6 +81,7 @@ class Courier final : public QObject {
     Q_DISABLE_COPY_MOVE(Courier)
     void send();
     void look();
+    void merge();
     QString trouble() const {
         return said;
     }
@@ -90,6 +96,12 @@ class Courier final : public QObject {
     }
     bool merged() const {
         return joined;
+    }
+    QString commit() const {
+        return made;
+    }
+    bool behind() const {
+        return late;
     }
     bool moved() const {
         return newer;

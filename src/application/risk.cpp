@@ -1,6 +1,7 @@
 #include "risk.hpp"
 #include "chief.hpp"
 #include "exam.hpp"
+#include "guide.hpp"
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -55,6 +56,22 @@ bool prose(const QString &file) {
 }
 bool guiding(const QString &file) {
     return file.startsWith(".factory/") || matches(file, "(^|/)(AGENTS|CLAUDE|GEMINI)\\.md$");
+}
+bool easier(const Change &change) {
+    if (!describes(change.file) || change.gone)
+        return true;
+    const auto among = [](const QStringList &lines, const char *pattern) {
+        return std::ranges::any_of(lines, [&](const QString &line) { return matches(line, pattern); });
+    };
+    if (change.fresh)
+        return among(change.added, "^\\s*##.*broken");
+    QStringList kept;
+    for (const auto &line : change.added)
+        kept.append(line.trimmed());
+    return among(change.added + change.removed, "^\\s*##") ||
+           std::ranges::any_of(change.removed, [&](const QString &line) {
+               return matches(line, "^\\s*([-*]|\\d+[.)])\\s") && !kept.removeOne(line.trimmed());
+           });
 }
 bool packaged(const QString &file) {
     return matches(file, "(^|/)(package\\.json|package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|"
@@ -128,7 +145,7 @@ std::vector<Change> readChanges(const QString &patch) {
     bool inside = false;
     for (const auto &line : patch.split('\n')) {
         if (line.startsWith("diff --git ")) {
-            all.push_back({titled(line), {}, {}, false});
+            all.push_back({titled(line), {}, {}, false, false});
             inside = false;
         } else if (all.empty()) {
             continue;
@@ -136,6 +153,7 @@ std::vector<Change> readChanges(const QString &patch) {
             inside = true;
         } else if (!inside) {
             all.back().gone = all.back().gone || line.startsWith("deleted file mode ");
+            all.back().fresh = all.back().fresh || line.startsWith("new file mode ");
         } else if (line.startsWith('+')) {
             all.back().added.append(line.mid(1));
         } else if (line.startsWith('-')) {
@@ -155,7 +173,7 @@ std::vector<Reason> risks(const std::vector<Change> &changes, const QStringList 
         };
         lines += change.added.size() + change.removed.size();
         const bool test = !testFiles({file}).isEmpty();
-        note(Care::guide, guiding(file));
+        note(Care::guide, guiding(file) && easier(change));
         note(Care::tests, test && loosened(change));
         note(Care::packages, packaged(file));
         note(Care::secrets, secretive(file));

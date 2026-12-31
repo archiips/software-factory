@@ -82,6 +82,10 @@ class Workspaces {
     bool pin(const QString &source, const QString &commit, const QString &name) const;
     QString pinned(const QString &source, const QString &name) const;
     QStringList touched(const QString &source, const QString &commit) const;
+    QStringList brought(const QString &source, const QString &commit, const QString &sent) const;
+    Refusal reversible(const QString &source, const QString &commit) const;
+    bool restored(const QString &source, const QString &commit, const QString &now) const;
+    Refusal reverse(const Space &, const QString &commit) const;
     QStringList top(const QString &source) const;
     std::optional<std::vector<Copy>> copies(const QString &source,
                                             const std::function<bool(QString)> &wanted) const;

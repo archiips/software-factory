@@ -239,7 +239,7 @@ void Courier::present() {
         parcel.body.toUtf8());
 }
 void Courier::look() {
-    gh({"pr", "view", parcel.link, "--json", "state,baseRefName,headRefOid,number"},
+    gh({"pr", "view", parcel.link, "--json", "state,baseRefName,headRefOid,number,mergeCommit"},
        [this](bool ok, const QByteArray &text) {
            const auto pull = QJsonDocument::fromJson(text).object();
            const auto state = pull["state"].toString();
@@ -247,8 +247,13 @@ void Courier::look() {
            tip = pull["headRefOid"].toString();
            newer = ok && !parcel.head.isEmpty() && tip != parcel.head && commit.match(tip).hasMatch();
            if (!ok || (state != "MERGED" && state != "CLOSED"))
-               return end();
+               return end(ok || worry.isEmpty()
+                              ? worry
+                              : "GitHub stopped answering. The app will look again soon.");
            joined = state == "MERGED";
+           made = pull["mergeCommit"].toObject()["oid"].toString();
+           if (!commit.match(made).hasMatch())
+               made.clear();
            base = pull["baseRefName"].toString();
            number = pull["number"].toInt();
            fetch([this] {
@@ -260,6 +265,36 @@ void Courier::look() {
                    settle();
            });
        });
+}
+void Courier::merge() {
+    gh({"repo", "view", parcel.repo, "--json",
+        "defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"},
+       [this](bool ok, const QByteArray &text) {
+           const auto about = QJsonDocument::fromJson(text).object();
+           base = about["defaultBranchRef"].toObject()["name"].toString();
+           way = about["mergeCommitAllowed"].toBool()   ? "--merge"
+                 : about["squashMergeAllowed"].toBool() ? "--squash"
+                 : about["rebaseMergeAllowed"].toBool() ? "--rebase"
+                                                        : "";
+           if (!ok || base.isEmpty() || way.isEmpty())
+               return end("GitHub didn't answer, so nothing was merged.");
+           fetch([this] { join(); });
+       });
+}
+void Courier::join() {
+    git({"merge-base", "--is-ancestor", "refs/remotes/origin/" + base, parcel.head},
+        [this](bool current, const QByteArray &) {
+            if (!current) {
+                late = true;
+                worry = "Not merged. Your main branch changed after this was tested.";
+                return look();
+            }
+            gh({"pr", "merge", parcel.link, way, "--match-head-commit", parcel.head},
+               [this](bool, const QByteArray &) {
+                   worry = "GitHub hasn't merged it. Open it there to see why.";
+                   look();
+               });
+        });
 }
 void Courier::settle() {
     if (joined)

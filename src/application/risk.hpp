@@ -8,6 +8,7 @@ struct Change {
     QStringList added;
     QStringList removed;
     bool gone = false;
+    bool fresh = false;
 };
 enum class Care { access, money, secrets, data, packages, build, guide, tests, outside, size };
 struct Reason {

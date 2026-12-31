@@ -154,6 +154,12 @@ void Jobs::combine() {
 void Jobs::deliver(bool on) {
     ask([on](Crew &c) { c.deliver(on); });
 }
+void Jobs::merge(const QString &link) {
+    ask([link](Crew &c) { c.merge(link); });
+}
+void Jobs::undo(int id) {
+    ask([id](Crew &c) { c.undo(id); });
+}
 void Jobs::offer() {
     ask([](Crew &c) { c.offer(); });
 }

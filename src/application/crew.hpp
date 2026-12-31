@@ -293,6 +293,19 @@ class Crew final : public QObject {
         bool local = false;
         QString advice{};
     };
+    struct Landing {
+        QString link;
+        QString commit;
+        QList<int> jobs;
+        QStringList files;
+        int by = 0;
+    };
+    std::vector<Landing> landings(const QString &where) const;
+    void land(const QString &where, std::vector<Landing> all);
+    void arrived(const QString &where, const Pull &pull, const QString &commit);
+    bool undoing(const Landing &) const;
+    bool restores(const QList<int> &jobs, const QString &head) const;
+    QVariantList undoable() const;
     struct Trip {
         QString where;
         QString head;
@@ -300,6 +313,8 @@ class Crew final : public QObject {
         QString space;
         bool watching = false;
         QString advice{};
+        QString link{};
+        bool merging = false;
     };
     Post post;
     std::unique_ptr<Courier> courier;
@@ -367,6 +382,8 @@ class Crew final : public QObject {
     bool accept();
     void deliver(bool on);
     void offer();
+    void merge(const QString &link);
+    void undo(int id);
     void send();
     void propose(const QString &goal, const QStringList &limits);
     void sketch(const QString &goal, const QStringList &limits);

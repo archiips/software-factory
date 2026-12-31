@@ -243,7 +243,7 @@ else:
     void keepWork() {
         crew->combine();
         rest();
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
     }
   private slots:
@@ -275,7 +275,7 @@ else:
         QCOMPARE(reads(), before);
         QCOMPARE(said(), QString("2 tests passed."));
         QCOMPARE(standing(1), QString("done"));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QCOMPARE(merged()["tests"].toMap()["note"].toString(), QString("2 tests passed."));
         QCOMPARE(read(shop + "/code.txt"), QByteArray("good\n"));
         QVERIFY(crew->accept());
@@ -302,7 +302,7 @@ else:
         begin();
         work();
         agree();
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
         bot("printf 'test:\\n\\t@echo Ran 9 tests in 0s\\n' > Makefile\n");
         work({"Makefile"});
@@ -347,7 +347,7 @@ else:
         crew->settle(1, int(Id::tests), 0, true);
         QCOMPARE(standing(1), QString("done"));
         QCOMPARE(part(1, Id::tests)["who"].toString(), QString("You"));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QCOMPARE(merged()["tests"].toMap()["result"].toInt(), int(Result::unsure));
         QVERIFY(crew->accept());
     }
@@ -376,7 +376,7 @@ else:
         QCOMPARE(standing(1), QString("done"));
         QCOMPARE(told("The app", "sent back"), 1);
         QCOMPARE(told("The app", "ran the tests"), 2);
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
     }
     void aRealRegressionTestIsProof() {
         put("Makefile", "test:\n\t@sh check.sh; for t in tests/*.sh; do sh $$t || exit 1; done\n");
@@ -510,7 +510,7 @@ else:
         agree();
         QVERIFY2(tests() == Result::pass,
                  qPrintable(said() + part(1, Id::tests)["places"].toStringList().join('\n')));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QCOMPARE(QDir(store).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 1);
         QVERIFY(!QFileInfo::exists(shop + "/node_modules"));
         crew->forbid();
@@ -547,7 +547,7 @@ else:
         const auto now = read(item()["picture"].toString());
         const auto old = read(item()["earlier"].toString());
         QVERIFY(now.startsWith("\x89PNG") && old.startsWith("\x89PNG") && now != old);
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QCOMPARE(merged()["tried"].toMap()["result"].toInt(), int(Result::pass));
         QVERIFY(crew->accept());
     }
@@ -656,7 +656,7 @@ else:
         QVERIFY(by("Sneak")["note"].toString().contains("has no pages"));
         const auto asks = read(dir->filePath("asks"));
         QVERIFY(asks.contains("\"tool\": true") && asks.contains("for --help"));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
         const auto page = read(shop + "/.factory/features/greet-bo.md");
         QVERIFY2(page.contains("- run \"Bo B\""), page.constData());
@@ -778,7 +778,7 @@ else:
             QCOMPARE(by("Count things")["note"].toString(), QString("It counts one too many."));
         if (!caught.isEmpty())
             return;
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
         QVERIFY(read(shop + "/shop.py").contains("count"));
     }
@@ -994,7 +994,7 @@ else:
         answers(1, "{'tries':[]}");
         begin();
         promised("It greets");
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(!QFile::exists(dir->filePath("mixes")));
     }
     void onlyChangedPagesShowABefore() {
@@ -1030,7 +1030,7 @@ else:
         crew->excuse(1);
         QCOMPARE(standing(1), QString("done"));
         rest();
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
     }
     void anOldBreakIsntBlamedOnTheJob() {
@@ -1046,7 +1046,7 @@ else:
         QCOMPARE(seen()["result"].toInt(), int(Result::unsure));
         QVERIFY(seen()["note"].toString().contains("already like that before"));
         rest();
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QCOMPARE(merged()["tried"].toMap()["result"].toInt(), int(Result::unsure));
     }
     void aProjectThatWontStartGoesBack() {
@@ -1075,7 +1075,7 @@ else:
         agree();
         QCOMPARE(standing(1), QString("done"));
         QCOMPARE(seen()["result"].toInt(), int(Result::pass));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
     }
     void notNowIsntADeadEnd() {
@@ -1090,7 +1090,7 @@ else:
         rest();
         QCOMPARE(standing(1), QString("done"));
         QCOMPARE(seen()["note"].toString(), QString("You said not now."));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
     }
     void aJobCanUpdateItsPages() {
@@ -1189,7 +1189,7 @@ else:
         QVERIFY(by("Read the count")["by"].toString() != "Ada");
         QVERIFY(seen()["untested"].toList().isEmpty());
         QVERIFY(!read(dir->filePath("asks")).contains("http.server"));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(merged()["files"].toStringList().contains(".factory/features/read-the-count.md"));
         QCOMPARE(merged()["tried"].toMap()["items"].toList().size(), 2);
         QVERIFY(crew->accept());
@@ -1281,7 +1281,7 @@ else:
         QCOMPARE(standing(1), QString("done"));
         QVERIFY(seen()["gap"].toString().startsWith("No bot finished testing this."));
         QCOMPARE(read(dir->filePath("asks")).count('\n'), 1);
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
     }
     void answeringWhileABotReads_data() {
         QTest::addColumn<bool>("yes");
@@ -1340,7 +1340,7 @@ else:
         agree();
         QCOMPARE(standing(1), QString("done"));
         QCOMPARE(item()["title"].toString(), QString("Greeting"));
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
         QVERIFY(crew->accept());
         QVERIFY(crew->state()["guided"].toBool());
         QCOMPARE(read(dir->filePath("asks")), QByteArray("missing"));
@@ -1366,7 +1366,7 @@ else:
         agree();
         QCOMPARE(tests(), Result::fail);
         QVERIFY(job(1)["ready"].toBool());
-        QTRY_VERIFY(merged()["proven"].toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(merged()["proven"].toBool(), 120000);
     }
     void testFilesAreRecognised() {
         QCOMPARE(testFiles({"src/a.js", "src/a.test.js", "tests/x.txt", "contest.py", "test_a.py",

@@ -16,6 +16,8 @@ FocusScope {
     readonly property var links: github.links ?? []
     readonly property string link: job?.link || links[0] || ""
     readonly property var github: state.github ?? ({})
+    readonly property var reversal: job?.ending === 5 ? (github.undo ?? []).find(one => one.job === job.id) ?? null : null
+    readonly property bool mergeable: link !== "" && (github.safe ?? []).includes(link)
     readonly property bool sendable: github.ahead > 0 && !github.sent && !github.sending
     readonly property bool drafting: !!state.plan?.thinking
     readonly property bool planned: drafting || (state.plan?.jobs ?? []).length > 0
@@ -129,7 +131,7 @@ FocusScope {
             return job.why || job.ending === 3 ? "Paused" : "Stopped unexpectedly"
         if (job.ending === 1)
             return job.standing === "checking" && !job.reviewer ? job.tester ? job.tester + " is testing it" : "Trying it out" : job.standing === "broken" && job.tried?.result === 1 ? "Something doesn't work" : job.standing === "permit" && !(page.request?.items ?? []).some(item => item.use === "tests") ? "Waiting to try it out" : (job.standing === "checking" ? job.reviewer : "") + statuses[job.standing]
-        return job.ending === 7 ? "Ready for your review" : job.ending === 5 ? "In the project" : job.ending === 6 ? "Left out" : "Couldn't finish"
+        return job.ending === 7 ? "Ready for your review" : job.ending === 5 ? undone(job) ? "Undone" : "In the project" : job.ending === 6 ? "Left out" : "Couldn't finish"
     }
     function explain(job: var): string {
         if (job.phase === 0)
@@ -140,7 +142,10 @@ FocusScope {
             return (job.why ? job.why + " " : job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. " + (job.others?.length ? job.others[0].name + " can carry on from where it stopped." : job.welcome === false ? "Choose who works here to carry on." : "Continue, or hand it to someone else.")
         if (job.ending === 1)
             return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : job.standing === "checking" && !job.reviewer ? job.tester ? "A bot that didn't do this work is trying to break it." : "The app is trying this exact work in a locked copy." : job.standing === "broken" && job.tried?.result === 1 ? "Send it back to be fixed, or say it's fine below." : job.standing === "broken" && !job.proof.some(rule => (rule.judged || rule.yours) && rule.result === 1) ? "Send it back to be fixed, or leave it out." : reasons[job.standing]
-        return job.ending === 7 ? "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
+        return job.ending === 7 ? page.mergeable && page.link === job.link ? "It's done and checked. Merge it here, or read it on GitHub first." : "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? undone(job) ? "This was merged, then taken out again." : page.reversal?.note ? "This work is in the project. " + page.reversal.note : "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
+    }
+    function undone(job: var): bool {
+        return (job.story ?? []).some(entry => entry.who === "You" && entry.event === "undid it")
     }
     function note(job: var): string {
         const last = (job.story ?? []).filter(entry => entry.event.startsWith("said: ")).pop()
@@ -300,7 +305,7 @@ FocusScope {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.StaticText
-                    text: page.github.sending ? "Everything is done and checked. Opening a pull request." : together.trouble ? together.trouble :
+                    text: page.github.merging ? "Merging it." : page.github.sending ? "Everything is done and checked. Opening a pull request." : together.trouble ? together.trouble :
                         together.clash.length ? "Two jobs changed " + page.few(together.clash) + " in different ways. Leave one out, then put the rest together." :
                         page.merged && page.project.real && page.acceptable && page.proven ? "Done and checked: " + page.few(page.merged.files) + ". Your project hasn't changed yet." :
                         page.proving ? (page.request ? "The finished work needs your OK before it runs. Look at it below, then allow it." : "Everything is put together. Trying the finished work.") :
@@ -308,17 +313,18 @@ FocusScope {
                         page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + (!page.acceptable ? " These bots are pretend, so it stays out of your project." : " Your project hasn't changed yet.") :
                         together.tally || (page.settled ? page.project.real ? "All done. Add more work whenever you like." : "All done. Add more work, or run the practice jobs again." : "Nothing needs you right now.")
                 }
-                Copy { objectName: "advice"; visible: text !== "" && page.link !== "" && !page.github.sending; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.github.advice?.[page.link] ?? "" }
+                Copy { objectName: "advice"; visible: text !== "" && page.link !== "" && !page.github.sending && !page.github.merging; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.github.advice?.[page.link] ?? "" }
                 Flow {
                     width: parent.width
                     spacing: 8
-                    visible: !page.github.sending && (together.next !== "" || page.planned || page.links.length > 0)
+                    visible: !page.github.sending && !page.github.merging && (together.next !== "" || page.planned || page.links.length > 0)
                     Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: (together.held ? "Continue " : "Start ") + page.many(together.waiting, "job"); onClicked: page.go("start") }
                     Pill { objectName: "seek"; height: 34; visible: together.needy > 0 && !page.merged && !together.waiting; primary: together.next === "seek"; text: page.needs(page.job ?? {}) && together.needy > 1 ? "Next one" : "Show me"; onClicked: page.seek() }
                     Pill { objectName: "combine"; height: 34; visible: !page.merged && together.complete > 0; primary: together.next === "combine"; enabled: !page.jobs.busy; text: "Put together"; onClicked: page.jobs.combine() }
                     Pill { objectName: "accept"; height: 34; visible: !!page.merged && page.acceptable; primary: true; enabled: page.proven && !page.jobs.busy; text: page.github.repo ? "Finish" : "Add to project"; onClicked: page.github.deliver ? page.jobs.offer() : page.github.repo ? page.sending = true : page.jobs.accept() }
                     Pill { objectName: "send"; height: 34; visible: !page.merged && page.sendable && !page.links.length; primary: together.next === "send"; enabled: !page.jobs.busy; text: "Send to GitHub"; onClicked: page.sending = true }
-                    Pill { objectName: "visit"; height: 34; visible: page.link !== ""; primary: together.next === "visit"; text: "Review it"; onClicked: Qt.openUrlExternally(page.link) }
+                    Pill { objectName: "merge"; height: 34; visible: page.mergeable; primary: together.next === "visit"; enabled: !page.jobs.busy; text: "Merge it"; onClicked: page.jobs.merge(page.link) }
+                    Pill { objectName: "visit"; height: 34; visible: page.link !== ""; primary: together.next === "visit" && !page.mergeable; text: "Review it"; onClicked: Qt.openUrlExternally(page.link) }
                     Pill { objectName: "again"; height: 34; visible: !!page.merged && !page.proving && (!page.proven || !page.project.real); enabled: !page.jobs.busy; text: "Put together again"; onClicked: page.jobs.combine() }
                     Pill { objectName: "overlook"; height: 34; visible: !page.proving && !page.proven && page.merged?.tried?.mixed === true; enabled: !page.jobs.busy; text: "It's fine like this"; onClicked: page.jobs.excuse(0) }
                     Pill { objectName: "plan"; height: 34; visible: page.planned; primary: together.next === "plan"; text: "See the plan"; onClicked: page.go("add") }
@@ -479,6 +485,7 @@ FocusScope {
                 }
                 Pill { objectName: "reword"; height: 36; visible: page.wishful; enabled: !page.jobs.busy; text: "Ask for a change"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
                 Pill { objectName: "explain"; height: 36; visible: page.job?.unexplained === true; enabled: !page.jobs.busy; text: "Say what was wrong"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
+                Pill { objectName: "undo"; height: 36; visible: page.reversal !== null; enabled: !page.jobs.busy; text: "Undo it"; onClicked: page.jobs.undo(page.job.id) }
                 Pill { objectName: "drop"; height: 36; visible: !!page.job && page.job.phase !== 1 && page.job.ending !== 7 && !page.over(page.job); enabled: !page.jobs.busy; text: "Leave out"; onClicked: page.jobs.drop(page.job.id) }
             }
         }

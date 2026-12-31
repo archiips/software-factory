@@ -1,4 +1,5 @@
 #include "workspace.hpp"
+#include "guide.hpp"
 #include "secrets.hpp"
 #include <QCryptographicHash>
 #include <QDir>
@@ -361,6 +362,58 @@ bool Workspaces::pin(const QString &source, const QString &commit, const QString
 }
 QString Workspaces::pinned(const QString &source, const QString &name) const {
     return line(git(source, {"rev-parse", "--verify", "--quiet", "refs/factory/" + name + "^{commit}"}));
+}
+QStringList Workspaces::brought(const QString &source, const QString &commit,
+                                const QString &sent) const {
+    const auto between = [&](const QString &from, const QString &to) {
+        const auto listed =
+            git(source, {"diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", from, to});
+        return listed.ok ? entries(listed.text) : QStringList{};
+    };
+    const auto before = line(git(source, {"rev-parse", "--verify", "--quiet", commit + "^1"}));
+    const auto shared = before.isEmpty() ? QString() : line(git(source, {"merge-base", before, sent}));
+    if (shared.isEmpty())
+        return {};
+    const auto files = between(before, commit);
+    const auto wanted = between(shared, sent);
+    return std::ranges::all_of(wanted, [&](const QString &file) { return files.contains(file); })
+               ? files
+               : QStringList{};
+}
+Refusal Workspaces::reversible(const QString &source, const QString &commit) const {
+    const auto status = unsaved(source);
+    if (!status.ok)
+        return Refusal::failed;
+    if (!status.text.isEmpty())
+        return Refusal::unsaved;
+    if (!git(source, {"merge-base", "--is-ancestor", commit, "HEAD"}).ok)
+        return Refusal::moved;
+    return git(source, {"merge-tree", "--write-tree", "--no-messages", "--merge-base=" + commit, "HEAD",
+                        commit + "^1"})
+                   .ok
+               ? Refusal::none
+               : Refusal::conflict;
+}
+bool Workspaces::restored(const QString &source, const QString &commit, const QString &now) const {
+    const auto differ = [&](const QStringList &only) {
+        return git(source, QStringList{"diff", "--name-only", "--no-renames", "--no-ext-diff", "-z"} +
+                               only + QStringList{commit + "^1", now});
+    };
+    const auto all = differ({});
+    const auto fresh = differ({"--diff-filter=A"});
+    return all.ok && fresh.ok && all.text == fresh.text &&
+           std::ranges::all_of(entries(all.text), describes);
+}
+Refusal Workspaces::reverse(const Space &space, const QString &commit) const {
+    if (!ours(space))
+        return Refusal::notOurs;
+    const bool joined = git(space.tree, {"rev-parse", "--verify", "--quiet", commit + "^2"}).ok;
+    if (git(space.tree, author + QStringList{"revert", "--no-edit"} +
+                            (joined ? QStringList{"-m", "1"} : QStringList{}) + QStringList{commit})
+            .ok)
+        return Refusal::none;
+    git(space.tree, {"revert", "--abort"});
+    return Refusal::conflict;
 }
 QStringList Workspaces::touched(const QString &source, const QString &commit) const {
     const auto shared = line(git(source, {"merge-base", "HEAD", commit}));

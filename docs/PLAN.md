@@ -16,9 +16,9 @@ Revised 30 December 2026.
 | Bots work side by side in separate copies, and one provider can take over from the other | |
 | A different bot reviews the change, the app runs the project's tests, and a tester tries it like a user | Mac and phone apps can't be tried yet |
 | When you correct the same thing twice, the app reminds every bot and can turn it into a check | |
-| The app opens a pull request, says what deserves a careful look, and learns from what you change before merging | The app can't merge |
+| The app opens a pull request, says what deserves a careful look, merges a safe one when you press the button, can undo it, and learns from what you change before merging | The app can't merge by itself |
 
-Codex and Claude Code have both done, reviewed and tested real jobs in throwaway projects. One job was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
+Codex and Claude Code have both done, reviewed and tested real jobs in throwaway projects. One job has gone the whole way on a private test repository on GitHub, from task to merged pull request, in about two minutes.
 
 ## Roadmap
 

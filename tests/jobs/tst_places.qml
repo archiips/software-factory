@@ -122,6 +122,8 @@ Item {
         function offer() { calls.push("offer") }
         function deliver(on) { calls.push("deliver " + on) }
         function send() { calls.push("send") }
+        function undo(id) { calls.push("undo " + id) }
+        function merge(link) { calls.push("merge " + link) }
         function introduce() { calls.push("introduce") }
         function later() { calls.push("later") }
         function excuse(id) { calls.push("excuse " + id) }
@@ -360,6 +362,29 @@ Item {
             compare(part("advice").text, "Safe to merge.")
             verify(part("visit").visible && part("visit").primary && !part("drop").visible)
             compare(page.link, "https://two")
+            verify(!part("merge").visible)
+            const waiting = [Object.assign({}, job, { phase: 3, ending: 7, standing: "reviewing", link: "https://two" })]
+            show({ chosen: true, deliver: true, links: ["https://one", "https://two"], safe: ["https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: waiting })
+            verify(part("merge").visible && part("merge").primary && part("visit").visible && !part("visit").primary)
+            office.calls = []
+            part("merge").clicked()
+            compare(office.calls, ["merge https://two"])
+            show({ chosen: true, deliver: true, merging: true, links: ["https://two"], safe: ["https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: waiting })
+            compare(part("news").text, "Merging it.")
+            const landed = [Object.assign({}, job, { phase: 3, ending: 5, standing: "done" })]
+            show({ chosen: true, deliver: true }, { jobs: landed })
+            verify(!part("undo").visible)
+            show({ chosen: true, deliver: true, undo: [{ job: 7, note: "Undoing this also undoes \"B\"." }] }, { jobs: landed })
+            verify(part("undo").visible)
+            office.calls = []
+            part("undo").clicked()
+            compare(office.calls, ["undo 7"])
+            verify(page.explain(landed[0]).includes("also undoes"))
+            const undone = Object.assign({}, landed[0], { story: [{ who: "You", event: "undid it" }] })
+            show({ chosen: true, deliver: true }, { jobs: [undone] })
+            verify(page.explain(undone).includes("taken out again"))
+            show({ chosen: true, deliver: true, merging: true, links: ["https://two"], safe: ["https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: waiting })
+            verify(!part("merge").visible && !part("advice").visible)
             office.calls = []
             show({ chosen: true, deliver: false }, { merged, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
             part("accept").clicked()

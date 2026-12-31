@@ -46,7 +46,19 @@ class RiskTest final : public QObject {
         row("Dockerfile", "+x", {build});
         row("vite.config.ts", "+x", {build});
         row("infra/main.tf", "+x", {build});
-        row(".factory/features/a.md", "+x", {guide});
+        row(".factory/features/a.md", "+x", {});
+        row(".factory/features/a.md", "+- see \"Longest\"", {});
+        row(".factory/features/a.md", "-# Old\n+# New", {});
+        row(".factory/features/a.md", "-- open /\n+- click \"Go\"\n+- open /", {});
+        row(".factory/features/a.md", "-- see \"3\"\n+- see \"4\"", {guide});
+        row(".factory/features/a.md", "-- open /\n-- open /\n+- open /", {guide});
+        row(".factory/features/a.md", "+## Broken today\n+Later", {guide});
+        row(".factory/features/a.md", "+## Notes", {guide});
+        row(".factory/features/a.md", "-  * see \"3\"", {guide});
+        row(".factory/features/a.md", "-2) see \"3\"", {guide});
+        row(".factory/features/a.md", "-## Try it", {guide});
+        row(".factory/features/deep/a.md", "+x", {guide});
+        row(".factory/project.json", "+x", {guide});
         row("AGENTS.md", "+x", {guide});
         row("tests/login.test.js", "+test('signs in')", {});
         row("tests/total.test.js", "-expect(total).toBe(3)", {tests});
@@ -61,6 +73,19 @@ class RiskTest final : public QObject {
         QCOMPARE(changes.size(), size_t(1));
         QCOMPARE(changes.front().file, file);
         QCOMPARE(names(risks(changes, {})), told);
+    }
+    void newPagesOnlyAddChecks() {
+        const auto page = [&](const QString &lines) {
+            return names(risks(
+                readChanges(patch(".factory/features/new.md", lines, "new file mode 100644\n")), {}));
+        };
+        QCOMPARE(page("+# New\n+## Try it\n+- open /"), QStringList{});
+        QCOMPARE(page("+# New\n+## Try it\n+- open /\n+ ## Broken today\n+Later"),
+                 QStringList{"the project guide"});
+        QCOMPARE(
+            names(risks(
+                readChanges(patch(".factory/features/a.md", "-# A", "deleted file mode 100644\n")), {})),
+            QStringList{"the project guide"});
     }
     void readsEveryKindOfChange() {
         const auto all = readChanges(
@@ -89,7 +114,7 @@ class RiskTest final : public QObject {
         for (int at = 0; at < 21; ++at)
             many += patch("src/" + QString::number(at) + ".js", "+x");
         QCOMPARE(names(risks(readChanges(many), {"src"})), QStringList{"a lot at once"});
-        QVERIFY(risks(readChanges(patch(".factory/features/a.md", "+x")), {"web"}).size() == 1);
+        QVERIFY(risks(readChanges(patch(".factory/project.json", "+x")), {"web"}).size() == 1);
     }
     void saysItInOneLine() {
         QCOMPARE(warning({}), QString());
