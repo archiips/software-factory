@@ -60,6 +60,21 @@ Item {
             compare(page.sheet, "")
             verify(!part("leave").visible)
         }
+        function test_aReportSaysWhereItWent() {
+            verify(!part("tell").visible)
+            const book = createTemporaryQmlObject("import QtQuick; QtObject { property var state; signal changed }", host)
+            book.state = { projects: [{ id: "shop", name: "Shop", folder: "/work/shop", dirty: false }], project: "shop", revision: 1, rules: [] }
+            const staff = createTemporaryQmlObject("import QtQuick; QtObject { signal told(url file); property var state: ({}); property bool busy: false; property string asked: ''; function tell(id) { asked = id } }", host)
+            page.visible = false
+            page = createTemporaryObject(maker, host, { rules: book, jobs: staff })
+            waitForRendering(page)
+            press("tell")
+            compare(staff.asked, "shop")
+            staff.told("")
+            verify(part("summary").text.includes("couldn't be saved"))
+            book.state = { projects: [{ id: "other", name: "Other", folder: "/work/other", dirty: false }], project: "other", revision: 1, rules: [] }
+            verify(!part("summary").text.includes("couldn't be saved"))
+        }
         function test_keyboardEditAndSave() {
             compare(page.current, 2)
             for (let i = 0; i < 5; ++i)

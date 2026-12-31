@@ -62,6 +62,67 @@ class StorageTests : public QObject {
         QCOMPARE(Store(dir + "/a.sqlite").works().size(), size_t(1));
         QCOMPARE(copies(dir).size(), 2);
     }
+    void aCutOffUpdateLosesNothing() {
+        const QTemporaryDir temp;
+        const auto first = temp.filePath("first");
+        QVERIFY(QDir().mkpath(first));
+        for (const auto &name : {"/a.sqlite", "/b.sqlite"}) {
+            age(first + name);
+            run(first + name, {"CREATE TABLE bulk AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT "
+                               "i+1 FROM n WHERE i<20000) SELECT i,hex(randomblob(100)) AS x FROM n"});
+        }
+        const auto update = [&](const QString &dir, qint64 patience) {
+            for (const auto &name : {"/a.sqlite", "/b.sqlite"})
+                QFile::copy(first + name, dir + name);
+            QProcess app;
+            app.start(QCoreApplication::applicationFilePath(), {"--prepare", dir});
+            if (app.waitForStarted() && app.waitForFinished(int(patience)))
+                return true;
+            app.kill();
+            app.waitForFinished();
+            return false;
+        };
+        QTemporaryDir whole;
+        QElapsedTimer clock;
+        clock.start();
+        QVERIFY(update(whole.path(), 30000));
+        auto usual = clock.elapsed();
+        QCOMPARE(run(whole.path() + "/b.sqlite", {"PRAGMA user_version"}).toInt(), Store::latest);
+        int cut = 0;
+        for (int i = 0; i < 100 && cut < 15; ++i) {
+            const QTemporaryDir place;
+            const auto dir = place.path();
+            clock.start();
+            if (update(dir, usual * (i % 20 + 1) / 20))
+                usual = qMin(usual, clock.elapsed());
+            else
+                ++cut;
+            QVERIFY(prepare(dir, {"a.sqlite", "b.sqlite"}).shelf == Shelf::ready);
+            for (const auto &name : {"/a.sqlite", "/b.sqlite"}) {
+                QCOMPARE(run(dir + name, {"PRAGMA user_version"}).toInt(), Store::latest);
+                QCOMPARE(run(dir + name, {"SELECT count(*) FROM bulk"}).toInt(), 20000);
+                QCOMPARE(run(dir + name, {"PRAGMA integrity_check"}).toString(), QString("ok"));
+                QCOMPARE(Store(dir + name).works().size(), size_t(1));
+            }
+        }
+        QCOMPARE(cut, 15);
+    }
+    void halfMadeCopiesAreCleared() {
+        const QTemporaryDir temp;
+        const QDir shelf(temp.filePath("copies"));
+        const auto draft = QString(32, 'a') + ".part";
+        const auto fresh = QString(32, 'b') + ".part";
+        for (const auto &name :
+             {draft, fresh, QString("2026-01-01 10.00.00.000"), QString("mine.part")}) {
+            QVERIFY(shelf.mkpath(name));
+            if (name != fresh)
+                QCOMPARE(
+                    QProcess::execute("/usr/bin/touch", {"-t", "202601011000", shelf.filePath(name)}),
+                    0);
+        }
+        QVERIFY(prepare(temp.path(), {"a.sqlite"}).shelf == Shelf::ready);
+        QCOMPARE(copies(temp.path()), (QStringList{"2026-01-01 10.00.00.000", fresh, "mine.part"}));
+    }
     void troubleChangesNothing_data() {
         QTest::addColumn<int>("shelf");
         QTest::newRow("a newer app saved it") << int(Shelf::newer);
@@ -497,5 +558,11 @@ class StorageTests : public QObject {
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.snapshot("Amber", 2));
     }
 };
-QTEST_GUILESS_MAIN(StorageTests)
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--prepare")
+        return int(prepare(argv[2], {"a.sqlite", "b.sqlite"}).shelf);
+    StorageTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
 #include "store.moc"

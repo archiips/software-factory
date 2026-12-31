@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QUuid>
 #include <algorithm>
 namespace office {
@@ -28,6 +29,14 @@ std::optional<QVariant> ask(const QString &file, const QString &text, const QVar
     QSqlDatabase::removeDatabase(name);
     return answer;
 }
+void sweep(const QString &shelf) {
+    static const QRegularExpression draft("\\A[0-9a-f]{32}\\.part\\z");
+    const auto old = QDateTime::currentDateTime().addSecs(-3600);
+    for (const auto &one :
+         QDir(shelf).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+        if (draft.match(one.fileName()).hasMatch() && one.lastModified() < old)
+            QDir(one.filePath()).removeRecursively();
+}
 QString keep(const QString &folder, const QStringList &files) {
     const QDir shelf(folder + "/copies");
     const auto name = QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss.zzz");
@@ -48,6 +57,7 @@ QString keep(const QString &folder, const QStringList &files) {
 }
 }
 Opening prepare(const QString &folder, const QStringList &names) {
+    sweep(folder + "/copies");
     QStringList files;
     bool old = false;
     bool ahead = false;

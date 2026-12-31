@@ -572,6 +572,36 @@ class StaffTest final : public Bench {
         for (const auto &name : {"jobs.sqlite", "offline.sqlite"})
             QVERIFY(!read(dir->filePath(name)).contains(key));
     }
+    void aReportHasNoneOfYourWords() {
+        begin();
+        crew->hire({"codex", "claude"});
+        crew->add({{"title", "MARKED title"},
+                   {"goal", "MARKED goal"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md", "MARKED.md"}},
+                   {"expects", QStringList{"MARKED wish"}}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        crew.reset();
+        {
+            office::Store store(dir->filePath("jobs.sqlite"));
+            for (const auto &event :
+                 {"said: MARKED", "why: MARKED", "wants: MARKED", "caught: MARKED", "held: MARKED",
+                  "removed copy: MARKED", "worked with MARKED", "MARKED"})
+                store.note(1, "MARKED", event);
+        }
+        begin();
+        const auto text = crew->account("shop");
+        QVERIFY2(!text.contains("MARKED") && !text.contains("hours") && !text.contains(dir->path()) &&
+                     !text.contains("shop"),
+                 qPrintable(text));
+        for (const auto &line :
+             {"Job 1: finished", "  created", "  worked with Codex", "  said something",
+              "  gave a reason", "  something else", "evidence-before-completion 1: ", " seconds, "})
+            QVERIFY2(text.contains(line), qPrintable(line + ("\n" + text)));
+        QVERIFY(crew->account("nowhere").contains("no jobs yet"));
+    }
     void aRemovedProjectIsGone() {
         begin();
         crew->hire({"codex", "claude"});

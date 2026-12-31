@@ -345,6 +345,14 @@ class CrewTest final : public Bench {
             jobs.start();
             QTRY_COMPARE(jobs.state()["running"].toInt(), 3);
             QTRY_VERIFY(!jobs.busy());
+            QSignalSpy told(&jobs, &Jobs::told);
+            for (const auto &place : {dir->path(), dir->path(), dir->filePath("nowhere")})
+                jobs.tell("practice", place);
+            QTRY_COMPARE(told.size(), 3);
+            QCOMPARE(told[0][0].toUrl().fileName(), QString("Software Factory report.txt"));
+            QCOMPARE(told[1][0].toUrl().fileName(), QString("Software Factory report 2.txt"));
+            QVERIFY(told[2][0].toUrl().isEmpty());
+            QVERIFY(QFileInfo(told[0][0].toUrl().toLocalFile()).size() > 0);
         }
         open();
         QCOMPARE(phase(1), int(Phase::paused));

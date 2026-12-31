@@ -28,6 +28,7 @@ int main(int argc, char *argv[]) {
     timer.start();
     QGuiApplication app(argc, argv);
     app.setApplicationName("Software Factory");
+    app.setApplicationVersion(VERSION);
     bool empty = app.arguments().contains("--empty-window");
     bool probe = empty || app.arguments().contains("--probe");
     if (probe)

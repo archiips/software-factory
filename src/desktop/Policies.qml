@@ -7,6 +7,7 @@ FocusScope {
     required property var rules
     property var jobs: null
     property string leaving: ""
+    property var told: ({})
     property var running: ({})
     property int current: 2
     property string sheet: ""
@@ -106,6 +107,7 @@ FocusScope {
             font.pixelSize: 16
             color: page.state.trouble ? theme.danger : theme.quiet
             text: page.state.trouble ? page.state.trouble
+                : page.told.project === page.state.project ? page.told.saved ? "The report is in your Downloads folder. Read it before you share it." : "The report couldn't be saved in your Downloads folder."
                 : page.fresh && page.blocked.length ? "\"" + page.names[page.blocked[0].id] + "\" needs a check before you can save. Until then this project is read-only."
                 : page.fresh ? "Ready to save. Work can be verified once these rules are on."
                 : "Version " + page.state.revision + ". New tasks use these rules. Running tasks keep the ones they started with."
@@ -116,6 +118,7 @@ FocusScope {
             anchors.rightMargin: 40
             y: 92
             spacing: 10
+            Pill { objectName: "tell"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty; enabled: !page.jobs?.busy; text: "Save a report"; onClicked: page.jobs.tell(page.state.project) }
             Pill { objectName: "leave"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty; text: "Remove project"; onClicked: { page.leaving = ""; page.open("leave") } }
             Pill { objectName: "history"; visible: !page.state.dirty && !page.fresh; text: "History"; onClicked: page.open("history") }
             Pill { objectName: "readonly"; visible: page.fresh && !page.state.dirty; enabled: !page.state.readOnly; text: page.state.readOnly ? "Read-only" : "Keep read-only"; onClicked: page.rules.keepReadOnly() }
@@ -494,6 +497,15 @@ FocusScope {
                 Pill { objectName: "catchup"; visible: !!page.state.conflict; primary: true; text: "Compare with newest"; onClicked: page.rules.catchUp() }
                 Pill { objectName: "back"; text: "Keep editing"; onClicked: page.close() }
             }
+        }
+    }
+    Connections {
+        target: page.jobs
+        ignoreUnknownSignals: true
+        function onTold(file) {
+            page.told = { project: page.state.project, saved: file.toString() !== "" }
+            if (page.told.saved)
+                Qt.openUrlExternally(file)
         }
     }
     Connections {

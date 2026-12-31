@@ -1,6 +1,7 @@
 #pragma once
 #include "crew.hpp"
 #include <QThread>
+#include <QUrl>
 #include <functional>
 namespace live {
 class Jobs final : public QObject {
@@ -80,10 +81,12 @@ class Jobs final : public QObject {
     Q_INVOKABLE void report();
     Q_INVOKABLE void browse();
     Q_INVOKABLE void leave(QString project);
+    Q_INVOKABLE void tell(QString project, QString folder = {});
     Q_INVOKABLE void clear();
     Q_INVOKABLE void discard(QString copy, QString seal);
   signals:
     void left(const QString &project);
+    void told(const QUrl &file);
     void changed();
 };
 }

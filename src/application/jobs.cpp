@@ -1,4 +1,7 @@
 #include "jobs.hpp"
+#include <QDir>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QTimer>
 namespace live {
 Jobs::Jobs(QString path, QString folder, Runtime agent, QString rulebook, std::vector<Maker> hands,
@@ -80,6 +83,22 @@ void Jobs::leave(QString project) {
     ask([this, project](Crew &c) {
         if (c.leave(project))
             QTimer::singleShot(0, this, [this, project] { emit left(project); });
+    });
+}
+void Jobs::tell(QString project, QString folder) {
+    if (folder.isEmpty())
+        folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    ask([this, project, folder](Crew &c) {
+        const QDir place(folder);
+        auto name = QString("Software Factory report.txt");
+        for (int next = 2; place.exists(name); ++next)
+            name = "Software Factory report " + QString::number(next) + ".txt";
+        QSaveFile file(place.filePath(name));
+        const auto text = c.account(project).toUtf8();
+        const bool saved =
+            file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
+        const auto made = saved ? QUrl::fromLocalFile(place.filePath(name)) : QUrl();
+        QTimer::singleShot(0, this, [this, made] { emit told(made); });
     });
 }
 void Jobs::choose(QString project) {

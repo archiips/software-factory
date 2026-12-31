@@ -430,6 +430,7 @@ class Crew final : public QObject {
     void correct(const QString &meant);
     void browse();
     bool leave(const QString &where);
+    QString account(const QString &where) const;
     void clear();
     void discard(const QString &id, const QString &seal);
     bool amend(const QVariantList &jobs, const QStringList &limits);
