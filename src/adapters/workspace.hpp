@@ -82,6 +82,7 @@ class Workspaces {
     Refusal accept(const Space &) const;
     QString tip(const Space &) const;
     bool pin(const QString &source, const QString &commit, const QString &name) const;
+    bool unpin(const QString &source, const QString &name) const;
     QString pinned(const QString &source, const QString &name) const;
     QStringList touched(const QString &source, const QString &commit) const;
     QStringList brought(const QString &source, const QString &commit, const QString &sent) const;

@@ -79,9 +79,11 @@ class Jobs final : public QObject {
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void report();
     Q_INVOKABLE void browse();
+    Q_INVOKABLE void leave(QString project);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void discard(QString copy, QString seal);
   signals:
+    void left(const QString &project);
     void changed();
 };
 }

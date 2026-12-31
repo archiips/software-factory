@@ -168,6 +168,8 @@ void Crew::examined(int id, int turn) {
     invigilate();
     if (id < together)
         return proved(marks, seen, checks, walks);
+    if (checks && marks.old)
+        ailing(id == together ? project : find(id) ? find(id)->project : QString());
     if (id == together) {
         QJsonObject whole;
         if (walks) {

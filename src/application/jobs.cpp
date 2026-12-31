@@ -76,6 +76,12 @@ void Jobs::look() {
     else
         open();
 }
+void Jobs::leave(QString project) {
+    ask([this, project](Crew &c) {
+        if (c.leave(project))
+            QTimer::singleShot(0, this, [this, project] { emit left(project); });
+    });
+}
 void Jobs::choose(QString project) {
     ask([project](Crew &c) { c.choose(project); });
 }

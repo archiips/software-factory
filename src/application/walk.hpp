@@ -40,6 +40,7 @@ class Walk final : public QObject {
     std::vector<Tried> all;
     policy::Result verdict = policy::Result::missing;
     QString why;
+    QString waited;
     QStringList said;
     bool fault = false;
     size_t page = 0;

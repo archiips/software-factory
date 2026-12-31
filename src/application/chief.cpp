@@ -1,6 +1,7 @@
 #include "chief.hpp"
 #include "dispatch.hpp"
 #include "review.hpp"
+#include "secrets.hpp"
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <algorithm>
@@ -46,7 +47,7 @@ QStringList tidyPaths(const QStringList &paths, bool &ok) {
 Draft readDraft(const QVariantMap &map) {
     Draft d;
     d.title = plain(map["title"].toString(), 80);
-    d.goal = map["goal"].toString().trimmed().left(1000);
+    d.goal = hush(map["goal"].toString()).trimmed().left(1000);
     d.owner = plain(map["owner"].toString(), 40);
     d.paths = words(map["paths"], 20, 200);
     d.expects = words(map["expects"], wishes, 200);

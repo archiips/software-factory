@@ -1,4 +1,6 @@
 #include "crew.hpp"
+#include "verdicts.hpp"
+#include <QDir>
 #include <QRegularExpression>
 #include <algorithm>
 namespace live {
@@ -71,6 +73,70 @@ bool Crew::toss(const Copy &copy) {
             store.save(w);
             store.note(w.id, "You", "removed copy: " + copy.tip.left(8));
         }
+    return true;
+}
+bool Crew::leave(const QString &where) {
+    trouble.clear();
+    const auto stay = [&](const QString &why) {
+        trouble = why;
+        publish();
+        return false;
+    };
+    if (practising(where))
+        return stay("The practice project stays.");
+    if (busy() || elsewhere())
+        return stay("Bots are still working. Wait for them, or pause them first.");
+    choose(where);
+    if (project != where)
+        return stay("That project isn't here anymore.");
+    if (busy())
+        return stay("The app is still checking this project. Try again in a moment.");
+    const auto open = std::ranges::count_if(
+        works, [&](const Work &w) { return w.project == where && !w.space.isEmpty() && !past(w); });
+    if (open)
+        return stay(open == 1
+                        ? "One job isn't finished. Put its work in your project or leave it out first."
+                        : QString::number(open) + " jobs aren't finished. Put their work in your "
+                                                  "project or leave them out first.");
+    const auto source = home(where);
+    if (QFileInfo::exists(source)) {
+        rummage();
+        if (!trouble.isEmpty())
+            return stay(trouble);
+        if (!std::ranges::all_of(attic, &Copy::safe))
+            return stay("Some old copies hold work that isn't in your project. Go to Jobs and tidy "
+                        "those up first.");
+        for (const auto &copy : std::vector<Copy>(attic))
+            if (!toss(copy))
+                return stay("Some old copies couldn't be removed. They may be open in another app.");
+        for (const auto &w : works)
+            if (w.project == where)
+                spaces.unpin(source, "job-" + QString::number(w.id));
+        for (const auto &one : store.corrections(where))
+            spaces.unpin(source, "correction-" + QString::number(one.id));
+    }
+    QDir(album(0)).removeRecursively();
+    for (const auto &w : works)
+        if (w.project == where)
+            QDir(album(w.id)).removeRecursively();
+    courier.reset();
+    store.forget(where);
+    if (office)
+        office->forget(where);
+    std::erase_if(works, [&](const Work &w) {
+        if (w.project != where)
+            return false;
+        findings.erase(w.id);
+        logs.erase(w.id);
+        return true;
+    });
+    project = office::practiceProject();
+    survey();
+    browsing = false;
+    attic.clear();
+    store.setting("project", project);
+    settleIn();
+    publish();
     return true;
 }
 void Crew::browse() {

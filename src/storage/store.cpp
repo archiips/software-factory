@@ -62,7 +62,7 @@ Store::Store(const QString &path)
             require(version.next());
             auto v = version.value(0).toInt();
             version.finish();
-            require(v >= 0 && v <= 13);
+            require(v >= 0 && v <= latest);
             if (v == 0) {
                 sql("CREATE TABLE events(id INTEGER PRIMARY KEY,provider TEXT,native INT,seq INT,kind "
                     "INT)");
@@ -301,6 +301,40 @@ void Store::enroll(const Project &p) {
 }
 void Store::readOnly(const QString &project, bool on) {
     require(sql("UPDATE projects SET readOnly=? WHERE id=?", {int(on), project}).numRowsAffected() == 1);
+}
+void Store::forget(const QString &project) {
+    sql("PRAGMA secure_delete=ON");
+    transaction([&] {
+        require(sql("SELECT 1 FROM projects WHERE id=?", {project}).next());
+        std::vector<std::pair<QString, QString>> locks;
+        {
+            auto q = sql("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND sql LIKE '%BEFORE "
+                         "DELETE ON%'");
+            while (q.next())
+                locks.emplace_back(q.value(0).toString(), q.value(1).toString());
+        }
+        for (const auto &[name, text] : locks)
+            sql("DROP TRIGGER " + name);
+        const QString jobs = " IN (SELECT id FROM works WHERE project=?)";
+        for (const auto &line :
+             {"DELETE FROM findings WHERE work" + jobs, "DELETE FROM lineage WHERE work" + jobs,
+              QString("DELETE FROM corrections WHERE project=?"),
+              QString("DELETE FROM lessons WHERE project=?"),
+              QString("DELETE FROM settings WHERE name IN (SELECT 'tried:'||id FROM works WHERE "
+                      "project=?)"),
+              QString("DELETE FROM works WHERE project=?"), QString("DELETE FROM tasks WHERE project=?"),
+              QString("DELETE FROM trials WHERE project=?"),
+              QString("DELETE FROM active WHERE project=?"),
+              QString("DELETE FROM revisions WHERE project=?"),
+              QString("DELETE FROM policies WHERE project=?"),
+              QString("DELETE FROM projects WHERE id=?")})
+            sql(line, {project});
+        const QString tail = ":" + project;
+        sql("DELETE FROM settings WHERE substr(name,-length(?))=?", {tail, tail});
+        sql("DELETE FROM settings WHERE name='project' AND value=?", {project});
+        for (const auto &[name, text] : locks)
+            sql(text);
+    });
 }
 std::vector<Revision> Store::revisions(const QString &project) const {
     std::vector<Revision> result;

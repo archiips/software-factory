@@ -19,18 +19,18 @@ The table above covers the small live check. Real jobs are a separate contract, 
 
 | Role | Codex | Claude Code |
 |---|---|---|
-| Build in a copy | Works | Planned · 5.12 |
-| Review another bot's work | Works | Planned · 5.12 |
-| Plan and report as Chief | Works | Planned · 5.12 |
-| Fence tested with marker files | Planned · 5.13 | Planned · 5.13 |
-| Name a used-up limit | Works | Planned · 5.12 |
-| Take over from the other | Planned · 5.18 | Planned · 5.18 |
+| Build in a copy | Works | Works |
+| Review another bot's work | Works | Works |
+| Plan and report as Chief | Works | Works |
+| Fence tested with marker files | Works | Works |
+| Name a used-up limit | Works | Works |
+| Take over from the other | Works | Works |
 
-"Works" means it is built and tested against a stand-in. Codex has also built, reviewed and planned real work. Neither is tested with the app's own [project fence](phases/06.md) yet.
+"Works" means it's tested against a stand-in. Both have also built, reviewed and planned real work. The fence is tested with the real programs, see [5.13](phases/05.md).
 
 ## Version pins
 
-The app starts the first tested version it finds and refuses to run otherwise. For Claude Code it looks inside `~/.local/share/claude/versions`, so an automatic update does not disable the adapter while a tested version remains installed. For Codex it uses the Homebrew cask path. Provider error text is never displayed or stored. Only recognized reason codes are named.
+This is about the live check. For jobs, the app tests the fence of a new version by itself before using it, and keeps to the last tested one until then. The live check starts the first tested version it finds and refuses to run otherwise. For Claude Code it looks inside `~/.local/share/claude/versions`, so an automatic update does not disable the adapter while a tested version remains installed. For Codex it uses the Homebrew cask path. Provider error text is never displayed or stored. Only recognized reason codes are named.
 
 To accept a new version:
 

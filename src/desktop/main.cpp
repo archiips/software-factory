@@ -5,6 +5,7 @@
 #include "live.hpp"
 #include "practice.hpp"
 #include "rules.hpp"
+#include "vault.hpp"
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -61,6 +62,18 @@ int main(int argc, char *argv[]) {
         auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (dir.isEmpty() || !QDir().mkpath(dir))
             return 1;
+        const auto opening = office::prepare(dir, {"offline.sqlite", "jobs.sqlite", "trials.sqlite"});
+        if (opening.shelf != office::Shelf::ready) {
+            qWarning() << "The saved work wasn't opened, reason" << int(opening.shelf);
+            if (probe)
+                return 5;
+            engine.setInitialProperties(
+                {{"shelf", int(opening.shelf)},
+                 {"folder",
+                  QUrl::fromLocalFile(opening.copy.isEmpty() ? dir : opening.copy).toString()}});
+            engine.loadFromModule("Factory", "Stuck");
+            return engine.rootObjects().isEmpty() ? 2 : app.exec();
+        }
         rules = std::make_unique<office::Rules>(dir + "/offline.sqlite", dir + "/jobs.sqlite");
         controller = std::make_unique<office::Controller>(dir + "/offline.sqlite");
         QObject::connect(rules.get(), &office::Rules::activated, controller.get(),
@@ -83,6 +96,7 @@ int main(int argc, char *argv[]) {
                  live::claude().places}},
             live::Post{QStandardPaths::findExecutable(
                 "gh", {"/opt/homebrew/bin", "/usr/local/bin", QDir::homePath() + "/.local/bin"})});
+        QObject::connect(jobs.get(), &live::Jobs::left, rules.get(), &office::Rules::forget);
         const bool greet = app.arguments().contains("--show-tour") ||
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)

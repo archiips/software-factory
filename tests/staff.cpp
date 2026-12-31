@@ -1,5 +1,8 @@
 #include "bench.hpp"
 #include "fence.hpp"
+#include "verdicts.hpp"
+#include <QDirIterator>
+#include <QProcess>
 class StaffTest final : public Bench {
     Q_OBJECT
     QString shop;
@@ -79,6 +82,25 @@ class StaffTest final : public Bench {
                "\"ok\":true}"
                "\n";
     }
+    void through(const QByteArray &first, const QByteArray &swap) {
+        write(dir->filePath("agent"),
+              "#!/bin/sh\nhere=$(dirname \"$0\")\nread -r task\n" + first +
+                  "\nprintf '%s\\n' \"$task\" | '" + QCoreApplication::applicationDirPath().toUtf8() +
+                  "/hand_agent' \"$1\" \"$here/$1\" | sed -l -E '" + swap + "'\n");
+        QVERIFY(QFile::setPermissions(dir->filePath("agent"),
+                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        crew.reset();
+        std::vector<Maker> makers;
+        for (const auto &id : {"codex", "claude"})
+            makers.push_back({id, name(id), "Company", {dir->filePath("agent"), {id}, true, 60000}});
+        crew = std::make_unique<Crew>(
+            dir->filePath("jobs.sqlite"), dir->filePath("root"),
+            Runtime{QCoreApplication::applicationDirPath() + "/practice_agent", {"0"}},
+            dir->filePath("offline.sqlite"), makers);
+        crew->choose("shop");
+        crew->hire({"codex", "claude"});
+    }
+
   private slots:
     void init() {
         dir = std::make_unique<QTemporaryDir>();
@@ -502,6 +524,95 @@ class StaffTest final : public Bench {
         QCOMPARE(job(1)["revision"].toInt(), before);
         QVERIFY(!rule(1, Id::evidence).isEmpty());
         QCOMPARE(office::Store(dir->filePath("offline.sqlite")).revision("shop"), before);
+    }
+    void keysBotsRepeatAreNeverKept() {
+        const QByteArray key = QByteArray("gh") + "p_abcdefghijklmnopqrstuvwxyz0123456789";
+        through("", "s/\"(text|note|outcome|title|goal|why)\":\"/&" + key + " /g");
+        const auto shown = [&] {
+            return QJsonDocument(QJsonObject::fromVariantMap(crew->state())).toJson();
+        };
+        crew->propose("list the hours", {});
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["plan"].toMap()["thinking"], QVariant(false), 30000);
+        QCOMPARE(crew->state()["plan"].toMap()["jobs"].toList().size(), 1);
+        QVERIFY(shown().contains("[hidden]"));
+        QVERIFY(!shown().contains(key));
+        crew->add({{"title", "One"}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QVERIFY(events(1).contains("said: [hidden]"));
+        QVERIFY(!shown().contains(key));
+        crew.reset();
+        QStringList kept;
+        QDirIterator files(dir->path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (files.hasNext())
+            if (const auto file = files.next();
+                file != dir->filePath("agent") && read(file).contains(key))
+                kept.append(file);
+        QCOMPARE(kept, QStringList());
+    }
+    void aKeyInAFileNameIsNeverKept() {
+        const QByteArray key = QByteArray("gh") + "p_abcdefghijklmnopqrstuvwxyz0123456789";
+        through("test \"$1\" = codex && echo hello > " + key + ".md", "");
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"maker", "codex"}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(job(1)["strays"].toStringList(), QStringList{"[hidden].md"});
+        crew->widen(1);
+        QVERIFY2(crew->state()["trouble"].toString().contains("key in its name"),
+                 qPrintable(crew->state()["trouble"].toString()));
+        QCOMPARE(job(1)["paths"].toStringList(), QStringList{"hours.md"});
+        QVERIFY(!job(1)["ready"].toBool());
+        QVERIFY(!QJsonDocument(QJsonObject::fromVariantMap(crew->state())).toJson().contains(key));
+        crew.reset();
+        for (const auto &name : {"jobs.sqlite", "offline.sqlite"})
+            QVERIFY(!read(dir->filePath(name)).contains(key));
+    }
+    void aRemovedProjectIsGone() {
+        begin();
+        crew->hire({"codex", "claude"});
+        crew->add({{"title", "MARKED"}, {"owner", "Ada"}, {"paths", QStringList{"hours.md"}}});
+        crew->start();
+        QVERIFY(!crew->leave("shop"));
+        QVERIFY(crew->state()["trouble"].toString().contains("still working"));
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        settle();
+        QVERIFY(!crew->leave("shop"));
+        QVERIFY(crew->state()["trouble"].toString().contains("isn't finished"));
+        QCOMPARE(crew->state()["jobs"].toList().size(), 1);
+        crew->combine();
+        QTRY_VERIFY_WITH_TIMEOUT(!crew->state()["merged"].toMap().isEmpty(), 30000);
+        settle();
+        crew->accept();
+        QCOMPARE(ending(1), int(Ending::accepted));
+        const auto left = read(shop + "/hours.md");
+        const int words =
+            office::Store(dir->filePath("jobs.sqlite"))
+                .correct({.work = 1, .project = "shop", .words = "MARKED", .commit = "one"});
+        for (const auto &mark : {QString("job-1"), "correction-" + QString::number(words)})
+            QCOMPARE(QProcess::execute("/usr/bin/git",
+                                       {"-C", shop, "update-ref", "refs/factory/" + mark, "HEAD"}),
+                     0);
+        QVERIFY(!crew->leave("practice") && !crew->leave("nowhere"));
+        QVERIFY2(crew->leave("shop"), qPrintable(crew->state()["trouble"].toString()));
+        QCOMPARE(crew->state()["project"].toMap()["id"].toString(), office::practiceProject());
+        crew.reset();
+        QCOMPARE(read(shop + "/hours.md"), left);
+        QProcess refs;
+        refs.start("/usr/bin/git", {"-C", shop, "for-each-ref", "--format=%(refname)"});
+        QVERIFY(refs.waitForFinished());
+        QCOMPARE(refs.readAllStandardOutput().trimmed(), QByteArray("refs/heads/main"));
+        for (const auto &name : {"jobs.sqlite", "offline.sqlite"}) {
+            QVERIFY(!read(dir->filePath(name)).contains("MARKED"));
+            QVERIFY(!read(dir->filePath(name)).contains(shop.toUtf8()));
+        }
+        QVERIFY(QDir(dir->filePath("root/jobs")).isEmpty());
+        begin();
+        QVERIFY(crew->state()["project"].toMap()["id"].toString() != "shop");
     }
     void evidenceStaysInItsProject() {
         const auto cafe = QFileInfo(dir->path()).canonicalFilePath() + "/cafe";

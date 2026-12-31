@@ -157,6 +157,7 @@ class Crew final : public QObject {
     std::map<int, std::vector<office::Finding>> findings;
     mutable std::map<std::pair<QString, int>, Rulebook> books;
     std::map<int, QStringList> logs;
+    bool copied = false;
     std::map<int, QStringList> strays;
     QVariantMap merged;
     QStringList clash;
@@ -320,6 +321,7 @@ class Crew final : public QObject {
     bool held() const;
     bool trusted() const;
     void doubt(const QString &where);
+    void ailing(const QString &where);
     bool alone(const QString &link);
     bool wished(const QString &where, const QList<int> &jobs) const;
     void revert(int id, bool asked);
@@ -427,6 +429,7 @@ class Crew final : public QObject {
     static QVariantList bill(const std::vector<office::Note> &);
     void correct(const QString &meant);
     void browse();
+    bool leave(const QString &where);
     void clear();
     void discard(const QString &id, const QString &seal);
     bool amend(const QVariantList &jobs, const QStringList &limits);

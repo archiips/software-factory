@@ -1,4 +1,5 @@
 #include "crew.hpp"
+#include "secrets.hpp"
 #include "verdicts.hpp"
 #include <QDir>
 #include <QJsonArray>
@@ -46,6 +47,7 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
         else
             closing.start();
     });
+    copied = !QDir(QFileInfo(database).path() + "/copies").isEmpty();
     clearRooms();
     if (!Workspaces::sample(folder, "README.md", "# Practice\n\nA safe place to try jobs.\n"))
         trouble = "The practice project could not be created.";
@@ -411,7 +413,7 @@ bool Crew::launch(int id) {
         const auto type = frame["type"].toString();
         if (type == "step") {
             auto &log = logs[id];
-            log.append(frame["text"].toString().simplified().left(120));
+            log.append(plain(frame["text"].toString(), 120));
             if (log.size() > 40)
                 log.removeFirst();
         } else if (type == "trouble") {
@@ -556,6 +558,12 @@ void Crew::widen(int id) {
     if (!w || !strays.contains(id) || w->phase != Phase::ended)
         return;
     trouble.clear();
+    if (std::ranges::any_of(strays[id], [](const QString &file) { return hush(file) != file; })) {
+        trouble =
+            "One of those files has a key in its name, so it can't be allowed. Leave this job out, "
+            "then replace that key.";
+        return publish();
+    }
     auto wider = board();
     const auto job = std::ranges::find(wider, id, &office::Job::id);
     for (const auto &file : strays[id])
@@ -871,6 +879,10 @@ QVariantMap Crew::state() const {
         if (wait != waits.end() && wait->hold == Hold::overlap)
             behind = std::ranges::find(works, wait->behind, &Work::id)->title;
         const auto stray = strays.find(w.id);
+        QStringList strayed;
+        if (stray != strays.end())
+            for (const auto &file : stray->second)
+                strayed.append(hush(file));
         const auto log = logs.find(w.id);
         const auto space = spaces.find(w.space);
         QVariantList story;
@@ -899,7 +911,7 @@ QVariantMap Crew::state() const {
                                 {"behind", behind},
                                 {"why", why},
                                 {"steps", log == logs.end() ? QStringList{} : log->second},
-                                {"strays", stray == strays.end() ? QStringList{} : stray->second},
+                                {"strays", strayed},
                                 {"expects", w.expects},
                                 {"bug", w.bug},
                                 {"maker", called(w.revision || !w.maker.isEmpty() ? w.maker : maker)},
@@ -952,6 +964,7 @@ QVariantMap Crew::state() const {
              QJsonDocument::fromJson(store.setting("tests:" + project).toUtf8())["label"].toString()},
             {"guided", guided},
             {"clash", clash},
+            {"copied", copied},
             {"trouble", trouble},
             {"makers", roster()},
             {"models", choices},

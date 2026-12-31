@@ -1,4 +1,5 @@
 #include "review.hpp"
+#include "secrets.hpp"
 #include <algorithm>
 namespace live {
 namespace {
@@ -24,7 +25,7 @@ QStringList located(const QJsonArray &places, const std::vector<Added> &change) 
         if (file == change.end() ||
             std::ranges::find(file->lines, line, &std::pair<int, QString>::first) == file->lines.end())
             continue;
-        const auto name = file->file + ":" + QString::number(line);
+        const auto name = hush(file->file) + ":" + QString::number(line);
         if (!known.contains(name) && known.size() < 5)
             known.append(name);
     }
@@ -33,7 +34,7 @@ QStringList located(const QJsonArray &places, const std::vector<Added> &change) 
 }
 QString plain(const QString &text, qsizetype longest) {
     QString clean;
-    for (const auto letter : text)
+    for (const auto letter : hush(text))
         if (letter.isPrint() || letter.isSurrogate() || letter.isSpace())
             clean.append(letter);
     return clean.simplified().left(longest).trimmed();

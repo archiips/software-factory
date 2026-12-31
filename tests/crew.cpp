@@ -65,7 +65,7 @@ class CrewTest final : public Bench {
         QCOMPARE(crew->state()["jobs"].toList().size(), 10);
     }
     void pauseTouchesOneJob() {
-        open("2000");
+        open("20000");
         add("One", "Say one", "Ada", {"one.md"});
         add("Two", "Say two", "Bo", {"two.md"});
         crew->start();
@@ -82,6 +82,11 @@ class CrewTest final : public Bench {
         QCOMPARE(job(1)["owner"], QVariant("Cleo"));
         const int revision = job(1)["revision"].toInt();
         office::Store(dir->filePath("jobs.sqlite")).activate("sample-practice", 2, {});
+        crew.reset();
+        open("0");
+        QCOMPARE(phase(1), int(Phase::paused));
+        QCOMPARE(phase(2), int(Phase::paused));
+        crew->resume(2);
         crew->resume(1);
         QTRY_COMPARE(ending(1), int(Ending::finished));
         QTRY_COMPARE(ending(2), int(Ending::finished));

@@ -33,8 +33,7 @@ Packaging prints which modules are included.
 Pally allows embedding in an app but forbids passing the font on. GPLv3 lets recipients pass on what they receive. Until someone qualified says otherwise, leave Pally out of shared packages. Headlines then use Mali.
 
 ```sh
-cmake --preset dev -DPALLY=OFF
-cmake --build --preset package
+bash tools/package.sh -DPALLY=OFF
 ```
 
 The setting is remembered. Run `cmake --preset dev -DPALLY=ON` to bring Pally back for your own copy.

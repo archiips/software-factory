@@ -96,6 +96,7 @@ class Store final {
     QSqlQuery sql(const QString &, QVariantList args = {}) const;
 
   public:
+    static constexpr int latest = 13;
     explicit Store(const QString &path);
     ~Store();
     Q_DISABLE_COPY_MOVE(Store)
@@ -120,6 +121,7 @@ class Store final {
     std::vector<Project> projects() const;
     void enroll(const Project &);
     void readOnly(const QString &project, bool);
+    void forget(const QString &project);
     std::vector<Revision> revisions(const QString &project) const;
     void adopt(const std::vector<Task> &, const std::vector<Receipt> &);
     void record(const Receipt &);

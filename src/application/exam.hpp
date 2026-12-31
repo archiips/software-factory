@@ -26,6 +26,7 @@ struct Marks {
     policy::Result result = policy::Result::missing;
     QString note{};
     QStringList output{};
+    bool old = false;
 };
 struct Tryout {
     policy::Result result = policy::Result::missing;

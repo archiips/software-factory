@@ -40,6 +40,7 @@ class Rules final : public QObject {
     }
     Q_INVOKABLE void select(QString project);
     Q_INVOKABLE void add(QUrl folder);
+    void forget(const QString &project);
     Q_INVOKABLE void set(int rule, int mode);
     Q_INVOKABLE void check(int rule, int check);
     Q_INVOKABLE void inherit(int rule);

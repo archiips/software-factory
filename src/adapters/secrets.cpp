@@ -68,17 +68,27 @@ QStringList leaks(const QByteArray &patch, const QStringList &secrets) {
         if (!found.contains(name))
             found.append(name);
     };
+    const auto shown = [&](QString name) {
+        for (const auto &secret : secrets)
+            name.replace(secret, "[hidden]");
+        return hush(name);
+    };
     for (const auto &raw : patch.split('\n')) {
         if (raw.startsWith("commit ")) {
             file = "a commit message";
             header = true;
         } else if (raw.startsWith("diff --")) {
+            file = "a file name";
             header = true;
         } else if (raw.startsWith("@@")) {
             header = false;
-        } else if (header && raw.startsWith("+++ b/")) {
-            file = QString::fromUtf8(raw.mid(6)).trimmed();
-            if (concealed(file))
+        } else if (header && (raw.startsWith("+++ b/") || raw.startsWith("+++ \"b/"))) {
+            const bool quoted = raw.at(4) == '"';
+            auto name = QString::fromUtf8(raw.mid(quoted ? 7 : 6)).trimmed();
+            if (quoted)
+                name = name.chopped(1).replace("\\\"", "\"");
+            file = shown(name);
+            if (concealed(name))
                 note(file);
             continue;
         }

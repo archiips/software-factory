@@ -222,6 +222,15 @@ void Rules::restore(int revision) {
             }
     });
 }
+void Rules::forget(const QString &project) {
+    attempt([&] {
+        edits.erase(project);
+        const auto all = projects();
+        if (std::ranges::find(all, current, &Project::id) == all.end())
+            current = all.front().id;
+        open();
+    });
+}
 void Rules::catchUp() {
     attempt([&] {
         if (!edits.contains(current))

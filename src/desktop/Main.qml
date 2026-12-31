@@ -63,6 +63,7 @@ Window {
         focus: visible
         anchors.fill: parent
         rules: shell.rules
+        jobs: shell.jobs
         running: board.tasks.reduce((all, task) => { if (task.tone < 2) all[task.project] = (all[task.project] ?? 0) + 1; return all }, {})
     }
     Connections {

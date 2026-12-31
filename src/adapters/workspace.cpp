@@ -382,6 +382,9 @@ Refusal Workspaces::accept(const Space &space) const {
 bool Workspaces::pin(const QString &source, const QString &commit, const QString &name) const {
     return git(source, {"update-ref", "refs/factory/" + name, commit}).ok;
 }
+bool Workspaces::unpin(const QString &source, const QString &name) const {
+    return git(source, {"update-ref", "-d", "refs/factory/" + name}).ok;
+}
 QString Workspaces::pinned(const QString &source, const QString &name) const {
     return line(git(source, {"rev-parse", "--verify", "--quiet", "refs/factory/" + name + "^{commit}"}));
 }

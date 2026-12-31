@@ -12,6 +12,16 @@
       }
     },
     {
+      "name": "release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "/usr/bin/clang++",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/.tools/Qt/6.9.3/macos"
+      }
+    },
+    {
       "name": "core",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
@@ -92,10 +102,10 @@
       "jobs": 4
     },
     {
-      "name": "package",
-      "configurePreset": "dev",
+      "name": "release",
+      "configurePreset": "release",
       "targets": [
-        "package_local"
+        "Factory"
       ],
       "jobs": 4
     }

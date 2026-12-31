@@ -1,5 +1,6 @@
 #include "bench.hpp"
 #include "browser.hpp"
+#include "secrets.hpp"
 class SendTest final : public Bench {
     Q_OBJECT
     QString shop;
@@ -131,14 +132,43 @@ class SendTest final : public Bench {
         QVERIFY(body.contains("The app tried this like a user would."));
         QVERIFY(!body.contains("Checked by The app"));
     }
+    void namesAreCheckedToo() {
+        const QByteArray key = "ghp_" + QByteArray(36, 'b');
+        QCOMPARE(live::leaks("diff --git a/x b/x\n+++ b/x\n@@ -0,0 +1 @@\n+hi\ndiff --git a/" + key +
+                                 " b/" + key + "\nnew file mode 100644\n",
+                             {}),
+                 QStringList{"a file name"});
+        QCOMPARE(
+            live::leaks("diff --git \"a/o\\\"k/.env\" \"b/o\\\"k/.env\"\n+++ \"b/o\\\"k/.env\"\n", {}),
+            QStringList{"o\"k/.env"});
+        QCOMPARE(
+            live::leaks("+++ b/correct-horse.md\n@@ -0,0 +1 @@\n+correct-horse\n", {"correct-horse"}),
+            QStringList{"[hidden].md"});
+    }
+    void whatAJobSaysIsCheckedToo_data() {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<bool>("known");
+        QTest::newRow("looks like a key") << "ghp_" + QString(36, 'b') << true;
+        QTest::newRow("only in your settings") << "correct-horse-battery" << false;
+    }
     void whatAJobSaysIsCheckedToo() {
-        const QString key = "ghp_" + QString(36, 'b');
+        QFETCH(QString, key);
+        QFETCH(bool, known);
+        save(".gitignore", ".env\n");
+        git(shop, {"push", "-q", "origin", "main"});
+        write(shop + "/.env", "API_PASSWORD=correct-horse-battery\n");
         crew->deliver(true);
         crew->add({{"title", "List the hours"},
                    {"goal", "Use " + key + " to look them up"},
                    {"owner", "Ada"},
                    {"paths", QStringList{"hours.md"}}});
         crew->start();
+        if (known) {
+            QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+            QVERIFY2(text("body").contains("[hidden]"), text("body"));
+            QVERIFY(!text("body").contains(key.toUtf8()));
+            return;
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!trouble().isEmpty(), 30000);
         QVERIFY2(trouble().contains("password or key in what a job says"), qPrintable(trouble()));
         QVERIFY(!trouble().contains(key));

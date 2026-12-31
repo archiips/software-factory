@@ -212,7 +212,8 @@ void Exam::heard() {
         return begin();
     }
     if (stage == Stage::before) {
-        if (seen.how == Ran::failed)
+        result.old = seen.how == Ran::failed;
+        if (result.old)
             return end(Result::unsure, "The tests fail, but they failed before this job too.");
         worked = seen.how == Ran::passed;
         return run(Stage::again, subject.order);

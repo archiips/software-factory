@@ -1,9 +1,107 @@
 #include "store.hpp"
+#include "vault.hpp"
 #include <QtTest>
 using namespace office;
 class StorageTests : public QObject {
     Q_OBJECT
+    static QVariant run(const QString &file, const QStringList &lines) {
+        QVariant last;
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", "aside");
+            db.setDatabaseName(file);
+            if (!db.open())
+                return {};
+            for (const auto &line : lines) {
+                QSqlQuery q(db);
+                last = q.exec(line) ? (q.next() ? q.value(0) : QVariant("done")) : QVariant();
+            }
+        }
+        QSqlDatabase::removeDatabase("aside");
+        return last;
+    }
+    static void age(const QString &file) {
+        {
+            Store db(file);
+            db.enroll({"shop", "Shop", "/work/shop", false});
+            db.add({.project = "shop", .title = "Prices", .goal = "Show them", .owner = "Ada"});
+        }
+        run(file, {"DROP TABLE lessons", "DROP TABLE corrections", "PRAGMA user_version=12"});
+    }
+    static QByteArray bytes(const QString &file) {
+        QFile f(file);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    }
+    static QStringList copies(const QString &folder) {
+        return QDir(folder + "/copies").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    }
   private slots:
+    void updatesKeepACopy() {
+        const QTemporaryDir temp;
+        const auto dir = temp.path();
+        QVERIFY(prepare(dir, {"a.sqlite", "b.sqlite"}).shelf == Shelf::ready);
+        QVERIFY(copies(dir).isEmpty());
+        age(dir + "/a.sqlite");
+        Store(dir + "/b.sqlite").setting("toured", "yes");
+        const auto opening = prepare(dir, {"a.sqlite", "b.sqlite", "none.sqlite"});
+        QVERIFY(opening.shelf == Shelf::ready);
+        QCOMPARE(copies(dir), QStringList{QFileInfo(opening.copy).fileName()});
+        QCOMPARE(run(opening.copy + "/a.sqlite", {"PRAGMA user_version"}).toInt(), 12);
+        QCOMPARE(run(opening.copy + "/a.sqlite", {"SELECT title FROM works"}).toString(),
+                 QString("Prices"));
+        QCOMPARE(run(dir + "/a.sqlite", {"PRAGMA user_version"}).toInt(), Store::latest);
+        QCOMPARE(Store(dir + "/a.sqlite").works().size(), size_t(1));
+        QCOMPARE(Store(opening.copy + "/b.sqlite").setting("toured"), QString("yes"));
+        const auto open = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
+        QVERIFY(!(QFile::permissions(opening.copy) & open));
+        QVERIFY(!(QFile::permissions(opening.copy + "/a.sqlite") & open));
+        QVERIFY(prepare(dir, {"a.sqlite", "b.sqlite"}).copy.isEmpty());
+        QCOMPARE(copies(dir).size(), 1);
+        QVERIFY(QFile::remove(dir + "/a.sqlite"));
+        QVERIFY(QFile::copy(opening.copy + "/a.sqlite", dir + "/a.sqlite"));
+        QVERIFY(prepare(dir, {"a.sqlite", "b.sqlite"}).shelf == Shelf::ready);
+        QCOMPARE(Store(dir + "/a.sqlite").works().size(), size_t(1));
+        QCOMPARE(copies(dir).size(), 2);
+    }
+    void troubleChangesNothing_data() {
+        QTest::addColumn<int>("shelf");
+        QTest::newRow("a newer app saved it") << int(Shelf::newer);
+        QTest::newRow("damaged") << int(Shelf::broken);
+        QTest::newRow("damaged inside") << int(Shelf::broken);
+        QTest::newRow("no room for a copy") << int(Shelf::uncopied);
+        QTest::newRow("the update fails") << int(Shelf::unfinished);
+    }
+    void troubleChangesNothing() {
+        QFETCH(int, shelf);
+        const QTemporaryDir temp;
+        const auto dir = temp.path();
+        const auto old = dir + "/a.sqlite";
+        const auto other = dir + "/b.sqlite";
+        age(old);
+        Store(other).setting("toured", "yes");
+        if (Shelf(shelf) == Shelf::newer)
+            run(other, {"PRAGMA user_version=" + QString::number(Store::latest + 1)});
+        if (Shelf(shelf) == Shelf::broken) {
+            const bool inside = QByteArray(QTest::currentDataTag()) == "damaged inside";
+            QFile f(other);
+            QVERIFY(f.open(inside ? QIODevice::ReadWrite : QIODevice::WriteOnly));
+            QVERIFY(f.seek(inside ? 8192 : 0));
+            f.write(QByteArray(9000, 'x'));
+        }
+        if (Shelf(shelf) == Shelf::uncopied) {
+            QFile f(dir + "/copies");
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        if (Shelf(shelf) == Shelf::unfinished)
+            run(old, {"CREATE TABLE corrections(id INTEGER)"});
+        const auto first = bytes(old);
+        const auto second = bytes(other);
+        const auto opening = prepare(dir, {"a.sqlite", "b.sqlite"});
+        QCOMPARE(int(opening.shelf), shelf);
+        QCOMPARE(bytes(old), first);
+        QCOMPARE(bytes(other), second);
+        QCOMPARE(opening.copy.isEmpty(), Shelf(shelf) != Shelf::unfinished);
+        QCOMPARE(copies(dir).size(), opening.copy.isEmpty() ? 0 : 1);
+    }
     void restart() {
         QTemporaryDir temp;
         auto path = temp.filePath("test.sqlite");
@@ -76,6 +174,54 @@ class StorageTests : public QObject {
         QCOMPARE(db.lastReport(), QStringLiteral("Codex · Outcome unknown"));
         QVERIFY(!db.claim("old", "key", true));
         QCOMPARE(db.pin("new", "Codex"), policy::resolve({}).value());
+    }
+    void aForgottenProjectIsGone() {
+        const QTemporaryDir temp;
+        const auto path = temp.filePath("gone.sqlite");
+        const auto fill = [](Store &db, const QString &id) {
+            const auto mark = "MARK-" + id;
+            db.enroll({id, mark, "/work/" + mark, false});
+            db.activate(id, 0, {{policy::Id::tests, {policy::Mode::warn, policy::Check::none}}}, mark);
+            const int work = db.add({.project = id, .title = mark, .goal = mark, .owner = "Ada"});
+            db.note(work, "Ada", "said: " + mark);
+            std::vector<Finding> round{{.work = work,
+                                        .rule = policy::Id::tests,
+                                        .result = policy::Result::pass,
+                                        .who = "The app",
+                                        .note = mark}};
+            db.judge(round);
+            db.correct({.work = work, .project = id, .words = mark});
+            for (const auto &name : {"trust:" + id, "sent:" + id, "tried:" + QString::number(work)})
+                db.setting(name, mark);
+            return work;
+        };
+        {
+            Store db(path);
+            db.setting("toured", "yes");
+            fill(db, "shop");
+            const int kept = fill(db, "cafe");
+            db.setting("project", "shop");
+            db.forget("shop");
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error, db.forget("shop"));
+            QCOMPARE(db.projects().size(), size_t(1));
+            QCOMPARE(db.works().size(), size_t(1));
+            QCOMPARE(db.works()[0].id, kept);
+            QCOMPARE(db.notes(kept).size(), size_t(1));
+            QCOMPARE(db.findings().size(), size_t(1));
+            QCOMPARE(db.corrections("cafe").size(), size_t(1));
+            QCOMPARE(db.revision("cafe"), 1);
+            QCOMPARE(db.setting("trust:cafe"), QString("MARK-cafe"));
+            QCOMPARE(db.setting("tried:" + QString::number(kept)), QString("MARK-cafe"));
+            QCOMPARE(db.setting("toured"), QString("yes"));
+            QCOMPARE(db.setting("project"), QString());
+        }
+        QVERIFY(!bytes(path).contains("MARK-shop"));
+        QVERIFY(bytes(path).contains("MARK-cafe"));
+        QVERIFY(!run(path, {"DELETE FROM lineage"}).isValid());
+        QVERIFY(!run(path, {"DELETE FROM findings"}).isValid());
+        QVERIFY(!run(path, {"DELETE FROM corrections"}).isValid());
+        QVERIFY(!run(path, {"DELETE FROM revisions"}).isValid());
+        QVERIFY(!run(path, {"DELETE FROM policies"}).isValid());
     }
     void openedTogether() {
         for (int round = 0; round < 12; ++round) {

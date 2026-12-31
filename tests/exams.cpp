@@ -314,6 +314,7 @@ else:
     }
     void failuresGoBackWithWhatHappened() {
         begin();
+        office::Store(dir->filePath("jobs.sqlite")).setting("trust:shop", "yes");
         bot("echo bad > code.txt; echo x > more.txt\n");
         work({"code.txt", "more.txt"});
         agree();
@@ -333,14 +334,23 @@ else:
         QVERIFY2(last.contains("The tests failed") && last.contains("make test") &&
                      last.contains("Error 1"),
                  last);
+        QCOMPARE(office::Store(dir->filePath("jobs.sqlite")).setting("trust:shop"), QString("yes"));
     }
     void oldFailuresArentBlamedOnTheJob() {
         put("code.txt", "bad\n");
         save();
         begin();
+        const auto trust = [&](const QString &set = {}) {
+            office::Store db(dir->filePath("jobs.sqlite"));
+            if (!set.isEmpty())
+                db.setting("trust:shop", set);
+            return db.setting("trust:shop");
+        };
+        QCOMPARE(trust("yes"), QString("yes"));
         bot("echo worse > code.txt\n");
         work();
         agree();
+        QCOMPARE(trust(), QString());
         QCOMPARE(tests(), Result::unsure);
         QCOMPARE(standing(1), QString("asking"));
         QVERIFY(said().contains("before this job too"));

@@ -16,7 +16,8 @@ Walk::Walk(Journey where, Limits most) : journey(std::move(where)), limits(most)
         if (browser && browser->waking())
             return clock.start(journey.warmup);
         fault = true;
-        end(Result::error, "The project started but never got ready, so it was stopped.");
+        end(Result::error,
+            ("The project started but never got ready, so it was stopped. " + waited).trimmed());
     });
 }
 Walk::~Walk() = default;
@@ -54,10 +55,10 @@ void Walk::serve() {
     browser = std::make_unique<Browser>(journey.patience, journey.chrome);
     connect(browser.get(), &Browser::acted, this, &Walk::answered);
     connect(browser.get(), &Browser::opened, this, [this] {
-        if (stage == Stage::starting)
-            knock();
-        else
-            step();
+        if (stage != Stage::starting)
+            return step();
+        clock.start(journey.warmup);
+        knock();
     });
     connect(browser.get(), &Browser::pictured, this, [this](const QByteArray &png) {
         if (stage != Stage::trying)
@@ -134,6 +135,7 @@ void Walk::knock() {
 void Walk::answered(bool ok, const QString &note) {
     if (stage == Stage::starting) {
         if (!ok) {
+            waited = note;
             QTimer::singleShot(300, this, [this] {
                 if (stage == Stage::starting)
                     knock();

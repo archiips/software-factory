@@ -5,6 +5,8 @@ import QtQuick.Controls.Basic
 FocusScope {
     id: page
     required property var rules
+    property var jobs: null
+    property string leaving: ""
     property var running: ({})
     property int current: 2
     property string sheet: ""
@@ -114,6 +116,7 @@ FocusScope {
             anchors.rightMargin: 40
             y: 92
             spacing: 10
+            Pill { objectName: "leave"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty; text: "Remove project"; onClicked: { page.leaving = ""; page.open("leave") } }
             Pill { objectName: "history"; visible: !page.state.dirty && !page.fresh; text: "History"; onClicked: page.open("history") }
             Pill { objectName: "readonly"; visible: page.fresh && !page.state.dirty; enabled: !page.state.readOnly; text: page.state.readOnly ? "Read-only" : "Keep read-only"; onClicked: page.rules.keepReadOnly() }
             Pill { objectName: "discard"; visible: !!page.state.dirty; text: "Discard"; onClicked: { page.rules.discard(); list.forceActiveFocus() } }
@@ -430,7 +433,7 @@ FocusScope {
         anchors.fill: parent
         shown: page.sheet !== ""
         onDismissed: page.close()
-        source: page.sheet === "review" ? review : page.sheet === "history" ? history : null
+        source: page.sheet === "review" ? review : page.sheet === "history" ? history : page.sheet === "leave" ? leave : null
     }
     Component {
         id: review
@@ -490,6 +493,36 @@ FocusScope {
                 Pill { id: save; objectName: "save"; visible: !page.state.conflict; primary: true; enabled: !!page.state.savable && (!page.state.reasoned || reason.text.trim() !== ""); text: page.fresh ? "Turn on" : "Save version " + (page.state.revision + 1); onClicked: page.submit(reason.text) }
                 Pill { objectName: "catchup"; visible: !!page.state.conflict; primary: true; text: "Compare with newest"; onClicked: page.rules.catchUp() }
                 Pill { objectName: "back"; text: "Keep editing"; onClicked: page.close() }
+            }
+        }
+    }
+    Connections {
+        target: page.rules
+        function onChanged() {
+            if (page.sheet === "leave" && page.leaving !== "" && page.leaving !== page.state.project)
+                page.close()
+        }
+    }
+    Component {
+        id: leave
+        FocusScope {
+            implicitHeight: parting.height
+            Accessible.role: Accessible.Dialog
+            Accessible.name: "Remove project"
+            Column {
+                id: parting
+                width: parent.width
+                spacing: 12
+                Copy { title: true; font.pixelSize: 26; width: parent.width; wrapMode: Text.WordWrap; text: "Remove " + (page.project?.name ?? "") + "?" }
+                Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "The app forgets its jobs, rules, lessons and pictures, for good. Your folder and GitHub stay as they are." }
+                Copy { objectName: "copies"; visible: !!page.jobs?.state.copied; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Copies made before app updates still include it." }
+                Copy { objectName: "refused"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.leaving !== "" && !page.jobs.busy ? page.jobs.state.trouble ?? "" : "" }
+                Row {
+                    topPadding: 6
+                    spacing: 10
+                    Pill { objectName: "sure"; primary: true; enabled: !page.jobs.busy; text: "Remove for good"; onClicked: { page.leaving = page.state.project; page.jobs.leave(page.state.project) } }
+                    Pill { objectName: "stay"; focus: true; text: "Keep it"; onClicked: page.close() }
+                }
             }
         }
     }

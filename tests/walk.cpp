@@ -473,6 +473,17 @@ class WalkTest final : public QObject {
         walk.reset();
         QVERIFY2(clock.elapsed() < 8000, qPrintable(QString::number(clock.elapsed())));
     }
+    void aSlowBrowserDoesntUseUpTheProjectsTime() {
+        serve("Hi", "import time\nslow = [8]\nusual = H.do_GET\n"
+                    "def late(self):\n    time.sleep(slow.pop() if slow else 0)\n    usual(self)\n"
+                    "H.do_GET = late\n");
+        put(".factory/features/a.md", page("- open /\n- see \"Hi\"\n"));
+        const auto usual = freeze();
+        go(25000);
+        const auto frozen = std::exchange(chrome, usual);
+        QVERIFY2(walk->result() == Result::pass, qPrintable(story()));
+        QVERIFY(!frozen->alive());
+    }
     void itLeavesTheBrowsersUpdaterAlone() {
         QProcess ps;
         const auto listed = [&] {

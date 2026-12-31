@@ -26,6 +26,28 @@ open build/dev/Factory.app
 
 The app opens a fixed synthetic trace and stores the projection in the app-local data directory under offline.sqlite. Replay replaces only the sample events and sessions in that store. Live checks keep a separate trials.sqlite. They start an agent only when a run button is pressed, using the versions in [Provider conformance](PROVIDERS.md). Practice jobs keep jobs.sqlite and a small git project under practice in the same directory. The app creates jobs.sqlite when it starts, and the git project the first time you open Jobs.
 
+## Make an app you can install
+
+```sh
+bash tools/package.sh
+```
+
+This makes an optimized `Software Factory.app` in `out`, with its licenses, a zip and a `RECORD.md` that names the exact code, what's inside and the zip's checksum. It stops if the app still needs files from this Mac, or if a page doesn't open in an empty home folder. It's signed for this Mac only and isn't notarized. Drag the app into Applications to install it.
+
+The icon is `tools/art/icon.qml`, drawn at 1024 pixels and turned into `assets/icon.icns` with `sips` and `iconutil`.
+
+## Go back to an older version
+
+Each time an update changes the saved work, the app first puts a copy in `copies` inside its data folder, named with the date and time. An older app won't open newer work, so put the copy back with it. Quit the app first, then:
+
+```sh
+cd ~/Library/Application\ Support/Software\ Factory
+mkdir newer && mv *.sqlite newer/
+cp copies/"<date and time>"/*.sqlite .
+```
+
+Jobs added since the update stay in `newer`. The app never deletes copies by itself.
+
 ## Fonts
 
 Small text uses Mali, included with its SIL Open Font License. Commands and paths use Menlo from macOS. Headlines use [Pally](https://www.fontshare.com/fonts/pally). Its [license](https://www.fontshare.com/licenses/itf-ffl) allows embedding in the app but not sharing the font file, so it is ignored by Git. Download it from Fontshare and copy `Pally-Bold.otf` and `FFL.txt` into `assets/fonts/pally`, then run the configure step again. Without it, headlines use Mali.
@@ -34,8 +56,6 @@ Small text uses Mali, included with its SIL Open Font License. Commands and path
 
 ```sh
 bash tools/verify.sh
-cmake --build --preset package
-open out/phase02/Factory.app
 ```
 
 The script runs configure, build and CTest for core, dev, asan (address and undefined behavior) and tsan (pure C++ targets only). The asan build turns off allocation stacks in `tests/asan.cpp`, because on macOS 26 collecting them can crash a program while it starts another one. Mistakes are still caught, with the line where they happen. The script also runs these individual checks.
@@ -49,7 +69,7 @@ bash tools/negative.sh
 
 Review any lint diagnostics and source comments before integration. The tidy script passes the active Xcode sysroot explicitly for the standalone analyzer. Format edited C++ files with `xcrun clang-format -i`. The negative script copies the sources into a temporary directory and requires a failed dependency check and a failed mutation test before restoring and retesting.
 
-Packaging uses Qt deployment tooling and ad-hoc local signing. It does not notarize, publish or produce a distribution license. Use a fresh output directory when changing Qt kits. The executable accepts `--probe` for a sample-only launch that writes list.png in the current directory, office.png with `--show-office`, timeline.png with `--show-timeline`, jobs.png with `--show-jobs`, rules.png with `--show-rules` or live.png with `--show-live`, `--show-tour` to start with the tour, and `--empty-window` for baseline timing. Both exit automatically. Use a disposable working directory.
+The executable accepts `--probe` for a sample-only launch that writes list.png in the current directory, office.png with `--show-office`, timeline.png with `--show-timeline`, jobs.png with `--show-jobs`, rules.png with `--show-rules` or live.png with `--show-live`, `--show-tour` to start with the tour, and `--empty-window` for baseline timing. Both exit automatically. Use a disposable working directory.
 
 ## Qt inventory
 

@@ -82,6 +82,14 @@ QVariantMap Crew::tally() const {
     }
     return {{"called", called}, {"missed", missed}};
 }
+void Crew::ailing(const QString &where) {
+    if (store.setting("trust:" + where) != "yes")
+        return;
+    doubt(where);
+    if (where == project)
+        lately = "Your project's own tests already fail without this work, so the app stopped merging "
+                 "by itself.";
+}
 bool Crew::alone(const QString &link) {
     if (link.isEmpty() || trip.where != project || !delivering() || held())
         return false;

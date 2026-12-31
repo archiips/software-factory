@@ -33,6 +33,33 @@ Item {
             mouseClick(item)
         }
         function version() { return rules.state.revision }
+        function test_removingAsksFirst() {
+            verify(!part("leave").visible)
+            const real = { projects: [{ id: "shop", name: "Shop", folder: "/work/shop", dirty: false }], project: "shop", revision: 1, rules: [] }
+            const book = createTemporaryQmlObject("import QtQuick; QtObject { property var state; signal changed; function select(id) {} }", host)
+            book.state = real
+            const staff = createTemporaryQmlObject("import QtQuick; QtObject { property var state: ({ copied: true, trouble: '' }); property bool busy: false; property string gone: ''; function leave(id) { gone = id } }", host)
+            page.visible = false
+            page = createTemporaryObject(maker, host, { rules: book, jobs: staff })
+            waitForRendering(page)
+            press("leave")
+            tryVerify(() => part("stay")?.visible)
+            verify(part("copies").visible)
+            press("stay")
+            compare(page.sheet, "")
+            compare(staff.gone, "")
+            press("leave")
+            press("sure")
+            compare(staff.gone, "shop")
+            staff.state = { copied: false, trouble: "One job isn't finished." }
+            tryCompare(part("refused"), "text", "One job isn't finished.")
+            verify(!part("copies").visible)
+            compare(page.sheet, "leave")
+            book.state = { projects: [{ id: "sample", name: "Sample", folder: "", dirty: false }], project: "sample", revision: 1, rules: [] }
+            book.changed()
+            compare(page.sheet, "")
+            verify(!part("leave").visible)
+        }
         function test_keyboardEditAndSave() {
             compare(page.current, 2)
             for (let i = 0; i < 5; ++i)
