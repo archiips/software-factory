@@ -206,6 +206,8 @@ class Crew final : public QObject {
     bool ready(const office::Work &) const;
     QString standing(const office::Work &) const;
     QVariantList proof(const office::Work &) const;
+    QString overruled(const office::Work &, policy::Id rule, int part) const;
+    int doubts(const office::Work &, policy::Id rule) const;
     void answered(office::Work &);
 
     static bool testable(const Rulebook &);
@@ -255,9 +257,10 @@ class Crew final : public QObject {
     bool enforced(const office::Lesson &) const;
     bool teaching(const office::Lesson &) const;
     bool provable() const;
-    bool explainable(const office::Work &) const;
+    bool explainable(const office::Work &, const std::vector<office::Note> &) const;
     QStringList reminders(const office::Work &) const;
-    void regret(const office::Work &, const QString &words);
+    void regret(const office::Work &, const QString &words, const QStringList &files = {});
+    void noticed(const QList<int> &jobs, const QString &sent, const Edits &);
     void ponder(const QString &where);
     void mused(int turn, bool ok);
     std::vector<Past> pasts(const office::Lesson &, const Space &, const QStringList &files) const;
@@ -288,6 +291,7 @@ class Crew final : public QObject {
         QString head;
         QList<int> jobs;
         bool local = false;
+        QString advice{};
     };
     struct Trip {
         QString where;
@@ -295,6 +299,7 @@ class Crew final : public QObject {
         QList<int> jobs;
         QString space;
         bool watching = false;
+        QString advice{};
     };
     Post post;
     std::unique_ptr<Courier> courier;
@@ -351,6 +356,7 @@ class Crew final : public QObject {
     void mind(int correction);
     void split(int correction);
     void unlearn(int lesson);
+    void rename(int lesson, const QString &words);
     void train(int lesson);
     void permit(const QStringList &texts);
     void forbid();

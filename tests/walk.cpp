@@ -473,6 +473,15 @@ class WalkTest final : public QObject {
         walk.reset();
         QVERIFY2(clock.elapsed() < 8000, qPrintable(QString::number(clock.elapsed())));
     }
+    void itLeavesTheBrowsersUpdaterAlone() {
+        QProcess ps;
+        const auto listed = [&] {
+            ps.start("/bin/ps", {"-o", "command=", "-p", QString::number(chrome->pid())});
+            return ps.waitForFinished() ? ps.readAllStandardOutput() : QByteArray();
+        };
+        QTRY_VERIFY(listed().contains("--headless=new"));
+        QVERIFY(listed().contains(" --disable-updater-scheduler "));
+    }
     void neverReadyIsNeverAPass() {
         put(".factory/project.json", R"({"start":"echo warming up; sleep 60"})");
         put(".factory/features/a.md", page("- open /\n- see \"Shop\"\n"));

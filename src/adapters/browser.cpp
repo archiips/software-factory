@@ -139,6 +139,7 @@ Chrome::Chrome() {
                     "--password-store=basic",
                     "--disable-background-networking",
                     "--disable-component-update",
+                    "--disable-updater-scheduler",
                     "--disable-sync",
                     "--disable-extensions",
                     "--mute-audio",

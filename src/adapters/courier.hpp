@@ -13,9 +13,15 @@ struct Post {
 struct Outgoing {
     QString repo;
     QString head;
+    QString base;
     int ahead = 0;
     QStringList files;
     QStringList subjects;
+};
+struct Edits {
+    QStringList subjects;
+    QStringList files;
+    bool unclear = false;
 };
 struct Parcel {
     QString folder;
@@ -25,8 +31,10 @@ struct Parcel {
     QString link;
     QString title;
     QString body;
+    QString advice{};
 };
 std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const QString &head = "HEAD");
+QString difference(const QString &folder, const Outgoing &load);
 class Courier final : public QObject {
     Q_OBJECT
     Post post;
@@ -36,9 +44,13 @@ class Courier final : public QObject {
     QString base;
     QString said;
     QString address;
+    Edits edits;
+    QString tip;
+    int number = 0;
     bool closed = false;
     bool joined = false;
     bool landed = false;
+    bool newer = false;
     bool over = false;
     std::function<void(bool, const QByteArray &)> next;
     void run(const QString &program, const QStringList &args,
@@ -51,6 +63,10 @@ class Courier final : public QObject {
     void inspect();
     void push();
     void present();
+    void compare();
+    void trace();
+    void list();
+    void settle();
     void bring();
     void end(const QString &trouble = {});
 
@@ -74,6 +90,12 @@ class Courier final : public QObject {
     }
     bool merged() const {
         return joined;
+    }
+    bool moved() const {
+        return newer;
+    }
+    const Edits &edited() const {
+        return edits;
     }
     bool here() const {
         return landed;

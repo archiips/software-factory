@@ -75,6 +75,7 @@ std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const 
             base = name;
     if (all.head.isEmpty() || base.isEmpty())
         return all;
+    all.base = base;
     const auto range = base + ".." + all.head;
     all.ahead = read(folder, {"rev-list", "--count", range}).toInt();
     if (all.ahead) {
@@ -82,6 +83,12 @@ std::optional<Outgoing> outgoing(const QString &folder, const Post &post, const 
         all.subjects = lines(read(folder, {"log", "--reverse", "--format=%s", range}));
     }
     return all;
+}
+QString difference(const QString &folder, const Outgoing &load) {
+    return load.base.isEmpty()
+               ? QString()
+               : read(folder, {"diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+                               "--no-renames", load.base + "..." + load.head});
 }
 Courier::Courier(Post where, Parcel what) : post(std::move(where)), parcel(std::move(what)) {
     process.setProcessEnvironment(surroundings());
@@ -232,22 +239,55 @@ void Courier::present() {
         parcel.body.toUtf8());
 }
 void Courier::look() {
-    gh({"pr", "view", parcel.link, "--json", "state,baseRefName"},
+    gh({"pr", "view", parcel.link, "--json", "state,baseRefName,headRefOid,number"},
        [this](bool ok, const QByteArray &text) {
            const auto pull = QJsonDocument::fromJson(text).object();
            const auto state = pull["state"].toString();
+           static const QRegularExpression commit("\\A[0-9a-f]{40,64}\\z");
+           tip = pull["headRefOid"].toString();
+           newer = ok && !parcel.head.isEmpty() && tip != parcel.head && commit.match(tip).hasMatch();
            if (!ok || (state != "MERGED" && state != "CLOSED"))
                return end();
            joined = state == "MERGED";
            base = pull["baseRefName"].toString();
+           number = pull["number"].toInt();
            fetch([this] {
                closed = true;
-               if (joined)
-                   bring();
+               edits.unclear = newer;
+               if (joined && newer && number > 0)
+                   compare();
                else
-                   end();
+                   settle();
            });
        });
+}
+void Courier::settle() {
+    if (joined)
+        bring();
+    else
+        end();
+}
+void Courier::compare() {
+    git({"fetch", "--quiet", "--no-tags", post.host + parcel.repo + ".git",
+         "refs/pull/" + QString::number(number) + "/head"},
+        [this](bool ok, const QByteArray &) { ok ? trace() : settle(); });
+}
+void Courier::trace() {
+    git({"merge-base", "--is-ancestor", parcel.head, tip},
+        [this](bool on, const QByteArray &) { on ? list() : settle(); });
+}
+void Courier::list() {
+    git({"log", "--reverse", "--first-parent", "--no-merges", "--name-only", "--format=%x01%s",
+         parcel.head + ".." + tip},
+        [this](bool known, const QByteArray &text) {
+            edits.unclear = !known;
+            for (const auto &one : lines(QString::fromUtf8(known ? text : QByteArray())))
+                if (one.startsWith(QChar(1)))
+                    edits.subjects.append(one.mid(1));
+                else if (!edits.files.contains(one))
+                    edits.files.append(one);
+            settle();
+        });
 }
 void Courier::bring() {
     git({"symbolic-ref", "--quiet", "--short", "HEAD"}, [this](bool ok, const QByteArray &branch) {

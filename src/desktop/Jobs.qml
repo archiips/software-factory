@@ -308,6 +308,7 @@ FocusScope {
                         page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + (!page.acceptable ? " These bots are pretend, so it stays out of your project." : " Your project hasn't changed yet.") :
                         together.tally || (page.settled ? page.project.real ? "All done. Add more work whenever you like." : "All done. Add more work, or run the practice jobs again." : "Nothing needs you right now.")
                 }
+                Copy { objectName: "advice"; visible: text !== "" && page.link !== "" && !page.github.sending; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.github.advice?.[page.link] ?? "" }
                 Flow {
                     width: parent.width
                     spacing: 8
@@ -394,6 +395,7 @@ FocusScope {
                         onSettled: (rule, part, met) => page.jobs.settle(page.job.id, rule, part, met)
                         tests: page.state.tests ?? ""
                         onForbidden: page.jobs.forbid()
+                        onDoubted: page.rulesWanted(page.project.id)
                         onTicked: (step, worked) => page.jobs.tick(page.job.id, step, worked)
                     }
                     Repeater {

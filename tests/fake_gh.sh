@@ -16,7 +16,8 @@ case "$1 $2" in
   ;;
 "pr view")
   branch=$(git -C "$here/hub/me/shop.git" for-each-ref --format='%(refname:lstrip=2)' refs/heads/software-factory | head -1)
-  echo "{\"state\":\"$state\",\"headRefName\":\"$branch\",\"baseRefName\":\"main\"}"
+  tip=$(git -C "$here/hub/me/shop.git" rev-parse --verify --quiet refs/pull/1/head || git -C "$here/hub/me/shop.git" rev-parse --verify --quiet "refs/heads/$branch")
+  echo "{\"state\":\"$state\",\"headRefName\":\"$branch\",\"baseRefName\":\"main\",\"headRefOid\":\"$tip\",\"number\":1}"
   ;;
 *) exit 1 ;;
 esac

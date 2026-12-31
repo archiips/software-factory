@@ -280,6 +280,7 @@ Not covered yet: frames inside a page, new tabs and downloads. Each finished job
 - A feature that fails now but worked on the starting commit goes back to the bot, twice at most. So does a page the job itself wrote or changed. So does work the bot stopped halfway, if it changed something. The bot gets the reason in the reviewer's own words.
 - A feature that was already failing is shown, but doesn't hold the job up.
 - A browser crash, a busy port or a missing Chrome is never the job's fault. The app says it wasn't tried.
+- After about 19 seconds, any open Chrome starts Google's updater, which works on the person's own copy. Many at once could leave it half written, and macOS then warned about malware. `--disable-updater-scheduler` stops that for the app's Chromes only.
 - A Chrome that doesn't answer for 20 seconds while opening is replaced once. The project's time to get ready doesn't run out while the browser is still opening.
 
 When everything works, the app also opens the starting commit and takes the same pictures. The job card shows before and now side by side if they differ.
@@ -306,17 +307,6 @@ So once the tests pass and the guide works, a bot that didn't do the job tries t
 
 You can ask for a change to finished work in your own words (`Crew::redo`). The bot, the reviewer and the tester all get them. Where they disagree with the task, your latest words win. They are saved in the job's history as `wants: `, and the pull request lists them.
 
-## Learning from corrections
-
-A correction is saved when you ask for a change, or say what was wrong with work you left out or closed (`Crew::regret`). A plain Send back isn't one, because a check already caught that problem. Each keeps your words, the exact commit you turned down and the files it had changed. A hidden git reference (`refs/factory/correction-N`) keeps that commit available, and is never pushed.
-
-- After each new correction, a bot looks for repeats (`Crew::ponder`). It sees only your words and the known lessons, and answers with numbers. The app ignores numbers it didn't send. Two of the same make a lesson, and you can also press "Always remember".
-- Until a lesson has a check, every builder and reviewer in that project is told about it, whichever provider they use.
-- "Make a check" adds a normal job. The app runs the new check on every version you turned down (`Exam::relive`). The output has to show the lesson's name, so failing for another reason doesn't count. If it catches none of them it isn't accepted. If it catches only some, that's your call. It also has to pass on the project as it is now.
-- Once that job is in the project, the reminder stops, because the check does the work. If a later job trips it, the job's history and the lesson both say so.
-- The job can't change `AGENTS.md`, `CLAUDE.md` or any hidden folder, like `.factory` and `.github`. Lessons stay in the project they came from.
-- If the app can't run a project's tests, its lessons stay reminders.
-
 Tries share one Chrome, each in its own private window. It closes after two quiet minutes. A page can reach only the project's own port.
 
 A guide page can say "## Broken today" when the project already has a bug. The step stays right, the job isn't blamed, and the note goes away when a job fixes the bug. If the page worked before the job, the note hides nothing.
@@ -338,6 +328,23 @@ On a project with GitHub, a sheet asks once if the app may open pull requests by
 - After a merge, the project is fast-forwarded if it is on the default branch with nothing unsaved. Finder's `.DS_Store` files don't count. Otherwise the app says to run `git pull`. Closing the pull request leaves the work out.
 
 `tests/fake_gh.sh` and a local bare repository stand in for GitHub.
+
+## Learning from corrections
+
+A correction is saved when you ask for a change, or say what was wrong with work you left out or closed (`Crew::regret`). A plain Send back isn't one, because a check already caught that problem. Each keeps your words, the exact commit you turned down and the files it had changed. A hidden git reference (`refs/factory/correction-N`) keeps that commit available, and is never pushed.
+
+- After each new correction, a bot looks for repeats (`Crew::ponder`). It sees only your words and the known lessons, and answers with numbers. The app ignores numbers it didn't send. Two of the same make a lesson, and you can also press "Always remember".
+- Until a lesson has a check, every builder and reviewer in that project is told about it, whichever provider they use.
+- "Make a check" adds a normal job. The app runs the new check on every version you turned down (`Exam::relive`). The output has to show the lesson's name, so failing for another reason doesn't count. If it catches none of them it isn't accepted. If it catches only some, that's your call. It also has to pass on the project as it is now.
+- Once that job is in the project, the reminder stops, because the check does the work. If a later job trips it, the job's history and the lesson both say so.
+- The job can't change `AGENTS.md`, `CLAUDE.md` or any hidden folder, like `.factory` and `.github`. Lessons stay in the project they came from.
+- If the app can't run a project's tests, its lessons stay reminders.
+- Commits you added to a pull request before merging it count too (`Courier::compare`, `Crew::noticed`). The app reads only commits on top of the exact one it sent, and skips merges. Their messages become your words, unless they say nothing, like "Update server.js". Then the job asks what was wrong. The commit the app sent stays pinned as `refs/factory/job-N`.
+- Overruling a reviewer never teaches reviewers to look away. After three jobs on the same version of the rules, the app says so and links to the rule.
+
+## What deserves a careful look
+
+`risk.cpp` sorts a finished change with fixed rules: sign-in, payments, keys, stored data, packages, build files, the guide, existing tests, files outside the plan, and size. It reads file names and changed lines, never a bot's opinion. Each pull request names what it found. A change the app can't read completely says so instead of looking safe.
 
 ## Rules that check themselves
 

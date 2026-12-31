@@ -55,6 +55,7 @@ class Jobs final : public QObject {
     Q_INVOKABLE void mind(int correction);
     Q_INVOKABLE void split(int correction);
     Q_INVOKABLE void unlearn(int lesson);
+    Q_INVOKABLE void rename(int lesson, const QString &words);
     Q_INVOKABLE void train(int lesson);
     Q_INVOKABLE void redo(int id, const QString &words = {});
     Q_INVOKABLE void permit(QStringList commands);

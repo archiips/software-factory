@@ -15,8 +15,8 @@ Revised 30 December 2026.
 | Chief turns a wish into jobs, and you approve the plan | Nothing suggests work on its own |
 | Bots work side by side in separate copies, and one provider can take over from the other | |
 | A different bot reviews the change, the app runs the project's tests, and a tester tries it like a user | Mac and phone apps can't be tried yet |
-| When you correct the same thing twice, the app reminds every bot and can turn it into a check | It misses edits you make yourself before merging |
-| The app opens a pull request and notices when you merge it | The app can't merge |
+| When you correct the same thing twice, the app reminds every bot and can turn it into a check | |
+| The app opens a pull request, says what deserves a careful look, and learns from what you change before merging | The app can't merge |
 
 Codex and Claude Code have both done, reviewed and tested real jobs in throwaway projects. One job was sent to GitHub as a pull request by hand. The automatic path has only run against a stand-in for GitHub.
 

@@ -19,6 +19,7 @@ Column {
     property string tests: ""
     signal ticked(int step, bool worked)
     signal forbidden
+    signal doubted
     function result(value: int, mode: int): string {
         return answers[value] + (mode === 2 && value !== 0 && value !== 6 ? ", warning" : "")
     }
@@ -102,6 +103,13 @@ Column {
                             Chip { objectName: "no" + rule.entry.rule + "." + part.index; height: 30; filled: true; enabled: !checks.busy; checked: part.entry.result === 1; text: rule.entry.check === 1 ? "I didn't" : "No, it isn't"; onClicked: rule.entry.check === 1 ? checks.ticked(part.index, false) : checks.settled(rule.entry.rule, part.index, false) }
                         }
                     }
+                }
+                Flow {
+                    visible: (rule.entry.doubted ?? 0) >= 3
+                    width: parent.width
+                    spacing: 8
+                    Copy { objectName: "doubt" + rule.entry.rule; topPadding: 4; width: Math.min(implicitWidth, parent.width); wrapMode: Text.WordWrap; font.pixelSize: 13; text: "You've disagreed with this rule in " + rule.entry.doubted + " jobs." }
+                    Link { objectName: "rethink" + rule.entry.rule; text: "Change the rule"; onClicked: checks.doubted() }
                 }
             }
         }

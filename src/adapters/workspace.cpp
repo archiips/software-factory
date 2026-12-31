@@ -359,6 +359,17 @@ Refusal Workspaces::accept(const Space &space) const {
 bool Workspaces::pin(const QString &source, const QString &commit, const QString &name) const {
     return git(source, {"update-ref", "refs/factory/" + name, commit}).ok;
 }
+QString Workspaces::pinned(const QString &source, const QString &name) const {
+    return line(git(source, {"rev-parse", "--verify", "--quiet", "refs/factory/" + name + "^{commit}"}));
+}
+QStringList Workspaces::touched(const QString &source, const QString &commit) const {
+    const auto shared = line(git(source, {"merge-base", "HEAD", commit}));
+    if (shared.isEmpty())
+        return {};
+    const auto listed = git(source, {"diff", "--name-only", "--no-renames", "--no-ext-diff", "-z",
+                                     shared, shared == commit ? "HEAD" : commit});
+    return listed.ok ? entries(listed.text) : QStringList{};
+}
 QStringList Workspaces::top(const QString &source) const {
     const auto listed = git(source, {"ls-tree", "--name-only", "-z", "HEAD"});
     return listed.ok ? entries(listed.text) : QStringList{};

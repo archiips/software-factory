@@ -8,6 +8,7 @@ FocusScope {
     readonly property var lessons: jobs.state.lessons?.all ?? []
     readonly property var once: jobs.state.lessons?.once ?? []
     readonly property bool provable: jobs.state.lessons?.provable === true
+    property int naming: 0
     signal closed
     signal visited(int job)
     implicitHeight: 460
@@ -55,7 +56,14 @@ FocusScope {
                         y: 14
                         width: parent.width - 28
                         spacing: 6
-                        Copy { objectName: "lesson" + card.modelData.id; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: card.modelData.title }
+                        Item {
+                            visible: !field.visible
+                            width: parent.width
+                            height: Math.max(name.height, 22)
+                            Copy { id: name; objectName: "lesson" + card.modelData.id; width: parent.width - (reword.visible ? reword.width + 12 : 0); wrapMode: Text.WordWrap; font.weight: Font.Medium; text: card.modelData.title }
+                            Link { id: reword; objectName: "rename" + card.modelData.id; y: -4; anchors.right: parent.right; visible: card.modelData.stage === "told"; enabled: !page.jobs.busy; text: "Reword"; onClicked: { page.naming = card.modelData.id; field.text = card.modelData.title; field.forceActiveFocus() } }
+                        }
+                        Field { id: field; objectName: "name" + card.modelData.id; visible: page.naming === card.modelData.id; width: parent.width; maximumLength: 100; placeholderText: "What to remember"; onAccepted: { page.naming = 0; page.jobs.rename(card.modelData.id, text) } Keys.onEscapePressed: page.naming = 0 }
                         Copy { objectName: "standing" + card.modelData.id; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.standing(card.modelData) }
                         Repeater {
                             model: card.modelData.stage === "told" ? card.modelData.from : []

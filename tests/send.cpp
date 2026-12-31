@@ -145,6 +145,9 @@ class SendTest final : public Bench {
         QVERIFY(body.contains("Checked by") && body.contains("- [x]") && body.contains("Ada"));
         QVERIFY(!body.contains("@someone") && !body.contains("#4"));
         QVERIFY(body.contains("Nobody has run this."));
+        QCOMPARE(github()["advice"].toMap().value(job(1)["link"].toString()).toString(),
+                 QString("Nobody has run this. Try it yourself first."));
+        QVERIFY(!body.contains("Look closely") && !body.contains("Look at all of it"));
         const auto branch = heads().split('\n').last();
         git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + branch});
         write(here + "/pull", "MERGED");
@@ -171,6 +174,91 @@ class SendTest final : public Bench {
         open();
         QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::dropped), 30000);
         QVERIFY(!QFile::exists(shop + "/hours.md"));
+        QVERIFY(job(1)["unexplained"].toBool());
+        crew->complain(1, "Not needed");
+        crew.reset();
+        const auto all = office::Store(here + "/jobs.sqlite").corrections("shop");
+        QCOMPARE(all.size(), size_t(1));
+        QVERIFY(!all.front().commit.isEmpty());
+        QCOMPARE(all.front().files, QStringList{"hours.md"});
+    }
+    void adviceIsWithdrawnWhenItChanges() {
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        const auto advice = [&] {
+            return github()["advice"].toMap().value(job(1)["link"].toString()).toString();
+        };
+        QVERIFY(advice().startsWith("Nobody has run this."));
+        const auto branch = QString::fromUtf8(heads().split('\n').last());
+        const auto mine = here + "/mine";
+        git(here, {"clone", "-q", "-b", branch, "file://" + hub(), mine});
+        git(mine, {"commit", "-q", "--allow-empty", "-m", "More"});
+        git(mine, {"push", "-q", "origin", "HEAD:refs/heads/" + branch});
+        open();
+        QTRY_VERIFY_WITH_TIMEOUT(advice().startsWith("It changed on GitHub"), 30000);
+        QCOMPARE(ending(1), int(Ending::proposed));
+        open();
+        QVERIFY(advice().startsWith("It changed on GitHub"));
+    }
+    void yourEditsAreNoticed_data() {
+        QTest::addColumn<QStringList>("subjects");
+        QTest::addColumn<QString>("why");
+        QTest::addColumn<bool>("rewritten");
+        QTest::newRow("said why") << QStringList{"Update hours.md", "Use 24-hour times"}
+                                  << "Use 24-hour times" << false;
+        QTest::newRow("said nothing") << QStringList{"Update hours.md"} << "" << false;
+        QTest::newRow("untouched") << QStringList{} << "" << false;
+        QTest::newRow("updated from main") << QStringList{} << "" << false;
+        QTest::newRow("rewritten") << QStringList{"Start over"} << "" << true;
+    }
+    void yourEditsAreNoticed() {
+        QFETCH(QStringList, subjects);
+        QFETCH(QString, why);
+        QFETCH(bool, rewritten);
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        const auto branch = QString::fromUtf8(heads().split('\n').last());
+        const auto sent = git(hub(), {"rev-parse", branch});
+        const auto mine = here + "/mine";
+        git(here, {"clone", "-q", "file://" + hub(), mine});
+        if (QByteArray(QTest::currentDataTag()) == "updated from main") {
+            write(mine + "/other.md", "Someone else's\n");
+            git(mine, {"add", "-A"});
+            git(mine, {"commit", "-qm", "Something else"});
+            git(mine, {"checkout", "-q", branch});
+            git(mine, {"merge", "-q", "--no-edit", "main"});
+        }
+        git(mine, {"checkout", "-q", rewritten ? "main" : branch});
+        for (const auto &subject : subjects) {
+            write(mine + "/hours.md", subject.toUtf8());
+            git(mine, {"add", "-A"});
+            git(mine, {"commit", "-qm", subject});
+        }
+        git(mine, {"push", "-q", "origin", "HEAD:refs/pull/1/head", "HEAD:refs/heads/main"});
+        write(here + "/pull", "MERGED");
+        open();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
+        const bool noticed = !subjects.isEmpty() && !rewritten;
+        QCOMPARE(job(1)["unexplained"].toBool(), noticed && why.isEmpty());
+        if (noticed && why.isEmpty()) {
+            crew->complain(1, "Times need to be clearer");
+            QVERIFY(!job(1)["unexplained"].toBool());
+        }
+        crew.reset();
+        office::Store db(here + "/jobs.sqlite");
+        const auto how = QJsonDocument::fromJson(db.setting("outcomes:shop").toUtf8()).array();
+        QCOMPARE(how.size(), 1);
+        QCOMPARE(how[0]["how"].toString(), QString(noticed || rewritten ? "edited" : "merged"));
+        QVERIFY(!how[0]["safe"].toBool());
+        const auto all = db.corrections("shop");
+        QCOMPARE(all.size(), size_t(noticed ? 1 : 0));
+        if (!noticed)
+            return;
+        QCOMPARE(all.front().words, why.isEmpty() ? QString("Times need to be clearer") : why);
+        QCOMPARE(all.front().commit, QString::fromUtf8(sent));
+        QCOMPARE(all.front().files, QStringList{"hours.md"});
     }
     void unsavedFilesAreLeftAlone() {
         crew->deliver(true);
@@ -218,9 +306,11 @@ class SendTest final : public Bench {
     }
     void mergedWorkIsNoticed() {
         save("a.md", "One\n");
+        save("login.js", "go()\n");
         open();
         crew->send();
         QTRY_VERIFY_WITH_TIMEOUT(github()["sent"].toBool(), 30000);
+        QVERIFY(text("body").contains("This changes sign-in or permissions (login.js)."));
         git(shop, {"push", "-q", "file://" + hub(), "main"});
         write(here + "/pull", "MERGED");
         open();

@@ -68,6 +68,33 @@ class ChecksTest final : public Bench {
         crew->settle(1, 99, 0, true);
         QCOMPARE(standing(1), QString("broken"));
     }
+    void repeatedDisagreementsAreCounted() {
+        const auto doubted = [&](int id) { return rule(id, Id::comments)["doubted"].toInt(); };
+        for (const int id : {1, 2, 3}) {
+            add("Prices", "Total them", "Ada", {QString("%1/prices.py").arg(id)});
+            crew->start();
+            settle();
+            QCOMPARE(standing(id), QString("broken"));
+            QCOMPARE(doubted(id), 0);
+            crew->settle(id, int(Id::comments), 0, true);
+            QCOMPARE(doubted(id), id);
+        }
+        crew->settle(3, int(Id::comments), 0, false);
+        QCOMPARE(doubted(3), 0);
+        QCOMPARE(doubted(1), 2);
+        crew->redo(3);
+        settle();
+        QCOMPARE(standing(3), QString("done"));
+        crew->settle(3, int(Id::comments), 0, false);
+        QVERIFY(!part(3, Id::comments)["over"].toString().isEmpty());
+        QCOMPARE(doubted(1), 2);
+        rules({{Id::comments, {Mode::require, Check::independent}}});
+        add("Prices", "Total them", "Ada", {"4/prices.py"});
+        crew->start();
+        settle();
+        crew->settle(4, int(Id::comments), 0, true);
+        QCOMPARE(doubted(4), 1);
+    }
     void answersOnlyCountForTheseFiles() {
         add("Post", "Write it", "Ada", {"post.md"}, {"It feels exciting"});
         crew->start();

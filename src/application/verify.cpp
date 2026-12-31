@@ -388,6 +388,30 @@ QString Crew::standing(const Work &w) const {
     }
     return worst;
 }
+QString Crew::overruled(const Work &w, Id rule, int part) const {
+    const auto *last = latest(w, rule, part);
+    if (!last || last->who != "You" || !judged(book(w).profile[static_cast<size_t>(rule)].check))
+        return {};
+    const auto &past = findings.at(w.id);
+    const auto before = std::find_if(past.rbegin(), past.rend(), [&](const Finding &f) {
+        return f.rule == rule && f.part == part && f.who != "You" && f.fingerprint == w.fingerprint;
+    });
+    return before != past.rend() && before->result != last->result &&
+                   (before->result == Result::pass || before->result == Result::fail)
+               ? before->who
+               : QString();
+}
+int Crew::doubts(const Work &w, Id rule) const {
+    return static_cast<int>(std::ranges::count_if(works, [&](const Work &one) {
+        if (one.project != w.project || one.revision != w.revision)
+            return false;
+        const auto count = static_cast<int>(parts(one, rule).size());
+        for (int part = 0; part < count; ++part)
+            if (!overruled(one, rule, part).isEmpty() && latest(one, rule, part)->result == Result::pass)
+                return true;
+        return false;
+    }));
+}
 QVariantList Crew::proof(const Work &w) const {
     QVariantList all;
     if (!w.revision)
@@ -397,23 +421,15 @@ QVariantList Crew::proof(const Work &w) const {
         const auto &setting = rules.profile[static_cast<size_t>(id)];
         const auto names = parts(w, id);
         QVariantList lines;
+        bool differed = false;
         for (int part = 0; part < names.size(); ++part) {
             const auto result = outcome(w, id, part);
             const auto *last = latest(w, id, part);
             if ((result == Result::missing || result == Result::unsupported) && last &&
                 (setting.check != Check::behavior || last->note.isEmpty()))
                 last = nullptr;
-            QString over;
-            if (last && last->who == "You" && judged(setting.check)) {
-                const auto &past = findings.at(w.id);
-                const auto before = std::find_if(past.rbegin(), past.rend(), [&](const Finding &f) {
-                    return f.rule == id && f.part == part && f.who != "You" &&
-                           f.fingerprint == w.fingerprint;
-                });
-                if (before != past.rend() && before->result != last->result &&
-                    (before->result == Result::pass || before->result == Result::fail))
-                    over = before->who;
-            }
+            const auto over = last ? overruled(w, id, part) : QString();
+            differed = differed || (!over.isEmpty() && last->result == Result::pass);
             lines.append(QVariantMap{{"text", names[part]},
                                      {"expected", setting.check == Check::manual
                                                       ? rules.steps[static_cast<size_t>(part)].expected
@@ -429,6 +445,7 @@ QVariantList Crew::proof(const Work &w) const {
                                {"check", int(setting.check)},
                                {"judged", judged(setting.check)},
                                {"yours", settleable(w, id)},
+                               {"doubted", differed ? doubts(w, id) : 0},
                                {"result", int(outcome(w, id))},
                                {"parts", lines}});
     }

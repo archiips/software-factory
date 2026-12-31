@@ -1,4 +1,5 @@
 #include "crew.hpp"
+#include "risk.hpp"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -8,6 +9,7 @@ namespace live {
 using namespace office;
 using policy::Result;
 namespace {
+const QString outdated = "It changed on GitHub after the app checked it, so look at it again.";
 QString calm(QString text) {
     static const QRegularExpression live("([@#])");
     return text.simplified().replace('<', "&lt;").replace(live, QStringLiteral("\\1\u200b"));
@@ -50,7 +52,11 @@ std::vector<Crew::Pull> Crew::recorded(const QString &where) const {
     if (saved.contains("link") && !saved["closed"].toBool())
         all.push_back({saved["link"].toString(), saved["head"].toString(), {}, true});
     for (const auto &value : saved["pulls"].toArray()) {
-        Pull pull{value[u"link"].toString(), value[u"head"].toString(), {}, value[u"local"].toBool()};
+        Pull pull{value[u"link"].toString(),
+                  value[u"head"].toString(),
+                  {},
+                  value[u"local"].toBool(),
+                  value[u"advice"].toString()};
         for (const auto &id : value[u"jobs"].toArray())
             pull.jobs.append(id.toInt());
         all.push_back(std::move(pull));
@@ -63,8 +69,11 @@ void Crew::record(const QString &where, const std::vector<Pull> &all) {
         QJsonArray jobs;
         for (const int id : pull.jobs)
             jobs.append(id);
-        saved.append(QJsonObject{
-            {"link", pull.link}, {"head", pull.head}, {"jobs", jobs}, {"local", pull.local}});
+        saved.append(QJsonObject{{"link", pull.link},
+                                 {"head", pull.head},
+                                 {"jobs", jobs},
+                                 {"local", pull.local},
+                                 {"advice", pull.advice}});
     }
     store.setting("sent:" + where,
                   QJsonDocument(QJsonObject{{"pulls", saved}}).toJson(QJsonDocument::Compact));
@@ -93,9 +102,11 @@ QVariantMap Crew::github() const {
     if (!parcel)
         return {};
     QStringList links;
+    QVariantMap advice;
     bool here = false;
     for (const auto &pull : pulls) {
         links.append(pull.link);
+        advice.insert(pull.link, pull.advice);
         here = here || (pull.local && pull.head == parcel->head);
     }
     const auto choice = store.setting(slot("deliver"));
@@ -104,6 +115,7 @@ QVariantMap Crew::github() const {
             {"files", parcel->files},
             {"sending", courier != nullptr && !trip.watching && trip.where == project},
             {"links", links},
+            {"advice", advice},
             {"sent", here},
             {"chosen", !choice.isEmpty()},
             {"deliver", choice == "yes"},
@@ -112,6 +124,7 @@ QVariantMap Crew::github() const {
 Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     Parcel out{home(project), load.repo, load.head, {}, link, {}, {}};
     QStringList titles;
+    QStringList planned;
     QStringList parts;
     bool ran = true;
     bool used = true;
@@ -121,6 +134,7 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
         if (w == works.end() || w->project != project)
             continue;
         titles.append(w->title);
+        planned += w->paths;
         QString text = "### " + calm(w->title) + "\n\n" + calm(w->goal) + "\n\n";
         for (const auto &wish : wishes(*w))
             text += "Then asked for: " + calm(wish) + "\n\n";
@@ -187,11 +201,22 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     if (titles.size() > 1)
         parts.append(mixed ? "The app also looked for problems between these jobs.\n"
                            : "Nobody looked for problems between these jobs.\n");
-    out.body = parts.join("\n") + "\n### Before you merge\n\n" +
-               (titles.isEmpty() ? "Nobody has checked this. Try it yourself first."
-                : used ? "The app tried this like a user would. Look at anything that isn't ticked."
-                : ran  ? "The tests passed, but nobody has used it. Try it yourself first."
-                       : "Nobody has run this. Try it yourself first.") +
+    const auto changes = readChanges(difference(out.folder, load));
+    const auto careful = changes.size() < static_cast<size_t>(load.files.size())
+                             ? QString("Look at all of it. The app couldn't read the whole change.")
+                             : warning(risks(changes, planned));
+    const bool whole = !titles.isEmpty() && ran && used && (titles.size() == 1 || mixed) &&
+                       parts.filter("- [ ] ").isEmpty();
+    const QString left =
+        titles.isEmpty() ? "Nobody has checked this. Try it yourself first."
+        : whole          ? "The app tested this and tried it like a user would."
+        : used           ? "The app tried this like a user would. Look at anything that isn't ticked."
+        : ran            ? "The tests passed, but nobody has used it. Try it yourself first."
+                         : "Nobody has run this. Try it yourself first.";
+    out.advice = whole && careful.isEmpty() ? "Safe to merge. " + left
+                 : careful.isEmpty()        ? left
+                                            : careful + " " + left;
+    out.body = parts.join("\n") + "\n### Before you merge\n\n" + calm(out.advice) +
                "\n\nSent by Software Factory.\n";
     auto slug = titles.isEmpty() ? QString("changes") : titles[0].toLower();
     static const QRegularExpression other("[^a-z0-9]+");
@@ -205,8 +230,9 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
 }
 void Crew::carry(const Outgoing &load, const QString &link, const QString &space) {
     lately.clear();
-    trip = {project, load.head, carriedJobs(load.subjects), space, false};
-    courier = std::make_unique<Courier>(post, wrap(load, link));
+    const auto ready = wrap(load, link);
+    trip = {project, load.head, carriedJobs(load.subjects), space, false, ready.advice};
+    courier = std::make_unique<Courier>(post, ready);
     connect(courier.get(), &Courier::finished, this, &Crew::carried);
     courier->send();
     publish();
@@ -250,8 +276,13 @@ void Crew::follow() {
         asked.start();
     }
     trip = {project, {}, {}, {}, true};
-    courier = std::make_unique<Courier>(
-        post, Parcel{home(project), parcel->repo, {}, {}, pulls[round].link, {}, {}});
+    courier = std::make_unique<Courier>(post, Parcel{home(project),
+                                                     parcel->repo,
+                                                     pulls[round].local ? QString() : pulls[round].head,
+                                                     {},
+                                                     pulls[round].link,
+                                                     {},
+                                                     {}});
     connect(courier.get(), &Courier::finished, this, &Crew::carried);
     courier->look();
 }
@@ -263,7 +294,7 @@ void Crew::sent(const Courier &done) {
     }
     auto all = recorded(trip.where);
     std::erase_if(all, [&](const Pull &pull) { return pull.link == done.link(); });
-    all.push_back({done.link(), trip.head, trip.jobs, trip.space.isEmpty()});
+    all.push_back({done.link(), trip.head, trip.jobs, trip.space.isEmpty(), trip.advice});
     record(trip.where, all);
     if (trip.space.isEmpty())
         return;
@@ -284,6 +315,12 @@ void Crew::sent(const Courier &done) {
 }
 void Crew::seen(const Courier &done) {
     if (!done.settled() || round >= pulls.size()) {
+        if (done.moved() && round < pulls.size() && !pulls[round].advice.isEmpty() &&
+            pulls[round].advice != outdated) {
+            auto all = pulls;
+            all[round].advice = outdated;
+            record(project, all);
+        }
         ++round;
         return;
     }
@@ -305,6 +342,18 @@ void Crew::seen(const Courier &done) {
             store.save(*w);
             store.note(id, "You", done.merged() ? "merged" : "closed");
         }
+    const bool changed = done.edited().unclear || !done.edited().files.isEmpty();
+    const auto kept = "outcomes:" + project;
+    auto outcomes = QJsonDocument::fromJson(store.setting(kept).toUtf8()).array();
+    outcomes.append(QJsonObject{{"link", pull.link},
+                                {"safe", pull.advice.startsWith("Safe to merge.")},
+                                {"how", !done.merged() ? "closed"
+                                        : changed      ? "edited"
+                                                       : "merged"}});
+    while (outcomes.size() > 100)
+        outcomes.removeFirst();
+    store.setting(kept, QJsonDocument(outcomes).toJson(QJsonDocument::Compact));
+    noticed(pull.jobs, pull.head, done.edited());
 }
 void Crew::carried() {
     auto *done = courier.release();

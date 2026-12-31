@@ -14,6 +14,7 @@ using office::Work;
 namespace {
 constexpr int apart = -1;
 const QString compared = "compared:";
+const QString retouched = "changed it before merging";
 std::optional<Lesson> pick(const std::vector<Lesson> &all, int id) {
     const auto found = std::ranges::find(all, id, &Lesson::id);
     return found == all.end() ? std::nullopt : std::optional(*found);
@@ -41,7 +42,7 @@ QStringList Crew::reminders(const Work &w) const {
             all.append(lesson.title);
     return all;
 }
-void Crew::regret(const Work &w, const QString &words) {
+void Crew::regret(const Work &w, const QString &words, const QStringList &files) {
     if (practising(w.project) || w.maker.isEmpty() || words.isEmpty() ||
         w.paths == QStringList{".factory"} || taught(w))
         return;
@@ -49,11 +50,34 @@ void Crew::regret(const Work &w, const QString &words) {
     if (const auto space = spaces.find(w.space)) {
         made.commit = spaces.tip(*space);
         made.files = spaces.changed(*space).value_or(QStringList{});
-    }
+    } else if (made.commit = spaces.pinned(home(w.project), "job-" + QString::number(w.id));
+               !made.commit.isEmpty())
+        made.files = files.isEmpty() ? spaces.touched(home(w.project), made.commit) : files;
     made.id = store.correct(made);
     if (!made.commit.isEmpty())
         spaces.pin(home(w.project), made.commit, "correction-" + QString::number(made.id));
     ponder(w.project);
+}
+void Crew::noticed(const QList<int> &jobs, const QString &sent, const Edits &edits) {
+    std::vector<Work> kept;
+    for (const int id : jobs)
+        if (const auto *w = find(id)) {
+            spaces.pin(home(w->project), sent, "job-" + QString::number(id));
+            kept.push_back(*w);
+        }
+    if (kept.empty() || edits.files.isEmpty())
+        return;
+    const auto found = std::ranges::find_if(kept, [&](const Work &w) {
+        return std::ranges::any_of(edits.files,
+                                   [&](const QString &file) { return covered(file, w.paths); });
+    });
+    const auto &job = found == kept.end() ? kept.front() : *found;
+    store.note(job.id, "You", retouched);
+    const auto words = plain(spoken(edits.subjects), 500);
+    if (words.isEmpty())
+        return;
+    store.note(job.id, "You", "why: " + words);
+    regret(job, words, edits.files);
 }
 void Crew::ponder(const QString &where) {
     const auto lessons = store.lessons(where);
@@ -108,16 +132,19 @@ void Crew::mused(int turn, bool ok) {
 void Crew::complain(int id, const QString &words) {
     const auto *w = find(id);
     const auto said = plain(words, 500);
-    if (!w || said.isEmpty() || !explainable(*w))
+    if (!w || said.isEmpty() || !explainable(*w, store.notes(id)))
         return;
     store.note(id, "You", "why: " + said);
     regret(*w, said);
     publish();
 }
-bool Crew::explainable(const Work &w) const {
-    return w.ending == Ending::dropped && w.revision && !w.maker.isEmpty() && !practising(w.project) &&
-           std::ranges::none_of(store.notes(w.id),
-                                [](const auto &note) { return note.event.startsWith("why: "); });
+bool Crew::explainable(const Work &w, const std::vector<office::Note> &notes) const {
+    const auto any = [&](const auto &test) { return std::ranges::any_of(notes, test); };
+    const bool corrected =
+        w.ending == Ending::dropped ||
+        (w.ending == Ending::accepted && any([](const auto &note) { return note.event == retouched; }));
+    return corrected && w.revision && !w.maker.isEmpty() && !practising(w.project) &&
+           !any([](const auto &note) { return note.event.startsWith("why: "); });
 }
 void Crew::mind(int correction) {
     const auto all = store.corrections(project);
@@ -151,6 +178,21 @@ void Crew::unlearn(int id) {
         for (const auto &one : store.corrections(project))
             if (one.lesson == id)
                 store.file(one.id, apart);
+    });
+    publish();
+}
+void Crew::rename(int id, const QString &words) {
+    auto lesson = pick(store.lessons(project), id);
+    const auto title = plain(words, 100);
+    if (!lesson || title.isEmpty() || title == lesson->title || teaching(*lesson) || enforced(*lesson))
+        return publish();
+    lesson->dropped = true;
+    store.transaction([&] {
+        const int fresh = store.teach({0, project, title});
+        for (const auto &one : store.corrections(project))
+            if (one.lesson == id)
+                store.file(one.id, fresh);
+        store.save(*lesson);
     });
     publish();
 }

@@ -14,6 +14,18 @@ bool bears(const QString &printed, int lesson) {
                                    QRegularExpression::CaseInsensitiveOption);
     return printed.contains(named);
 }
+QString spoken(const QStringList &subjects) {
+    static const QRegularExpression empty(
+        "\\A(?:(?:update|create|delete|rename|add) \\S+|add files via upload|apply suggestions? from .*|"
+        "(?:fix|fixes|fixed|wip|update|updates|changes?|edits?|tweaks?|more|done|typo)[.!]?)\\z",
+        QRegularExpression::CaseInsensitiveOption);
+    QStringList told;
+    for (const auto &subject : subjects)
+        if (const auto text = subject.simplified(); !text.isEmpty() && !empty.match(text).hasMatch())
+            told.append(text);
+    told.removeDuplicates();
+    return told.join("; ");
+}
 QJsonObject repeatsTask(const std::vector<Correction> &loose, const std::vector<Lesson> &lessons) {
     QJsonArray said, known;
     for (const auto &one : loose)

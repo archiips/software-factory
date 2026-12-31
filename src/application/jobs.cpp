@@ -136,6 +136,9 @@ void Jobs::mind(int correction) {
 void Jobs::split(int correction) {
     ask([correction](Crew &c) { c.split(correction); });
 }
+void Jobs::rename(int lesson, const QString &words) {
+    ask([lesson, words](Crew &c) { c.rename(lesson, words); });
+}
 void Jobs::unlearn(int lesson) {
     ask([lesson](Crew &c) { c.unlearn(lesson); });
 }

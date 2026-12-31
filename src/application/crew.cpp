@@ -909,7 +909,7 @@ QVariantMap Crew::state() const {
                                 {"model", w.model},
                                 {"effort", w.effort},
                                 {"standing", standing(w)},
-                                {"unexplained", explainable(w)},
+                                {"unexplained", explainable(w, notes)},
                                 {"reviewer", reading == reviews.end() ? QString() : reading->second.who},
                                 {"tester", probes.contains(w.id) ? probes.at(w.id).who : QString()},
                                 {"testing", exams.contains(w.id)},

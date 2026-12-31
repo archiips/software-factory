@@ -7,6 +7,7 @@ Item {
     width: 920
     height: 600
     Component { id: screen; Jobs { width: 920; height: 600; focus: true } }
+    Component { id: spy; SignalSpy {} }
     TestCase {
         id: suite
         name: "Answers"
@@ -43,6 +44,23 @@ Item {
             compare(part("disagree0.0").text, "Change my answer")
             press("disagree0.0")
             tryCompare(part("status"), "text", "Broke a rule", 60000)
+        }
+        function test_aRuleYouKeepRefusingIsPointedOut() {
+            open("0")
+            const wanted = createTemporaryObject(spy, root, { target: page, signalName: "rulesWanted" })
+            for (const id of [1, 2, 3]) {
+                page.jobs.add({ title: "Prices", owner: "Ada", paths: [id + "/prices.py"] })
+                tryCompare(part("jobs"), "count", id, 60000)
+                page.jobs.start()
+                tryVerify(() => page.state.jobs.find(job => job.id === id)?.standing === "broken", 60000)
+                page.chosen = id
+                verify(!part("rethink0")?.visible)
+                press("disagree0.0")
+                tryVerify(() => page.state.jobs.find(job => job.id === id).standing === "done", 60000)
+            }
+            compare(part("doubt0").text, "You've disagreed with this rule in 3 jobs.")
+            press("rethink0")
+            compare(wanted.count, 1)
         }
         function test_checklistIsTickedOffHere() {
             open("0")

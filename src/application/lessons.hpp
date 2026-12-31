@@ -11,6 +11,7 @@ struct Repeat {
     bool operator==(const Repeat &) const = default;
 };
 QString sign(int lesson);
+QString spoken(const QStringList &subjects);
 bool bears(const QString &printed, int lesson);
 QJsonObject repeatsTask(const std::vector<office::Correction> &loose,
                         const std::vector<office::Lesson> &lessons);

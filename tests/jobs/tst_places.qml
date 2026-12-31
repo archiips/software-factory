@@ -114,6 +114,7 @@ Item {
         function explain(id, words) { calls.push("explain " + id + " " + words) }
         function mind(id) { calls.push("mind " + id) }
         function split(id) { calls.push("split " + id) }
+        function rename(id, words) { calls.push("rename " + id + " " + words) }
         function unlearn(id) { calls.push("unlearn " + id) }
         function train(id) { calls.push("train " + id) }
         function redo(id, words) { calls.push(("redo " + id + " " + (words ?? "")).trim()) }
@@ -311,6 +312,18 @@ Item {
             part("split2").clicked()
             part("mind5").clicked()
             compare(office.calls, ["train 1", "unlearn 1", "split 2", "mind 5"])
+            office.calls = []
+            verify(!part("name1").visible && !part("rename3").visible)
+            part("rename1").clicked()
+            verify(part("name1").visible && part("name1").activeFocus && !part("lesson1").visible)
+            compare(part("name1").text, "Prices show euros")
+            keyClick(Qt.Key_Escape)
+            verify(!part("name1").visible && findChild(page, "past").visible)
+            part("rename1").clicked()
+            part("name1").text = "Prices are in euros"
+            keyClick(Qt.Key_Return)
+            compare(office.calls, ["rename 1 Prices are in euros"])
+            verify(!part("name1").visible)
             office.state = Object.assign({}, old, { lessons: { provable: false, once: [], all: [lesson(1, "told", "")] } })
             verify(!part("train1").visible && part("unlearn1").visible)
             verify(part("about").text.startsWith("This project has no tests"))
@@ -341,8 +354,10 @@ Item {
             show({ chosen: true, deliver: true, sending: true }, { merged, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
             verify(part("news").text.includes("Opening a pull request"))
             verify(!part("accept").visible)
-            show({ chosen: true, deliver: true, links: ["https://one", "https://two"] }, { jobs: [Object.assign({}, job, { phase: 3, ending: 7, standing: "reviewing", link: "https://two" })] })
+            show({ chosen: true, deliver: true, links: ["https://one", "https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: [Object.assign({}, job, { phase: 3, ending: 7, standing: "reviewing", link: "https://two" })] })
             verify(part("news").text.includes("2 pull requests are waiting"))
+            verify(part("advice").visible)
+            compare(part("advice").text, "Safe to merge.")
             verify(part("visit").visible && part("visit").primary && !part("drop").visible)
             compare(page.link, "https://two")
             office.calls = []

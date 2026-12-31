@@ -858,7 +858,9 @@ else:
                                                          : Result::missing);
         QCOMPARE(lesson()["stage"].toString(), QString("making"));
         crew->unlearn(1);
+        crew->rename(1, "Something else");
         QCOMPARE(lesson()["stage"].toString(), QString("making"));
+        QCOMPARE(lesson()["id"].toInt(), 1);
         QCOMPARE(standing(3) == "done", good);
         if (!good)
             return;
@@ -909,10 +911,15 @@ else:
         QVERIFY(!job(3)["unexplained"].toBool());
         QTRY_COMPARE(lesson()["from"].toList().size(), 3);
         QVERIFY(once().isEmpty());
+        crew->rename(1, " ");
+        QCOMPARE(lesson()["id"].toInt(), 1);
+        crew->rename(1, "Prices always show euros");
+        QCOMPARE(lesson()["title"].toString(), QString("Prices always show euros"));
+        QCOMPARE(lesson()["from"].toList().size(), 3);
         crew->split(2);
         QCOMPARE(lesson()["from"].toList().size(), 2);
         QCOMPARE(once().size(), 1);
-        crew->unlearn(1);
+        crew->unlearn(lesson()["id"].toInt());
         QVERIFY(lesson().isEmpty());
         QCOMPARE(once().size(), 3);
         add("four", "Write a price", "Bo", {"four.txt"});
@@ -953,6 +960,14 @@ else:
             QTest::qWait(300);
         }
         QCOMPARE(read(dir->filePath("groups")).count('\n'), 1);
+    }
+    void onlyRealReasonsCount() {
+        QCOMPARE(spoken({"Update hours.md", "update", "Fix.", "WIP", "Add files via upload", " ",
+                         "Apply suggestions from code review", "Typo", "Create a.txt"}),
+                 QString());
+        QCOMPARE(spoken({"Use 24-hour times", "Update hours.md", "Fix the total on phones",
+                         "Use 24-hour  times"}),
+                 QString("Use 24-hour times; Fix the total on phones"));
     }
     void answersAreNeverTrusted() {
         const auto one = [](int lesson, const QString &title, const QJsonArray &from) {
