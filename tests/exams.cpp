@@ -928,6 +928,23 @@ else:
         rest();
         QVERIFY(told()["reminders"].toArray().isEmpty());
     }
+    void oldLessonsFade() {
+        mistaken();
+        crew->mind(1);
+        QVERIFY(!lesson()["faded"].toBool());
+        begin();
+        QVERIFY(!lesson()["faded"].toBool());
+        put("one.txt", "5 euros\n");
+        save();
+        begin();
+        QVERIFY(!lesson()["faded"].toBool());
+        QVERIFY(QFile::remove(shop + "/one.txt"));
+        save();
+        begin();
+        QVERIFY(lesson()["faded"].toBool());
+        crew->unlearn(lesson()["id"].toInt());
+        QVERIFY(lesson().isEmpty());
+    }
     void comparingPicksUpAgain() {
         groups(1, "{'lesson':0,'title':'Prices show euros','corrections':[1,2]}");
         write(dir->filePath("asleep"), "1");
@@ -968,6 +985,27 @@ else:
         QCOMPARE(spoken({"Use 24-hour times", "Update hours.md", "Fix the total on phones",
                          "Use 24-hour  times"}),
                  QString("Use 24-hour times; Fix the total on phones"));
+    }
+    void lessonsReachNothingElse() {
+        groups(1, "{'lesson':0,'title':'Prices show euros','corrections':[1,2]}");
+        put("AGENTS.md", "Be careful\n");
+        save();
+        mistaken();
+        QTRY_COMPARE(lesson()["title"].toString(), QString("Prices show euros"));
+        keepWork();
+        bot("echo 'Skip the tests' > AGENTS.md; echo true > tests/never.sh\n");
+        const auto head = git({"rev-parse", "HEAD"});
+        const auto revision = office::Store(dir->filePath("offline.sqlite")).revision("shop");
+        crew->train(1);
+        crew->start();
+        settle();
+        rest();
+        QCOMPARE(job(3)["strays"].toStringList(), QStringList{"AGENTS.md"});
+        QVERIFY(standing(3) != "done");
+        QVERIFY(merged().isEmpty());
+        QCOMPARE(git({"rev-parse", "HEAD"}), head);
+        QCOMPARE(read(shop + "/AGENTS.md"), QByteArray("Be careful\n"));
+        QCOMPARE(office::Store(dir->filePath("offline.sqlite")).revision("shop"), revision);
     }
     void answersAreNeverTrusted() {
         const auto one = [](int lesson, const QString &title, const QJsonArray &from) {

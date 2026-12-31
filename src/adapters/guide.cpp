@@ -188,6 +188,18 @@ QString flaw(const std::vector<Act> &acts, bool tool) {
         return "It doesn't say what you should see.";
     return {};
 }
+QStringList readCareful(const QString &folder, const QString &commit) {
+    QStringList all;
+    for (const auto &line :
+         QString::fromUtf8(committed(folder, commit, place + "careful.txt")).split('\n')) {
+        auto path = line.trimmed();
+        while (path.endsWith('/'))
+            path.chop(1);
+        if (!path.isEmpty() && !path.startsWith('#'))
+            all.append(path);
+    }
+    return all;
+}
 Guide readGuide(const QString &folder, const QString &commit) {
     Guide guide;
     const auto text = committed(folder, commit, place + "project.json");

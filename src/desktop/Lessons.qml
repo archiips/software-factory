@@ -19,7 +19,7 @@ FocusScope {
             return lesson.caught ? "Checked on every job. Last caught " + new Date(lesson.caught + "T12:00").toLocaleDateString(Qt.locale("en_US"), "d MMMM") + "." : "Checked on every job."
         if (lesson.stage === "making")
             return "A bot is writing a check for it."
-        return "Every bot is reminded of this."
+        return lesson.faded ? "The files this was about are gone from the project, so you could forget it." : "Every bot is reminded of this."
     }
     Theme { id: theme }
     Column {
@@ -80,9 +80,9 @@ FocusScope {
                             topPadding: 4
                             spacing: 8
                             visible: card.modelData.stage !== "checked"
-                            Pill { objectName: "train" + card.modelData.id; height: 36; visible: card.modelData.stage === "told" && page.provable; enabled: !page.jobs.busy; primary: true; text: "Make a check"; onClicked: page.jobs.train(card.modelData.id) }
+                            Pill { objectName: "train" + card.modelData.id; height: 36; visible: card.modelData.stage === "told" && page.provable; enabled: !page.jobs.busy; primary: card.modelData.faded !== true; text: "Make a check"; onClicked: page.jobs.train(card.modelData.id) }
                             Pill { objectName: "visit" + card.modelData.id; height: 36; visible: card.modelData.stage === "making"; text: "See the job"; onClicked: page.visited(card.modelData.work) }
-                            Pill { objectName: "unlearn" + card.modelData.id; height: 36; visible: card.modelData.stage === "told"; enabled: !page.jobs.busy; text: "Forget it"; onClicked: page.jobs.unlearn(card.modelData.id) }
+                            Pill { objectName: "unlearn" + card.modelData.id; height: 36; primary: card.modelData.faded === true; visible: card.modelData.stage === "told"; enabled: !page.jobs.busy; text: "Forget it"; onClicked: page.jobs.unlearn(card.modelData.id) }
                         }
                     }
                 }

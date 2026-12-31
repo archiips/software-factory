@@ -34,7 +34,8 @@ std::vector<Crew::Landing> Crew::landings(const QString &where) const {
                     value[u"commit"].toString(),
                     {},
                     value[u"files"].toVariant().toStringList(),
-                    value[u"by"].toInt()};
+                    value[u"by"].toInt(),
+                    value[u"asked"].toBool()};
         for (const auto &id : value[u"jobs"].toArray())
             one.jobs.append(id.toInt());
         all.push_back(std::move(one));
@@ -53,7 +54,8 @@ void Crew::land(const QString &where, std::vector<Landing> all) {
                                  {"commit", one.commit},
                                  {"jobs", jobs},
                                  {"files", QJsonArray::fromStringList(one.files)},
-                                 {"by", one.by}});
+                                 {"by", one.by},
+                                 {"asked", one.asked}});
     }
     store.setting("landed:" + where, QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
@@ -120,7 +122,16 @@ QVariantList Crew::undoable() const {
     }
     return shown;
 }
+bool Crew::wished(const QString &where, const QList<int> &jobs) const {
+    const auto all = landings(where);
+    return !jobs.isEmpty() && std::ranges::all_of(jobs, [&](int id) {
+        return std::ranges::any_of(all, [&](const Landing &one) { return one.asked && one.by == id; });
+    });
+}
 void Crew::undo(int id) {
+    revert(id, true);
+}
+void Crew::revert(int id, bool asked) {
     trouble.clear();
     auto all = landings(project);
     const auto found = std::ranges::find_if(
@@ -167,6 +178,7 @@ void Crew::undo(int id) {
         return fail(refused(why));
     store.note(w.id, "The app", "took the change out in a copy");
     found->by = w.id;
+    found->asked = asked;
     land(project, all);
     flows.insert(project);
     examine(w);

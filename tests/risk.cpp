@@ -120,6 +120,21 @@ class RiskTest final : public QObject {
         QCOMPARE(names(risks(all, {})), QStringList{"existing tests"});
         QVERIFY(readChanges("").empty() && readChanges("nothing here\n+x\n").empty());
     }
+    void yourOwnFilesCount() {
+        const auto told = [](const QString &file, const QStringList &watched) {
+            return names(risks(readChanges(patch(file, "+x")), {}, watched));
+        };
+        const QStringList yours{"files you want to see first"};
+        QCOMPARE(told("src/prices/list.js", {"src/prices"}), yours);
+        QCOMPARE(told("docs/terms.md", {"docs/terms.md"}), yours);
+        QCOMPARE(told("src/Prices/list.js", {"./src/prices"}), yours);
+        QCOMPARE(told("reports/may.xlsx", {"*.xlsx"}), yours);
+        QCOMPARE(told("src/prices-eu.js", {"prices-*.js"}), yours);
+        QCOMPARE(told("src/prices/eu/list.js", {"src/prices/*"}), yours);
+        QCOMPARE(told("src/pricestag.js", {"src/prices"}), QStringList{});
+        QCOMPARE(told("src/list.js", {"src/prices/*"}), QStringList{});
+        QCOMPARE(told("src/prices/list.js", {}), QStringList{});
+    }
     void sizeAndPlanCount() {
         const auto small = readChanges(patch("src/a.js", QString("+x\n").repeated(400).chopped(1)));
         QVERIFY(risks(small, {"src"}).empty());

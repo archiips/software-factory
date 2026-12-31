@@ -32,5 +32,6 @@ struct Guide {
 bool describes(const QString &file);
 QString flaw(const std::vector<Act> &acts, bool tool = false);
 Feature readFeature(const QString &file, const QString &text, bool tool = false);
+QStringList readCareful(const QString &folder, const QString &commit);
 Guide readGuide(const QString &folder, const QString &commit);
 }

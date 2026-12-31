@@ -2,6 +2,7 @@
 here=$(dirname "$0")
 echo "$*" >> "$here/ghcalls"
 state=$(cat "$here/pull" 2>/dev/null || echo OPEN)
+[ "$(cat "$here/slow" 2>/dev/null)" = "$1 $2" ] && touch "$here/reached" && sleep 2
 case "$1 $2" in
 "repo view")
   [ "$state" = OFFLINE ] && exit 1

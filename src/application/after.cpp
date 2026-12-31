@@ -75,7 +75,7 @@ void Crew::proved(const Marks &marks, const Tryout &seen, bool checks, bool walk
     const auto ids = saved["jobs"].toArray();
     const auto had = works.size();
     if (!ids.isEmpty() && saved["commit"].toString() == space.base)
-        undo(ids.first().toInt());
+        revert(ids.first().toInt(), false);
     const auto next = works.size() > had && trouble.isEmpty()
                           ? QString("The app is getting an undo ready.")
                       : trouble.isEmpty() ? QString("Look at it before you merge more.")

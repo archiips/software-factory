@@ -90,6 +90,17 @@ bool building(const QString &file) {
                "(^|/)[^/]+\\.config\\.[cm]?[jt]s$|(^|/)(deploy|deployment|release|infra|ci)[^/]*(/"
                "|\\.)");
 }
+bool listed(const QString &file, const QStringList &watched) {
+    return std::ranges::any_of(watched, [&](QString path) {
+        path.remove(QRegularExpression("\\A(\\./|/)+"));
+        if (!path.contains(QRegularExpression("[*?\\[]")))
+            return file.compare(path, Qt::CaseInsensitive) == 0 ||
+                   file.startsWith(path + "/", Qt::CaseInsensitive);
+        const auto fits = QRegularExpression::fromWildcard(
+            path, Qt::CaseInsensitive, QRegularExpression::NonPathWildcardConversion);
+        return fits.match(file).hasMatch() || fits.match(file.section('/', -1)).hasMatch();
+    });
+}
 bool secretive(const QString &file) {
     return matches(file, "(^|/)\\.env[^/]*$|\\.(pem|key|p12|pfx|keystore|jks)$");
 }
@@ -152,6 +163,8 @@ QString called(Care care) {
         return "existing tests";
     case Care::outside:
         return "files outside the plan";
+    case Care::yours:
+        return "files you want to see first";
     case Care::size:
         return "a lot at once";
     }
@@ -187,7 +200,8 @@ std::vector<Change> readChanges(const QString &patch) {
     }
     return all;
 }
-std::vector<Reason> risks(const std::vector<Change> &changes, const QStringList &planned) {
+std::vector<Reason> risks(const std::vector<Change> &changes, const QStringList &planned,
+                          const QStringList &watched) {
     std::map<Care, QStringList> found;
     qsizetype lines = 0;
     for (const auto &change : changes) {
@@ -203,6 +217,7 @@ std::vector<Reason> risks(const std::vector<Change> &changes, const QStringList 
         note(Care::packages, packaged(file));
         note(Care::secrets, secretive(file));
         note(Care::build, building(file) && !guiding(file) && !secretive(file));
+        note(Care::yours, listed(file, watched));
         note(Care::outside, !planned.isEmpty() && !guiding(file) && !covered(file, planned));
         if (test || prose(file))
             continue;

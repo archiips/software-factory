@@ -102,6 +102,19 @@ void Crew::ponder(const QString &where) {
     connect(musing.errand.get(), &Errand::finished, this,
             [this, turn = musing.turn](bool ok) { mused(turn, ok); });
 }
+void Crew::fade() {
+    faded.clear();
+    const auto said = store.corrections(project);
+    for (const auto &lesson : store.lessons(project)) {
+        if (enforced(lesson) || teaching(lesson))
+            continue;
+        const auto about = [&](const Correction &one) { return one.lesson == lesson.id; };
+        if (std::ranges::any_of(said, about) && std::ranges::all_of(said, [&](const Correction &one) {
+                return !about(one) || spaces.gone(home(project), one.files);
+            }))
+            faded.append(lesson.id);
+    }
+}
 void Crew::mused(int turn, bool ok) {
     if (!musing.errand || musing.turn != turn)
         return;
@@ -273,6 +286,7 @@ QVariantMap Crew::lessons() const {
                                                             : "told"},
                                {"work", lesson.work},
                                {"caught", lesson.caught},
+                               {"faded", faded.contains(lesson.id)},
                                {"from", shown(lesson.id)}});
     return {{"all", all}, {"once", shown(0) + shown(apart)}, {"provable", provable()}};
 }

@@ -78,15 +78,16 @@ QVariantMap Crew::tally() const {
         if (!one["safe"].toBool())
             continue;
         ++called;
-        missed += one["how"].toString() != "merged";
+        missed += one["how"].toString() != "merged" && one["how"].toString() != "sent back";
     }
     return {{"called", called}, {"missed", missed}};
 }
 bool Crew::alone(const QString &link) {
-    if (link.isEmpty() || trip.where != project || !delivering() || !trusted() || held())
+    if (link.isEmpty() || trip.where != project || !delivering() || held())
         return false;
     const auto found = std::ranges::find(pulls, link, &Pull::link);
-    if (found == pulls.end() || found->local || !found->willing || !safe(found->advice) ||
+    if (found == pulls.end() || !(trusted() || wished(project, found->jobs)) || found->local ||
+        !found->willing || !safe(found->advice) ||
         QDateTime::currentMSecsSinceEpoch() - found->since < post.calm)
         return false;
     if (const auto sign = signs.find(link);

@@ -263,6 +263,8 @@ class Crew final : public QObject {
     void regret(const office::Work &, const QString &words, const QStringList &files = {});
     void noticed(const QList<int> &jobs, const QString &sent, const Edits &);
     void ponder(const QString &where);
+    void fade();
+    QList<int> faded;
     void mused(int turn, bool ok);
     std::vector<Past> pasts(const office::Lesson &, const Space &, const QStringList &files) const;
     void recognize(const office::Work &, const QStringList &printed);
@@ -306,6 +308,7 @@ class Crew final : public QObject {
         QList<int> jobs;
         QStringList files;
         int by = 0;
+        bool asked = false;
     };
     std::vector<Landing> landings(const QString &where) const;
     void land(const QString &where, std::vector<Landing> all);
@@ -318,6 +321,8 @@ class Crew final : public QObject {
     bool trusted() const;
     void doubt(const QString &where);
     bool alone(const QString &link);
+    bool wished(const QString &where, const QList<int> &jobs) const;
+    void revert(int id, bool asked);
     static QString overtaken();
     void readvise(const QString &where, const QString &link, const QString &words);
     bool outbound();

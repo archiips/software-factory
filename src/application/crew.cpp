@@ -147,6 +147,7 @@ void Crew::settleIn() {
     if (trip.watching)
         courier.reset();
     learn();
+    fade();
     weigh();
     guided = !practising(project) && readGuide(home(project), "HEAD").found;
     retest();

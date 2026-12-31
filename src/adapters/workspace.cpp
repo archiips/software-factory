@@ -416,6 +416,12 @@ Refusal Workspaces::reversible(const QString &source, const QString &commit) con
                ? Refusal::none
                : Refusal::conflict;
 }
+bool Workspaces::gone(const QString &source, const QStringList &files) const {
+    return !files.isEmpty() && std::ranges::none_of(files, [&](const QString &file) {
+        return QFileInfo::exists(source + "/" + file) ||
+               line(git(source, {"rev-list", "-1", "HEAD", "--", ":(literal)" + file})).isEmpty();
+    });
+}
 QString Workspaces::parent(const Space &space) const {
     return line(git(space.source, {"rev-parse", "--verify", "--quiet", space.base + "^1^{commit}"}));
 }

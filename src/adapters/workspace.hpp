@@ -87,6 +87,7 @@ class Workspaces {
     QStringList brought(const QString &source, const QString &commit, const QString &sent) const;
     Refusal reversible(const QString &source, const QString &commit) const;
     QString parent(const Space &space) const;
+    bool gone(const QString &source, const QStringList &files) const;
     bool same(const QString &source, const QString &one, const QString &other) const;
     bool restored(const QString &source, const QString &commit, const QString &now) const;
     Refusal reverse(const Space &, const QString &commit) const;

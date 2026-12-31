@@ -252,7 +252,7 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     const auto careful = back ? QString()
                          : changes.size() < static_cast<size_t>(load.files.size())
                              ? QString("Look at all of it. The app couldn't read the whole change.")
-                             : warning(risks(changes, planned));
+                             : warning(risks(changes, planned, readCareful(home(project), load.base)));
     const bool whole = !titles.isEmpty() && ran && used && (titles.size() == 1 || mixed) &&
                        parts.filter("- [ ] ").isEmpty();
     const QString left =
@@ -345,7 +345,8 @@ void Crew::sent(const Courier &done) {
     std::erase_if(all, [&](const Pull &pull) { return pull.link == done.link(); });
     signs.erase(done.link());
     all.push_back({done.link(), trip.head, trip.jobs, trip.space.isEmpty(), trip.advice,
-                   trip.where == project && trusted() && !held(), QDateTime::currentMSecsSinceEpoch()});
+                   trip.where == project && (trusted() || wished(project, trip.jobs)) && !held(),
+                   QDateTime::currentMSecsSinceEpoch()});
     record(trip.where, all);
     if (trip.space.isEmpty())
         return;
@@ -424,12 +425,18 @@ void Crew::seen(const Courier &done) {
             store.note(id, trip.alone ? "The app" : "You", done.merged() ? "merged" : "closed");
         }
     const bool changed = done.edited().unclear || !done.edited().files.isEmpty();
+    const bool redone = std::ranges::any_of(pull.jobs, [&](int id) {
+        return std::ranges::any_of(store.notes(id), [](const office::Note &one) {
+            return one.who == "You" && one.event == "sent back";
+        });
+    });
     const auto kept = "outcomes:" + trip.where;
     auto outcomes = QJsonDocument::fromJson(store.setting(kept).toUtf8()).array();
     outcomes.append(QJsonObject{{"link", pull.link},
                                 {"safe", safe(pull.advice)},
                                 {"how", !done.merged() ? "closed"
                                         : changed      ? "edited"
+                                        : redone       ? "sent back"
                                                        : "merged"},
                                 {"by", trip.alone ? "app" : "you"}});
     while (outcomes.size() > 100)
@@ -459,6 +466,7 @@ void Crew::carried() {
     const auto fresh = trip.merging ? QString() : trip.watching ? trip.link : done->link();
     done->deleteLater();
     weigh();
+    fade();
     aftermath();
     if (trouble.isEmpty() && alone(fresh))
         return;

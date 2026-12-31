@@ -184,6 +184,34 @@ class SendTest final : public Bench {
         QTRY_COMPARE_WITH_TIMEOUT(ending(2), int(Ending::proposed), 30000);
         QVERIFY(QFile::exists(shop + "/README.md"));
     }
+    void sentBackWorkIsRemembered_data() {
+        QTest::addColumn<bool>("again");
+        QTest::addColumn<QString>("how");
+        QTest::newRow("first try") << false << "merged";
+        QTest::newRow("sent back") << true << "sent back";
+    }
+    void sentBackWorkIsRemembered() {
+        QFETCH(bool, again);
+        QFETCH(QString, how);
+        work();
+        if (again) {
+            crew->redo(1, "Say it shorter");
+            QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["merged"].toMap()["proven"].toBool(), 30000);
+        crew->deliver(true);
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        write(here + "/pull", "MERGED");
+        git(hub(), {"update-ref", "refs/heads/main", QString::fromUtf8(heads().split('\n').last())});
+        open();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
+        crew.reset();
+        const auto all = QJsonDocument::fromJson(
+                             office::Store(here + "/jobs.sqlite").setting("outcomes:shop").toUtf8())
+                             .array();
+        QCOMPARE(all.size(), 1);
+        QCOMPARE(all[0][u"how"].toString(), how);
+    }
     void closedWorkIsLeftOut() {
         crew->deliver(true);
         plan();
@@ -390,6 +418,7 @@ class SendTest final : public Bench {
         QTest::newRow("four") << good.mid(1) << false;
         QTest::newRow("five") << good << true;
         QTest::newRow("edited last") << good + QStringList{"edited"} << false;
+        QTest::newRow("sent back last") << good + QStringList{"sent back"} << false;
         QTest::newRow("undone among them") << good.mid(3) + QStringList{"undone"} + good.mid(2) << false;
         QTest::newRow("closed long ago") << QStringList{"closed"} + good << true;
     }
@@ -405,7 +434,8 @@ class SendTest final : public Bench {
         crew->deliver(true);
         QCOMPARE(github()["earned"].toBool(), earned);
         QCOMPARE(github()["record"].toMap()["called"].toInt(), past.size());
-        QCOMPARE(github()["record"].toMap()["missed"].toInt(), past.size() - past.count("merged"));
+        QCOMPARE(github()["record"].toMap()["missed"].toInt(),
+                 past.size() - past.count("merged") - past.count("sent back"));
         crew->trust(true);
         QCOMPARE(github()["trusted"].toBool(), earned);
         crew->hold(true);
@@ -583,7 +613,10 @@ class SendTest final : public Bench {
         git(hub(), {"update-ref", "-d", "refs/heads/" + old});
         write(here + "/pull", "OPEN");
         crew->undo(1);
-        QTRY_COMPARE_WITH_TIMEOUT(ending(2), int(Ending::proposed), 90000);
+        QTRY_COMPARE_WITH_TIMEOUT(ending(2), int(Ending::accepted), 90000);
+        QCOMPARE(text("ghcalls").count("pr merge"), 2);
+        QVERIFY(!QFile::exists(shop + "/hours.md"));
+        QCOMPARE(github()["alone"].toString(), QString());
         const auto undone = text("body");
         QVERIFY2(undone.contains("Safe to merge. This puts the project back exactly as it was"),
                  undone.constData());
@@ -754,6 +787,41 @@ class SendTest final : public Bench {
         QCOMPARE(crew->state()["trouble"].toString(), QString());
         calm = 0;
     }
+    void stoppingWorksDuringAMerge_data() {
+        QTest::addColumn<QByteArray>("during");
+        QTest::addColumn<bool>("merged");
+        QTest::newRow("before GitHub was asked") << QByteArray("repo view") << false;
+        QTest::newRow("after GitHub was asked") << QByteArray("pr merge") << true;
+    }
+    void stoppingWorksDuringAMerge() {
+        QFETCH(QByteArray, during);
+        QFETCH(bool, merged);
+        crew.reset();
+        remember(QStringList(5, "merged"));
+        open();
+        crew->deliver(true);
+        crew->trust(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        crew.reset();
+        approve();
+        QFile::remove(here + "/reached");
+        write(here + "/slow", during);
+        const auto main = git(hub(), {"rev-parse", "main"});
+        open();
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(here + "/reached"), 30000);
+        QVERIFY(github()["merging"].toBool());
+        crew->hold(true);
+        QCOMPARE(github()["merging"].toBool(), merged);
+        if (merged)
+            QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
+        else
+            QTest::qWait(4000);
+        QCOMPARE(git(hub(), {"rev-parse", "main"}) != main, merged);
+        QCOMPARE(ending(1), int(merged ? Ending::accepted : Ending::proposed));
+        QCOMPARE(text("ghcalls").count("pr merge"), merged ? 1 : 0);
+        QCOMPARE(crew->state()["trouble"].toString(), QString());
+    }
     void mainIsTestedAfterASurprise_data() {
         QTest::addColumn<QByteArray>("file");
         QTest::addColumn<QByteArray>("how");
@@ -807,6 +875,10 @@ class SendTest final : public Bench {
         write(here + "/merging", how);
         crew->merge(link);
         QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
+        git(hub(), {"update-ref", "-d", "refs/heads/" + heads().split('\n').last()});
+        write(here + "/pull", "OPEN");
+        write(here + "/merging", "");
+        crew->hold(false);
         QVERIFY2(github()["news"].toString().contains("testing it again"),
                  qPrintable(github()["news"].toString()));
         QVERIFY(QFile::exists(shop + "/" + file));
@@ -819,8 +891,15 @@ class SendTest final : public Bench {
         }
         QCOMPARE(github()["trusted"].toBool(), false);
         QCOMPARE(!job(2).isEmpty(), undone);
-        if (undone)
+        if (undone) {
             QTRY_COMPARE_WITH_TIMEOUT(ending(2), int(Ending::proposed), 60000);
+            crew.reset();
+            approve();
+            open();
+            QTest::qWait(2000);
+            QCOMPARE(ending(2), int(Ending::proposed));
+            QCOMPARE(text("ghcalls").count("pr merge"), 1);
+        }
         QCOMPARE(QDir(here + "/root/jobs").entryList({"together-*"}, QDir::Dirs), QStringList());
     }
     void mergesAreNoticedWithoutChecks() {
@@ -833,12 +912,20 @@ class SendTest final : public Bench {
         QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::accepted), 30000);
     }
     void mergedWorkIsNoticed() {
+        QVERIFY(QDir().mkpath(shop + "/.factory"));
+        save(".factory/careful.txt", "# Prices\n\na.md\n");
+        git(shop, {"push", "-q", "origin", "main"});
+        git(shop, {"rm", "-q", ".factory/careful.txt"});
+        git(shop, {"commit", "-qm", "Mine"});
         save("a.md", "One\n");
         save("login.js", "go()\n");
         open();
         crew->send();
         QTRY_VERIFY_WITH_TIMEOUT(github()["sent"].toBool(), 30000);
-        QVERIFY(text("body").contains("This changes sign-in or permissions (login.js)."));
+        QVERIFY2(
+            text("body").contains("This changes sign-in or permissions (login.js), the project guide "
+                                  "(.factory/careful.txt) and files you want to see first (a.md)."),
+            text("body").constData());
         git(shop, {"push", "-q", "file://" + hub(), "main"});
         write(here + "/pull", "MERGED");
         open();
