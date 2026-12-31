@@ -66,6 +66,10 @@ class Jobs final : public QObject {
     Q_INVOKABLE void offer();
     Q_INVOKABLE void merge(const QString &link);
     Q_INVOKABLE void undo(int id);
+    Q_INVOKABLE void renew(const QString &link);
+    Q_INVOKABLE void trust(bool on);
+    Q_INVOKABLE void hold(bool on);
+    Q_INVOKABLE void greet();
     Q_INVOKABLE void send();
     Q_INVOKABLE void propose(QString goal, QStringList limits);
     Q_INVOKABLE void sketch(QString goal, QStringList limits);

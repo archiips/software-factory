@@ -122,6 +122,10 @@ Item {
         function offer() { calls.push("offer") }
         function deliver(on) { calls.push("deliver " + on) }
         function send() { calls.push("send") }
+        function trust(on) { calls.push("trust " + on) }
+        function hold(on) { calls.push("hold " + on) }
+        function greet() { calls.push("greet") }
+        function renew(link) { calls.push("renew " + link) }
         function undo(id) { calls.push("undo " + id) }
         function merge(link) { calls.push("merge " + link) }
         function introduce() { calls.push("introduce") }
@@ -371,6 +375,11 @@ Item {
             compare(office.calls, ["merge https://two"])
             show({ chosen: true, deliver: true, merging: true, links: ["https://two"], safe: ["https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: waiting })
             compare(part("news").text, "Merging it.")
+            show({ chosen: true, deliver: true, links: ["https://two"], stale: ["https://two"], advice: { "https://two": "Your main branch changed after this was tested." } }, { jobs: waiting })
+            verify(part("renew").visible && part("renew").primary && !part("visit").primary && !part("merge").visible)
+            office.calls = []
+            part("renew").clicked()
+            compare(office.calls, ["renew https://two"])
             const landed = [Object.assign({}, job, { phase: 3, ending: 5, standing: "done" })]
             show({ chosen: true, deliver: true }, { jobs: landed })
             verify(!part("undo").visible)
@@ -383,6 +392,31 @@ Item {
             const undone = Object.assign({}, landed[0], { story: [{ who: "You", event: "undid it" }] })
             show({ chosen: true, deliver: true }, { jobs: [undone] })
             verify(page.explain(undone).includes("taken out again"))
+            verify(!part("earned").visible && !part("halt").visible)
+            show({ chosen: true, deliver: true, alone: "The app merged \"A\" and \"B\"." }, { jobs: landed })
+            verify(part("alone").visible && part("greet").visible && part("greet").parent.visible)
+            office.calls = []
+            part("greet").clicked()
+            compare(office.calls, ["greet"])
+            show({ chosen: true, deliver: true }, { jobs: landed })
+            verify(!part("alone").visible && !part("greet").visible)
+            show({ chosen: true, deliver: true, earned: true }, { jobs: landed })
+            verify(part("earned").visible)
+            part("earned").clicked()
+            verify(page.trusting)
+            tryVerify(() => part("trusted") !== null)
+            office.calls = []
+            part("trusted").clicked()
+            compare(office.calls, ["trust true"])
+            verify(!page.trusting)
+            show({ chosen: true, deliver: true, trusted: true }, { jobs: landed })
+            verify(part("halt").visible && !part("earned").visible)
+            compare(part("halt").text, "Stop merging")
+            part("halt").clicked()
+            show({ chosen: true, deliver: true, trusted: true, held: true }, { jobs: landed })
+            compare(part("halt").text, "Allow merging")
+            part("halt").clicked()
+            compare(office.calls, ["trust true", "hold true", "hold false"])
             show({ chosen: true, deliver: true, merging: true, links: ["https://two"], safe: ["https://two"], advice: { "https://two": "Safe to merge." } }, { jobs: waiting })
             verify(!part("merge").visible && !part("advice").visible)
             office.calls = []

@@ -24,6 +24,7 @@ struct Maker {
     Runtime runtime;
     std::function<QStringList()> places{};
 };
+bool safe(const QString &advice);
 class Crew final : public QObject {
     Q_OBJECT
     struct Run {
@@ -292,6 +293,12 @@ class Crew final : public QObject {
         QList<int> jobs;
         bool local = false;
         QString advice{};
+        bool willing = false;
+        qint64 since = 0;
+    };
+    struct Signal {
+        QString failing;
+        bool pending = false;
     };
     struct Landing {
         QString link;
@@ -306,6 +313,20 @@ class Crew final : public QObject {
     bool undoing(const Landing &) const;
     bool restores(const QList<int> &jobs, const QString &head) const;
     QVariantList undoable() const;
+    bool earned() const;
+    bool held() const;
+    bool trusted() const;
+    void doubt(const QString &where);
+    bool alone(const QString &link);
+    static QString overtaken();
+    void readvise(const QString &where, const QString &link, const QString &words);
+    bool outbound();
+    void recheck(const QString &where, const Pull &pull, const QString &commit);
+    void aftermath();
+    void tell(const QString &where, const QList<int> &jobs);
+    QString told() const;
+    QVariantMap tally() const;
+    void proved(const Marks &marks, const Tryout &seen, bool checks, bool walks);
     struct Trip {
         QString where;
         QString head;
@@ -315,10 +336,17 @@ class Crew final : public QObject {
         QString advice{};
         QString link{};
         bool merging = false;
+        bool alone = false;
     };
     Post post;
     std::unique_ptr<Courier> courier;
     Trip trip;
+    std::map<QString, Signal> signs;
+    struct After {
+        QString where;
+        Space space;
+    };
+    After after;
     std::optional<Outgoing> parcel;
     std::vector<Pull> pulls;
     size_t round = 0;
@@ -384,6 +412,10 @@ class Crew final : public QObject {
     void offer();
     void merge(const QString &link);
     void undo(int id);
+    void renew(const QString &link);
+    void trust(bool on);
+    void hold(bool on);
+    void greet();
     void send();
     void propose(const QString &goal, const QStringList &limits);
     void sketch(const QString &goal, const QStringList &limits);

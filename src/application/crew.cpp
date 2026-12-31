@@ -90,6 +90,7 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
     connect(&vigil, &Vigil::sleeping, this, &Crew::doze);
     connect(&beat, &QTimer::timeout, this, &Crew::follow);
     beat.start(61000);
+    aftermath();
     follow();
     gather();
 }
@@ -169,6 +170,7 @@ void Crew::choose(const QString &where) {
     attic.clear();
     store.setting("project", project);
     settleIn();
+    aftermath();
     follow();
     gather();
     ponder(project);
@@ -692,7 +694,7 @@ void Crew::combine() {
               {"revision", shelf(project).revision(project)},
               {"fingerprint", spaces.fingerprint(made)}};
     prove();
-    if (merged["proven"].toBool() && delivering())
+    if (outbound())
         return offer();
     publish();
 }

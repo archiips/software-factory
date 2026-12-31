@@ -77,6 +77,8 @@ class Workspaces {
     Refusal commit(const Space &, const QString &message) const;
     Refusal combine(const QString &source, const QString &id, const std::vector<Space> &, Space &made,
                     QStringList &conflicts) const;
+    Refusal renew(const QString &source, const QString &id, const QString &work, const QString &base,
+                  Space &made, QStringList &conflicts) const;
     Refusal accept(const Space &) const;
     QString tip(const Space &) const;
     bool pin(const QString &source, const QString &commit, const QString &name) const;
@@ -84,6 +86,8 @@ class Workspaces {
     QStringList touched(const QString &source, const QString &commit) const;
     QStringList brought(const QString &source, const QString &commit, const QString &sent) const;
     Refusal reversible(const QString &source, const QString &commit) const;
+    QString parent(const Space &space) const;
+    bool same(const QString &source, const QString &one, const QString &other) const;
     bool restored(const QString &source, const QString &commit, const QString &now) const;
     Refusal reverse(const Space &, const QString &commit) const;
     QStringList top(const QString &source) const;

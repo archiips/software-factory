@@ -232,7 +232,7 @@ void Crew::mingled(int turn) {
             store.note(id.toInt(), who, "tried the jobs together");
     merged["tried"] = record;
     proven(marks);
-    if (merged.value("proven").toBool() && delivering())
+    if (outbound())
         return offer();
     publish();
 }
@@ -248,7 +248,7 @@ void Crew::overlook() {
     const auto tests = merged.value("tests").toMap();
     proven({static_cast<Result>(tests.value("result", int(Result::pass)).toInt()),
             tests.value("note").toString(), tests.value("output").toStringList()});
-    if (merged.value("proven").toBool() && delivering())
+    if (outbound())
         return offer();
     publish();
 }

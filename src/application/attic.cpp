@@ -44,7 +44,7 @@ void Crew::rummage() {
         static const QRegularExpression made("\\Atogether-(\\d+)\\z");
         if (const auto found = made.match(id); found.hasMatch())
             return found.captured(1).toInt() <= turn && id != merged.value("space").toString() &&
-                   !(courier && trip.space == id);
+                   id != after.space.id && !(courier && trip.space == id);
         return live.contains(id);
     };
     auto found = spaces.copies(home(project), wanted);

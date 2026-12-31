@@ -13,6 +13,7 @@ FocusScope {
     property bool adding: false
     property bool sending: false
     property bool delivering: false
+    property bool trusting: false
     readonly property var links: github.links ?? []
     readonly property string link: job?.link || links[0] || ""
     readonly property var github: state.github ?? ({})
@@ -181,10 +182,11 @@ FocusScope {
         anchors.fill: parent
         visible: !page.adding
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
-        Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
+        Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.trusted && page.github.held ? (page.team.length > 1 ? " open" : " opens") + " pull requests. Merging is stopped in every project." : page.github.trusted ? (page.team.length > 1 ? " open" : " opens") + " pull requests, and the app merges safe ones." : page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
         Link { id: hire; objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && page.makers.length > 0; enabled: !page.jobs.busy; text: page.project.maker ? "Change" : "Choose who works here"; Accessible.name: "Choose who works here"; onClicked: { page.wanted = ""; page.hiring = true } }
         Link { id: deliver; objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
-        Link { objectName: "learnt"; x: deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Corrections"; Accessible.name: "What you've corrected"; onClicked: page.recalling = true }
+        Link { id: halt; objectName: "halt"; x: deliver.x + deliver.width + 14; y: 138; visible: deliver.visible && page.github.trusted === true; text: page.github.held ? "Allow merging" : "Stop merging"; Accessible.name: page.github.held ? "Allow merging in every project" : "Stop merging in every project"; onClicked: page.jobs.hold(!page.github.held) }
+        Link { objectName: "learnt"; x: halt.visible ? halt.x + halt.width + 14 : deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Corrections"; Accessible.name: "What you've corrected"; onClicked: page.recalling = true }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 40
@@ -300,6 +302,7 @@ FocusScope {
                 y: 14
                 width: parent.width - 36
                 spacing: 8
+                Copy { objectName: "alone"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; Accessible.role: Accessible.StaticText; text: page.github.alone ?? "" }
                 Copy {
                     objectName: "news"
                     width: parent.width
@@ -317,17 +320,20 @@ FocusScope {
                 Flow {
                     width: parent.width
                     spacing: 8
-                    visible: !page.github.sending && !page.github.merging && (together.next !== "" || page.planned || page.links.length > 0)
+                    visible: !page.github.sending && !page.github.merging && (together.next !== "" || page.planned || page.links.length > 0 || page.github.earned === true || !!page.github.alone)
                     Pill { objectName: "begin"; height: 34; visible: together.waiting > 0; primary: together.next === "begin"; enabled: !page.jobs.busy; text: (together.held ? "Continue " : "Start ") + page.many(together.waiting, "job"); onClicked: page.go("start") }
                     Pill { objectName: "seek"; height: 34; visible: together.needy > 0 && !page.merged && !together.waiting; primary: together.next === "seek"; text: page.needs(page.job ?? {}) && together.needy > 1 ? "Next one" : "Show me"; onClicked: page.seek() }
                     Pill { objectName: "combine"; height: 34; visible: !page.merged && together.complete > 0; primary: together.next === "combine"; enabled: !page.jobs.busy; text: "Put together"; onClicked: page.jobs.combine() }
                     Pill { objectName: "accept"; height: 34; visible: !!page.merged && page.acceptable; primary: true; enabled: page.proven && !page.jobs.busy; text: page.github.repo ? "Finish" : "Add to project"; onClicked: page.github.deliver ? page.jobs.offer() : page.github.repo ? page.sending = true : page.jobs.accept() }
                     Pill { objectName: "send"; height: 34; visible: !page.merged && page.sendable && !page.links.length; primary: together.next === "send"; enabled: !page.jobs.busy; text: "Send to GitHub"; onClicked: page.sending = true }
                     Pill { objectName: "merge"; height: 34; visible: page.mergeable; primary: together.next === "visit"; enabled: !page.jobs.busy; text: "Merge it"; onClicked: page.jobs.merge(page.link) }
-                    Pill { objectName: "visit"; height: 34; visible: page.link !== ""; primary: together.next === "visit" && !page.mergeable; text: "Review it"; onClicked: Qt.openUrlExternally(page.link) }
+                    Pill { objectName: "renew"; height: 34; visible: page.link !== "" && !page.merged && (page.github.stale ?? []).includes(page.link); primary: together.next === "visit"; enabled: !page.jobs.busy; text: "Test it again"; onClicked: page.jobs.renew(page.link) }
+                    Pill { id: earned; objectName: "earned"; height: 34; visible: page.github.earned === true && !page.links.length && !page.merged; text: "Let the app merge safe work"; onClicked: page.trusting = true }
+                    Pill { objectName: "visit"; height: 34; visible: page.link !== ""; primary: together.next === "visit" && !page.mergeable && !(page.github.stale ?? []).includes(page.link); text: "Review it"; onClicked: Qt.openUrlExternally(page.link) }
                     Pill { objectName: "again"; height: 34; visible: !!page.merged && !page.proving && (!page.proven || !page.project.real); enabled: !page.jobs.busy; text: "Put together again"; onClicked: page.jobs.combine() }
                     Pill { objectName: "overlook"; height: 34; visible: !page.proving && !page.proven && page.merged?.tried?.mixed === true; enabled: !page.jobs.busy; text: "It's fine like this"; onClicked: page.jobs.excuse(0) }
                     Pill { objectName: "plan"; height: 34; visible: page.planned; primary: together.next === "plan"; text: "See the plan"; onClicked: page.go("add") }
+                    Pill { objectName: "greet"; height: 34; visible: !!page.github.alone; text: "Got it"; onClicked: page.jobs.greet() }
                     Pill { objectName: "practise"; height: 34; visible: page.settled && !page.planned && !page.project.real; enabled: !page.jobs.busy; text: "Practice again"; onClicked: page.practise() }
                 }
             }
@@ -587,6 +593,19 @@ FocusScope {
                 page.jobs.deliver(on)
                 page.delivering = false
                 page.proceed()
+            }
+        }
+    }
+    Sheet {
+        anchors.fill: parent
+        shown: page.trusting
+        onDismissed: { page.trusting = false; list.forceActiveFocus() }
+        source: Trust {
+            project: page.project.name
+            record: page.github.record ?? {}
+            onChosen: on => {
+                page.jobs.trust(on)
+                page.trusting = false
             }
         }
     }

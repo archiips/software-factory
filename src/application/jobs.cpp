@@ -160,6 +160,18 @@ void Jobs::merge(const QString &link) {
 void Jobs::undo(int id) {
     ask([id](Crew &c) { c.undo(id); });
 }
+void Jobs::trust(bool on) {
+    ask([on](Crew &c) { c.trust(on); });
+}
+void Jobs::hold(bool on) {
+    ask([on](Crew &c) { c.hold(on); });
+}
+void Jobs::greet() {
+    ask([](Crew &c) { c.greet(); });
+}
+void Jobs::renew(const QString &link) {
+    ask([link](Crew &c) { c.renew(link); });
+}
 void Jobs::offer() {
     ask([](Crew &c) { c.offer(); });
 }

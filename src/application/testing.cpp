@@ -166,6 +166,8 @@ void Crew::examined(int id, int turn) {
     exams.erase(found);
     pantry.trim();
     invigilate();
+    if (id < together)
+        return proved(marks, seen, checks, walks);
     if (id == together) {
         QJsonObject whole;
         if (walks) {
@@ -179,7 +181,7 @@ void Crew::examined(int id, int turn) {
         proven(graded);
         if (merged.value("proven").toBool() && mingle(whole, graded))
             return publish();
-        if (merged.value("proven").toBool() && delivering())
+        if (outbound())
             return offer();
         return publish();
     }

@@ -73,6 +73,7 @@ void Crew::arrived(const QString &where, const Pull &pull, const QString &commit
             }
         store.setting(kept, QJsonDocument(outcomes).toJson(QJsonDocument::Compact));
         all.erase(undone);
+        doubt(where);
     } else if (const auto files = spaces.brought(home(where), commit, pull.head); !files.isEmpty())
         all.push_back({pull.link, commit, pull.jobs, files, 0});
     land(where, all);

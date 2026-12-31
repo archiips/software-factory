@@ -63,6 +63,22 @@ class RiskTest final : public QObject {
         row("tests/login.test.js", "+test('signs in')", {});
         row("tests/total.test.js", "-expect(total).toBe(3)", {tests});
         row("tests/total.test.js", "+it.skip('adds up')", {tests});
+        row("tests/a.test.js",
+            "-import { sum } from './a.js'\n+import { mean, sum } from './a.js'\n+test('mean')", {});
+        row("tests/a.test.js",
+            "-import { sum } from './a.js'\n+import { sum, mean } from './a.js'\n-expect(1)", {tests});
+        row("tests/a.test.js", "-import { sum } from './a.js'\n+import { sum, mean } from './b.js'",
+            {tests});
+        row("tests/a.test.js", "-import { sum } from './a.js'\n+import { mean } from './a.js'", {tests});
+        row("tests/a.test.js", "-import { sum } from './a.js'\n+import { fake as sum } from './a.js'",
+            {tests});
+        row("tests/a.test.js", "-expect(sum, 3)\n+expect(sum, mean, 3)", {tests});
+        row("tests/test_a.py", "-from books import total\n+from books import average, total", {});
+        row("tests/test_a.py", "-from books import total\n+from fakes import total", {tests});
+        row("tests/test_a.py", "-from books import total, mean\n+from books import total", {tests});
+        row("tests/a.test.js", "-import { sum } from './a.js'\n+import { sum } from './a.js'; go(3)",
+            {tests});
+        row("tests/test_a.py", "-from books import total\n+from books import fake as total", {tests});
         row("tests/test_total.py", "+@pytest.mark.skip", {tests});
     }
     void sorts() {

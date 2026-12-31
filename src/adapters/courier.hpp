@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
@@ -9,6 +10,7 @@ namespace live {
 struct Post {
     QString helper;
     QString host = "https://github.com/";
+    int calm = 60000;
 };
 struct Outgoing {
     QString repo;
@@ -55,7 +57,13 @@ class Courier final : public QObject {
     bool landed = false;
     bool newer = false;
     bool late = false;
+    bool catching = false;
+    bool bound = false;
     bool over = false;
+    QString red;
+    bool running = false;
+    bool heard = false;
+    bool plain = false;
     std::function<void(bool, const QByteArray &)> next;
     void run(const QString &program, const QStringList &args,
              std::function<void(bool, const QByteArray &)> then, const QByteArray &input = {});
@@ -72,7 +80,10 @@ class Courier final : public QObject {
     void list();
     void settle();
     void join();
+    void ready();
+    void check(const QJsonArray &all);
     void bring();
+    void arrive();
     void end(const QString &trouble = {});
 
   public:
@@ -99,6 +110,18 @@ class Courier final : public QObject {
     }
     QString commit() const {
         return made;
+    }
+    bool asked() const {
+        return bound;
+    }
+    bool answered() const {
+        return heard;
+    }
+    QString failing() const {
+        return red;
+    }
+    bool pending() const {
+        return running;
     }
     bool behind() const {
         return late;

@@ -99,9 +99,34 @@ bool erasing(const QString &line) {
                    "\\bdelete\\s+from\\b|\\btruncate\\s+\\w|\\b(deleteMany|destroy_all|dropDatabase|"
                    "rmtree|rmSync|removeSync|unlinkSync|unlink|rmdir)\\b|\\brm\\s+-[a-z]*r");
 }
+QStringList pieces(const QString &line) {
+    static const QRegularExpression word(R"([\w$]+|"[^"]*"|'[^']*'|[^\s\w])");
+    QStringList all;
+    for (auto found = word.globalMatch(line); found.hasNext();)
+        all.append(found.next().captured());
+    return all;
+}
+bool widens(const QString &before, const QString &after) {
+    static const QRegularExpression brings("\\A(import|from)\\b");
+    static const QRegularExpression name("\\A[A-Za-z_$][\\w$]*\\z");
+    const auto old = pieces(before);
+    if (!brings.match(before.trimmed()).hasMatch())
+        return false;
+    qsizetype met = 0;
+    for (const auto &one : pieces(after))
+        if (met < old.size() && one == old[met])
+            ++met;
+        else if (one != "," && (!name.match(one).hasMatch() ||
+                                QStringList{"as", "from", "import", "type"}.contains(one)))
+            return false;
+    return met == old.size();
+}
 bool loosened(const Change &change) {
-    return change.gone || !change.removed.isEmpty() ||
-           std::ranges::any_of(change.added, [](const QString &line) {
+    const bool lost = std::ranges::any_of(change.removed, [&](const QString &line) {
+        return std::ranges::none_of(change.added,
+                                    [&](const QString &next) { return widens(line, next); });
+    });
+    return change.gone || lost || std::ranges::any_of(change.added, [](const QString &line) {
                return matches(line,
                               "\\b(it|test|describe)\\.(skip|only|todo)\\b|\\bx(it|describe|test)\\b|"
                               "@(unittest|pytest\\.mark)\\.(skip|xfail)|\\bQSKIP\\b|\\bt\\.Skip\\b");

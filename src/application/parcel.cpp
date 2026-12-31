@@ -1,5 +1,6 @@
 #include "crew.hpp"
 #include "risk.hpp"
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,9 +11,6 @@ using namespace office;
 using policy::Result;
 namespace {
 const QString outdated = "It changed on GitHub after the app checked it, so look at it again.";
-bool safe(const QString &advice) {
-    return advice.startsWith("Safe to merge.");
-}
 QString calm(QString text) {
     static const QRegularExpression live("([@#])");
     return text.simplified().replace('<', "&lt;").replace(live, QStringLiteral("\\1\u200b"));
@@ -25,6 +23,9 @@ QList<int> carriedJobs(const QStringList &subjects) {
             ids.append(found.captured(1).toInt());
     return ids;
 }
+}
+bool safe(const QString &advice) {
+    return advice.startsWith("Safe to merge.");
 }
 void Crew::weigh() {
     parcel = practising(project) ? std::nullopt : outgoing(home(project), post);
@@ -55,11 +56,9 @@ std::vector<Crew::Pull> Crew::recorded(const QString &where) const {
     if (saved.contains("link") && !saved["closed"].toBool())
         all.push_back({saved["link"].toString(), saved["head"].toString(), {}, true});
     for (const auto &value : saved["pulls"].toArray()) {
-        Pull pull{value[u"link"].toString(),
-                  value[u"head"].toString(),
-                  {},
-                  value[u"local"].toBool(),
-                  value[u"advice"].toString()};
+        Pull pull{value[u"link"].toString(),  value[u"head"].toString(),   {},
+                  value[u"local"].toBool(),   value[u"advice"].toString(), value[u"willing"].toBool(),
+                  value[u"since"].toInteger()};
         for (const auto &id : value[u"jobs"].toArray())
             pull.jobs.append(id.toInt());
         all.push_back(std::move(pull));
@@ -76,7 +75,9 @@ void Crew::record(const QString &where, const std::vector<Pull> &all) {
                                  {"head", pull.head},
                                  {"jobs", jobs},
                                  {"local", pull.local},
-                                 {"advice", pull.advice}});
+                                 {"advice", pull.advice},
+                                 {"willing", pull.willing},
+                                 {"since", pull.since}});
     }
     store.setting("sent:" + where,
                   QJsonDocument(QJsonObject{{"pulls", saved}}).toJson(QJsonDocument::Compact));
@@ -91,6 +92,8 @@ void Crew::deliver(bool on) {
         return;
     trouble.clear();
     store.setting(slot("deliver"), on ? "yes" : "no");
+    if (!on)
+        doubt(project);
     if (delivering() && !merged.isEmpty() && merged.value("check").toInt() == int(Result::pass))
         return offer();
     publish();
@@ -107,12 +110,21 @@ QVariantMap Crew::github() const {
     QStringList links;
     QVariantMap advice;
     QStringList sound;
+    QStringList stale;
     bool here = false;
     for (const auto &pull : pulls) {
         links.append(pull.link);
-        advice.insert(pull.link, pull.advice);
-        if (!pull.local && safe(pull.advice))
+        const auto sign = signs.contains(pull.link) ? signs.at(pull.link) : Signal{};
+        const auto news = !sign.failing.isEmpty() ? "A check on GitHub failed: " + sign.failing + "."
+                          : sign.pending          ? QString("GitHub is still running its checks.")
+                                                  : QString();
+        advice.insert(pull.link, news.isEmpty()      ? pull.advice
+                                 : safe(pull.advice) ? news
+                                                     : (pull.advice + " " + news).trimmed());
+        if (!pull.local && news.isEmpty() && safe(pull.advice))
             sound.append(pull.link);
+        if (pull.advice == overtaken())
+            stale.append(pull.link);
         here = here || (pull.local && pull.head == parcel->head);
     }
     const auto choice = store.setting(slot("deliver"));
@@ -123,11 +135,17 @@ QVariantMap Crew::github() const {
             {"links", links},
             {"advice", advice},
             {"safe", sound},
+            {"stale", stale},
             {"undo", undoable()},
             {"merging", courier != nullptr && trip.merging && trip.where == project},
             {"sent", here},
             {"chosen", !choice.isEmpty()},
             {"deliver", choice == "yes"},
+            {"earned", choice == "yes" && store.setting("trust:" + project).isEmpty() && earned()},
+            {"trusted", trusted()},
+            {"held", held()},
+            {"alone", told()},
+            {"record", tally()},
             {"news", lately}};
 }
 Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
@@ -178,6 +196,12 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
                                   item[u"note"].toString().isEmpty() && !change.isEmpty();
                 if (gone && back)
                     continue;
+                if (change.isEmpty() && item[u"result"].toInt() == int(Result::fail) &&
+                    item[u"note"].toString().startsWith("Known problem: ")) {
+                    text += "- Not from this work: " + calm(item[u"title"].toString()) + ". " +
+                            calm(item[u"note"].toString()) + "\n";
+                    continue;
+                }
                 auto why = gone ? change : item[u"note"].toString();
                 if (why.isEmpty() || item[u"result"].toInt() == int(Result::fail))
                     why = (why + " " + (*seen)["note"].toString()).trimmed();
@@ -277,7 +301,7 @@ void Crew::offer() {
         trouble = "The finished work couldn't be read. Put it together again.";
         return publish();
     }
-    carry(*load, {}, space->id);
+    carry(*load, merged.value("renews").toString(), space->id);
 }
 void Crew::send() {
     if (courier && !trip.watching)
@@ -319,7 +343,9 @@ void Crew::sent(const Courier &done) {
     }
     auto all = recorded(trip.where);
     std::erase_if(all, [&](const Pull &pull) { return pull.link == done.link(); });
-    all.push_back({done.link(), trip.head, trip.jobs, trip.space.isEmpty(), trip.advice});
+    signs.erase(done.link());
+    all.push_back({done.link(), trip.head, trip.jobs, trip.space.isEmpty(), trip.advice,
+                   trip.where == project && trusted() && !held(), QDateTime::currentMSecsSinceEpoch()});
     record(trip.where, all);
     if (trip.space.isEmpty())
         return;
@@ -358,15 +384,22 @@ void Crew::merge(const QString &link) {
 void Crew::seen(const Courier &done) {
     auto all = recorded(trip.where);
     const auto found = std::ranges::find(all, trip.link, &Pull::link);
+    const bool quiet = trip.alone && !done.asked() && !done.behind();
+    if (done.settled())
+        signs.erase(trip.link);
+    else if (done.answered())
+        signs[trip.link] = {done.failing(), done.pending()};
     if (!done.settled() || found == all.end()) {
-        const QString now = done.moved()    ? outdated
-                            : done.behind() ? "Look at it on GitHub before you merge it."
-                                            : "";
+        const QString now = done.moved() ? outdated : done.behind() ? overtaken() : "";
         if (found != all.end() && !now.isEmpty() && !found->advice.isEmpty() && found->advice != now) {
             found->advice = now;
             record(trip.where, all);
         }
-        if (trip.merging && trip.where == project)
+        if (trip.alone && found != all.end() && done.asked()) {
+            found->willing = false;
+            record(trip.where, all);
+        }
+        if (trip.merging && trip.where == project && !quiet)
             trouble = done.trouble();
         ++round;
         return;
@@ -375,9 +408,10 @@ void Crew::seen(const Courier &done) {
     all.erase(found);
     record(trip.where, all);
     if (trip.where == project)
-        lately = !done.merged() ? "The pull request was closed, so that work was left out."
-                 : done.here()  ? "Merged, and the project on this Mac is up to date."
-                                : "Merged on GitHub. Run git pull to get it on this Mac.";
+        lately = !done.merged()              ? "The pull request was closed, so that work was left out."
+                 : trip.alone && done.here() ? "The project on this Mac is up to date."
+                 : done.here()               ? "Merged, and the project on this Mac is up to date."
+                                             : "Merged on GitHub. Run git pull to get it on this Mac.";
     if (pull.local) {
         if (!done.merged() && trip.where == project)
             lately = "The pull request was closed. The work is still on this Mac.";
@@ -387,7 +421,7 @@ void Crew::seen(const Courier &done) {
         if (auto *w = find(id); w && w->ending == Ending::proposed) {
             w->ending = done.merged() ? Ending::accepted : Ending::dropped;
             store.save(*w);
-            store.note(id, "You", done.merged() ? "merged" : "closed");
+            store.note(id, trip.alone ? "The app" : "You", done.merged() ? "merged" : "closed");
         }
     const bool changed = done.edited().unclear || !done.edited().files.isEmpty();
     const auto kept = "outcomes:" + trip.where;
@@ -396,12 +430,20 @@ void Crew::seen(const Courier &done) {
                                 {"safe", safe(pull.advice)},
                                 {"how", !done.merged() ? "closed"
                                         : changed      ? "edited"
-                                                       : "merged"}});
+                                                       : "merged"},
+                                {"by", trip.alone ? "app" : "you"}});
     while (outcomes.size() > 100)
         outcomes.removeFirst();
     store.setting(kept, QJsonDocument(outcomes).toJson(QJsonDocument::Compact));
-    if (done.merged() && !done.commit().isEmpty())
+    if (done.merged() && !done.commit().isEmpty()) {
+        if (trip.merging && !spaces.same(home(trip.where), pull.head, done.commit()))
+            doubt(trip.where);
         arrived(trip.where, pull, done.commit());
+        if (trip.alone)
+            tell(trip.where, pull.jobs);
+        if (done.here())
+            recheck(trip.where, pull, done.commit());
+    }
     noticed(pull.jobs, pull.head, done.edited());
 }
 void Crew::carried() {
@@ -410,9 +452,19 @@ void Crew::carried() {
         seen(*done);
     else
         sent(*done);
+    const auto again = trip.merging && trip.where == project && done->behind() && done->here() &&
+                               !done->settled() && !done->moved()
+                           ? trip.link
+                           : QString();
+    const auto fresh = trip.merging ? QString() : trip.watching ? trip.link : done->link();
     done->deleteLater();
     weigh();
-    if (!trip.watching && !trip.merging && trouble.isEmpty()) {
+    aftermath();
+    if (trouble.isEmpty() && alone(fresh))
+        return;
+    if (!again.isEmpty() && merged.isEmpty())
+        return renew(again);
+    if (!trip.watching && trouble.isEmpty()) {
         gather();
         if (!courier && delivering() && merged.value("check").toInt() == int(Result::pass) &&
             !merged.isEmpty())

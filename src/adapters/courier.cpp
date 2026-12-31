@@ -239,13 +239,20 @@ void Courier::present() {
         parcel.body.toUtf8());
 }
 void Courier::look() {
-    gh({"pr", "view", parcel.link, "--json", "state,baseRefName,headRefOid,number,mergeCommit"},
+    const QString wanted = "state,baseRefName,headRefOid,number,mergeCommit";
+    gh({"pr", "view", parcel.link, "--json", plain ? wanted : wanted + ",statusCheckRollup"},
        [this](bool ok, const QByteArray &text) {
+           if (!ok && !std::exchange(plain, true))
+               return look();
            const auto pull = QJsonDocument::fromJson(text).object();
            const auto state = pull["state"].toString();
            static const QRegularExpression commit("\\A[0-9a-f]{40,64}\\z");
            tip = pull["headRefOid"].toString();
+           if (ok && pull.contains("statusCheckRollup"))
+               check(pull["statusCheckRollup"].toArray());
            newer = ok && !parcel.head.isEmpty() && tip != parcel.head && commit.match(tip).hasMatch();
+           if (newer && !worry.isEmpty())
+               worry = "Not merged. Someone changed it on GitHub after the app tested it.";
            if (!ok || (state != "MERGED" && state != "CLOSED"))
                return end(ok || worry.isEmpty()
                               ? worry
@@ -286,15 +293,45 @@ void Courier::join() {
         [this](bool current, const QByteArray &) {
             if (!current) {
                 late = true;
+                catching = true;
                 worry = "Not merged. Your main branch changed after this was tested.";
-                return look();
+                return bring();
             }
-            gh({"pr", "merge", parcel.link, way, "--match-head-commit", parcel.head},
-               [this](bool, const QByteArray &) {
-                   worry = "GitHub hasn't merged it. Open it there to see why.";
-                   look();
-               });
+            ready();
         });
+}
+void Courier::check(const QJsonArray &all) {
+    red.clear();
+    running = false;
+    heard = true;
+    for (const auto &value : all) {
+        const auto one = value.toObject();
+        const auto name = one[one.contains("name") ? "name" : "context"].toString().simplified();
+        const auto how = one[one.contains("state") ? "state" : "conclusion"].toString();
+        if (how.isEmpty() || how == "PENDING" || how == "EXPECTED")
+            running = true;
+        else if (how != "SUCCESS" && how != "NEUTRAL" && how != "SKIPPED" && red.isEmpty())
+            red = name.isEmpty() ? "one with no name" : name.left(80);
+    }
+}
+void Courier::ready() {
+    gh({"pr", "view", parcel.link, "--json", "statusCheckRollup"},
+       [this](bool ok, const QByteArray &text) {
+           const auto pull = QJsonDocument::fromJson(text).object();
+           if (!ok || !pull.contains("statusCheckRollup"))
+               return end("GitHub didn't answer, so nothing was merged.");
+           check(pull["statusCheckRollup"].toArray());
+           if (!red.isEmpty())
+               return end("Not merged. A check on GitHub failed: " + red + ".");
+           if (running)
+               return end("Not merged yet. GitHub is still running its checks.");
+           bound = true;
+           gh({"pr", "merge", parcel.link, way, "--match-head-commit", parcel.head},
+              [this](bool, const QByteArray &) {
+                  worry = "GitHub hasn't merged it. Open it there to see why.";
+                  look();
+              });
+       });
 }
 void Courier::settle() {
     if (joined)
@@ -324,18 +361,21 @@ void Courier::list() {
             settle();
         });
 }
+void Courier::arrive() {
+    std::exchange(catching, false) ? look() : end();
+}
 void Courier::bring() {
     git({"symbolic-ref", "--quiet", "--short", "HEAD"}, [this](bool ok, const QByteArray &branch) {
         if (!ok || QString::fromUtf8(branch).trimmed() != base)
-            return end();
+            return arrive();
         git({"status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude,glob)**/.DS_Store"},
             [this](bool known, const QByteArray &dirt) {
                 if (!known || !dirt.isEmpty())
-                    return end();
+                    return arrive();
                 git({"merge", "--quiet", "--ff-only", "refs/remotes/origin/" + base},
                     [this](bool moved, const QByteArray &) {
                         landed = moved;
-                        end();
+                        arrive();
                     });
             });
     });

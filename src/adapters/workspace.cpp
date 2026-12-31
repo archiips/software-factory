@@ -344,6 +344,28 @@ Refusal Workspaces::combine(const QString &source, const QString &id, const std:
     made = space;
     return Refusal::none;
 }
+Refusal Workspaces::renew(const QString &source, const QString &id, const QString &work,
+                          const QString &base, Space &made, QStringList &conflicts) const {
+    conflicts.clear();
+    const auto latest = line(git(source, {"rev-parse", "--verify", "--quiet", base + "^{commit}"}));
+    if (latest.isEmpty() || line(git(source, {"rev-parse", "HEAD"})) != latest)
+        return Refusal::moved;
+    Space space;
+    if (const auto refusal = prepare(source, id, space); refusal != Refusal::none)
+        return refusal;
+    if (git(space.tree, author + QStringList{"merge", "--quiet", "--no-ff", "--no-verify", "-m",
+                                             "Bring up to date", work})
+            .ok) {
+        made = space;
+        return Refusal::none;
+    }
+    conflicts = entries(git(space.tree, {"diff", "--name-only", "--diff-filter=U", "-z"}).text);
+    git(space.tree, {"merge", "--abort"});
+    git(space.tree, {"reset", "--quiet", "--hard", space.base});
+    if (release(space) == Refusal::none)
+        git(space.source, {"branch", "--quiet", "-d", space.branch});
+    return conflicts.isEmpty() ? Refusal::failed : Refusal::conflict;
+}
 Refusal Workspaces::accept(const Space &space) const {
     if (!ours(space))
         return Refusal::notOurs;
@@ -393,6 +415,14 @@ Refusal Workspaces::reversible(const QString &source, const QString &commit) con
                    .ok
                ? Refusal::none
                : Refusal::conflict;
+}
+QString Workspaces::parent(const Space &space) const {
+    return line(git(space.source, {"rev-parse", "--verify", "--quiet", space.base + "^1^{commit}"}));
+}
+bool Workspaces::same(const QString &source, const QString &one, const QString &other) const {
+    const auto tree = line(git(source, {"rev-parse", "--verify", "--quiet", one + "^{tree}"}));
+    return !tree.isEmpty() &&
+           tree == line(git(source, {"rev-parse", "--verify", "--quiet", other + "^{tree}"}));
 }
 bool Workspaces::restored(const QString &source, const QString &commit, const QString &now) const {
     const auto differ = [&](const QStringList &only) {
