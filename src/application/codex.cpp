@@ -45,6 +45,8 @@ Order order(const Brief &brief, const Room &room) {
         order.args << "-m" << brief.model;
     if (!brief.effort.isEmpty())
         order.args << "-c" << "model_reasoning_effort=\"" + brief.effort + "\"";
+    for (const auto &picture : brief.pictures)
+        order.args << "-i" << picture;
     order.args << "-C" << room.work;
     if (brief.role == Role::build)
         order.ending =

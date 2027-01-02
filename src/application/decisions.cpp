@@ -46,6 +46,7 @@ void Crew::decide(const QString &ask, const QString &answer) {
     if (plan->asks.empty() && !plan->changes.isEmpty())
         return recast();
     keepPlan();
+    embark();
     publish();
 }
 void Crew::recast() {

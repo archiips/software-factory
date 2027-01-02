@@ -108,7 +108,9 @@ FocusScope {
             color: page.state.trouble ? theme.danger : theme.quiet
             text: page.state.trouble ? page.state.trouble
                 : page.told.project === page.state.project ? page.told.saved ? "The report is in your Downloads folder. Read it before you share it." : "The report couldn't be saved in your Downloads folder."
+                : page.fresh && page.blocked.length && (page.state.candidates ?? []).length > 1 && page.blocked[0].id === 2 ? "Which command runs your tests? Pick it on the right."
                 : page.fresh && page.blocked.length ? "\"" + page.names[page.blocked[0].id] + "\" needs a check before you can save. Until then this project is read-only."
+                : page.fresh && page.state.runner ? "Ready to go. Work is tested with " + page.state.runner + ", in a copy."
                 : page.fresh ? "Ready to save. Work can be verified once these rules are on."
                 : "Version " + page.state.revision + ". New tasks use these rules. Running tasks keep the ones they started with."
         }
@@ -118,7 +120,7 @@ FocusScope {
             anchors.rightMargin: 40
             y: 92
             spacing: 10
-            Pill { objectName: "tell"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty; enabled: !page.jobs?.busy; text: "Save a report"; onClicked: page.jobs.tell(page.state.project) }
+            Pill { objectName: "tell"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty && !page.fresh; enabled: !page.jobs?.busy; text: "Save a report"; onClicked: page.jobs.tell(page.state.project) }
             Pill { objectName: "leave"; visible: page.jobs !== null && !!page.project?.folder && !page.state.dirty; text: "Remove project"; onClicked: { page.leaving = ""; page.open("leave") } }
             Pill { objectName: "history"; visible: !page.state.dirty && !page.fresh; text: "History"; onClicked: page.open("history") }
             Pill { objectName: "readonly"; visible: page.fresh && !page.state.dirty; enabled: !page.state.readOnly; text: page.state.readOnly ? "Read-only" : "Keep read-only"; onClicked: page.rules.keepReadOnly() }
@@ -475,6 +477,7 @@ FocusScope {
                         color: theme.quiet
                         text: "Applies to new tasks in " + page.project?.name + " only." + (page.active ? " " + (page.active === 1 ? "1 running task keeps" : page.active + " running tasks keep") + " the rules they started with." : "")
                     }
+                    Copy { objectName: "testedWith"; visible: page.fresh && !!page.state.runner; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: "Work is tested with " + page.state.runner + "." }
                     Examples { width: parent.width; topPadding: 4 }
                     Copy { visible: !!page.state.conflict; width: parent.width; wrapMode: Text.WordWrap; color: theme.danger; font.weight: Font.Medium; text: "These rules were changed somewhere else while you were editing. Nothing was saved. Compare your changes with the newest version first." }
                     Copy { visible: !!page.state.trouble; width: parent.width; wrapMode: Text.WordWrap; color: theme.danger; text: page.state.trouble ?? "" }
@@ -526,7 +529,7 @@ FocusScope {
                 width: parent.width
                 spacing: 12
                 Copy { title: true; font.pixelSize: 26; width: parent.width; wrapMode: Text.WordWrap; text: "Remove " + (page.project?.name ?? "") + "?" }
-                Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "The app forgets its jobs, rules, lessons and pictures, for good. Your folder and GitHub stay as they are." }
+                Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Its jobs, rules, lessons and pictures are deleted for good. Your folder and GitHub stay." }
                 Copy { objectName: "copies"; visible: !!page.jobs?.state.copied; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Copies made before app updates still include it." }
                 Copy { objectName: "refused"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.leaving !== "" && !page.jobs.busy ? page.jobs.state.trouble ?? "" : "" }
                 Row {

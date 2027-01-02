@@ -10,7 +10,7 @@ Item {
     readonly property bool choosing: asking || !!state.unguided
     Theme { id: theme }
     Copy { x: 40; y: 84; text: "Check your agents."; hero: true }
-    Copy { x: 41; y: 136; text: "Each run uses a fresh temporary folder and your signed-in CLI. It counts toward your usage."; font.pixelSize: 16; color: theme.quiet }
+    Copy { x: 41; y: 136; text: "Counts toward your usage."; font.pixelSize: 16; color: theme.quiet }
     Column {
         id: tasks
         x: 40
@@ -18,7 +18,7 @@ Item {
         width: Math.round(parent.width * 0.44)
         spacing: 10
         Copy { title: true; text: "Return a token in uppercase" }
-        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "The agent gets a random token. The app compares the answer, then you confirm the match." }
+        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Checks that it answers correctly." }
         Row {
             spacing: 10
             topPadding: 6
@@ -29,7 +29,7 @@ Item {
         }
         Item { width: 1; height: 18 }
         Copy { title: true; text: "Test a permission request" }
-        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.panel.hands[0] + " asks to create one empty file. You allow or deny it. The folder is removed after the run." }
+        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.panel.hands[0] + " asks to make one empty file. You allow or deny it." }
         Item {
             width: ask.width
             height: 46

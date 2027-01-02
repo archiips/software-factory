@@ -146,6 +146,8 @@ int main(int argc, char *argv[]) {
         return live::serve(live::codex(), QString::fromLocal8Bit(argv[2]));
     if (argc == 3 && std::string_view(argv[1]) == "--claude-agent")
         return live::serve(live::claude(), QString::fromLocal8Bit(argv[2]));
+    if (argc == 4 && std::string_view(argv[1]) == "--take")
+        return live::fetch(QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3]));
     const bool plain = std::any_of(argv, argv + argc,
                                    [](const char *one) { return std::string_view(one) == "--plain"; });
     QString home;

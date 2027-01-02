@@ -35,6 +35,8 @@ QString Crew::permission(const QString &where, const Command &command) {
     return command.use + ":" + where;
 }
 bool Crew::permitted(const QString &where, const Command &command) const {
+    if (reach(where) >= Reach::checks)
+        return !command.text.isEmpty();
     const auto saved =
         QJsonDocument::fromJson(store.setting(permission(where, command)).toUtf8()).object();
     return !command.text.isEmpty() && saved["kind"].toString() == command.kind &&
@@ -386,6 +388,11 @@ bool Crew::concerns(int id) const {
 }
 void Crew::forbid() {
     trouble.clear();
+    if (reach(project) != Reach::ask) {
+        store.setting("reach:" + project, QString::number(int(Reach::ask)));
+        store.setting(slot("deliver"), "no");
+        doubt(project);
+    }
     store.setting("tests:" + project, "");
     store.setting("packages:" + project, "");
     store.setting("start:" + project, "");

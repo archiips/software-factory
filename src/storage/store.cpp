@@ -269,7 +269,7 @@ QString Store::setting(const QString &name) const {
 }
 void Store::setting(const QString &name, const QString &value) {
     sql("INSERT INTO settings VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
-        {name, value});
+        {name, value.isNull() ? QString("") : value});
 }
 int Store::revision(const QString &project) const {
     auto q = sql("SELECT rev FROM active WHERE project=?", {project});
@@ -320,8 +320,8 @@ void Store::forget(const QString &project) {
              {"DELETE FROM findings WHERE work" + jobs, "DELETE FROM lineage WHERE work" + jobs,
               QString("DELETE FROM corrections WHERE project=?"),
               QString("DELETE FROM lessons WHERE project=?"),
-              QString("DELETE FROM settings WHERE name IN (SELECT 'tried:'||id FROM works WHERE "
-                      "project=?)"),
+              QString("DELETE FROM settings WHERE name IN (SELECT kind||id FROM works,(SELECT 'tried:' "
+                      "AS kind UNION SELECT 'roam:' UNION SELECT 'clip:') WHERE project=?)"),
               QString("DELETE FROM works WHERE project=?"), QString("DELETE FROM tasks WHERE project=?"),
               QString("DELETE FROM trials WHERE project=?"),
               QString("DELETE FROM active WHERE project=?"),

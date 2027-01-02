@@ -221,6 +221,32 @@ Codex, Claude Code or both are allowed for one project at a time, on a sheet tha
 
 `tests/fake_codex.sh` and `tests/fake_claude.sh` stand in for the providers, so the tests never contact one. The same table of cases runs against both and must end the same way.
 
+### How much bots do alone
+
+Each project has one mode, kept in the setting `reach:<project>` (`reach.cpp`). Hands-off is suggested, and nothing applies until you pick.
+
+| Mode | What it does without asking |
+| --- | --- |
+| Ask me | Works on jobs you started |
+| Run checks | Also runs the project's tests and tries the work |
+| Hands-off | Also starts Chief's plan, lets a job use a few more files, and opens the pull request |
+| Full auto | Also merges safe work, once you've merged five in a row unchanged |
+
+Some things come to you in every mode: a plan with an open question, files outside limits you typed, files that hold passwords or keys, and anything in `.git`. Bad news after a merge drops Full auto to Hands-off. Taking permission back returns the project to Ask me.
+
+If a project has exactly one test command, setup picks it and names it before you turn the rules on.
+
+### Reference files and the brand
+
+You can add, drop or paste pictures, videos, sounds and documents when you ask for work (`clips.cpp`). A separate short-lived process reads each one with Apple's own frameworks (`media.mm`), so a broken file can't take the app down:
+
+- Pictures are saved again at a sensible size, which drops hidden details such as where a photo was taken.
+- Videos become up to eight stills, and speech becomes text. Speech is only ever read on this Mac, and macOS asks you first.
+- PDFs become page pictures and text. Word files become text.
+- Files that look like passwords or keys are refused, and secrets inside documents are blanked out.
+
+The results live in the app's folder, never in your project. Chief and the builder get a throwaway copy beside the project, and go when the project does. A brand is the same thing kept for the whole project: a logo, pictures, fonts and notes. The app offers the logo and colors it finds in the project. Both are optional. Reviewers don't see these files yet.
+
 ### Trying the fence
 
 `tryFence` checks the real, installed program without an account. It starts a small server on this Mac that plays the model's part and asks for more than 50 forbidden things: reading files outside the copy, `.env` files and keys, git history, the home folder, the internet and other programs. Every way in is tried, from shell commands to built-in tools. A trial counts only if the allowed actions worked too, so a program that does nothing proves nothing. `tests/fence.cpp` also loosens the fence on purpose and expects the holes to be found.

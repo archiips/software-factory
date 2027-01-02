@@ -39,7 +39,7 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
            std::vector<Maker> hands, Post courierPost)
     : store(database), spaces(root + "/jobs"), folder(root + "/practice"), agent(std::move(program)),
       makers(std::move(hands)), pantry(root + "/packages"), proofs(root + "/proof"),
-      post(std::move(courierPost)) {
+      references(root + "/references"), post(std::move(courierPost)) {
     closing.setSingleShot(true);
     connect(&closing, &QTimer::timeout, this, [this] {
         if (exams.empty() && probes.empty())
@@ -90,13 +90,17 @@ Crew::Crew(const QString &database, const QString &root, Runtime program, const 
             if (const auto files = spaces.changed(*space))
                 notice(w, *files);
     connect(&vigil, &Vigil::sleeping, this, &Crew::doze);
+    connect(&vigil, &Vigil::woken, this, &Crew::wake);
     connect(&beat, &QTimer::timeout, this, &Crew::follow);
     beat.start(61000);
     aftermath();
     follow();
     gather();
+    sweep();
 }
 Crew::~Crew() {
+    while (!readings.empty())
+        unread(readings.begin()->first);
     halt();
 }
 bool Crew::practising(const QString &where) const {
@@ -223,11 +227,17 @@ bool Crew::enlist(const std::vector<Draft> &drafts, bool planned) {
             w.id = store.add(w);
             if (planned && !plan->own)
                 store.note(w.id, "Chief", "suggested");
+            if (planned && !plan->own && plan->limits.isEmpty())
+                store.setting("roam:" + QString::number(w.id), "yes");
+            if (planned)
+                store.setting("clip:" + QString::number(w.id), store.setting(slot("clips")));
             store.note(w.id, "You", "created");
             fresh.push_back(w);
         }
-        if (planned)
+        if (planned) {
             store.setting(slot("plan"), "");
+            store.setting(slot("clips"), "");
+        }
     });
     works.insert(works.end(), fresh.begin(), fresh.end());
     return !fresh.empty();
@@ -391,21 +401,22 @@ bool Crew::launch(int id) {
     auto *pipe = run.pipe.get();
     const auto rules = QString::fromStdString(policy::brief(book(*w).profile, scope(*w)));
     const auto guide = readGuide(space->source, space->base);
-    const QJsonObject task{{"title", w->title},
-                           {"goal", w->goal},
-                           {"rules", rules},
-                           {"expects", QJsonArray::fromStringList(w->expects)},
-                           {"fixes", fixes},
-                           {"paths", QJsonArray::fromStringList(w->paths)},
-                           {"model", w->model},
-                           {"effort", w->effort},
-                           {"tested", testable(book(*w))},
-                           {"guided", !w->maker.isEmpty() && guide.found},
-                           {"tool", guide.tool},
-                           {"wishes", QJsonArray::fromStringList(wishes(*w))},
-                           {"reminders", QJsonArray::fromStringList(reminders(*w))},
-                           {"decided", QJsonArray::fromStringList(decided(w->project))},
-                           {"sofar", sofar}};
+    QJsonObject task{{"title", w->title},
+                     {"goal", w->goal},
+                     {"rules", rules},
+                     {"expects", QJsonArray::fromStringList(w->expects)},
+                     {"fixes", fixes},
+                     {"paths", QJsonArray::fromStringList(w->paths)},
+                     {"model", w->model},
+                     {"effort", w->effort},
+                     {"tested", testable(book(*w))},
+                     {"guided", !w->maker.isEmpty() && guide.found},
+                     {"tool", guide.tool},
+                     {"wishes", QJsonArray::fromStringList(wishes(*w))},
+                     {"reminders", QJsonArray::fromStringList(reminders(*w))},
+                     {"decided", QJsonArray::fromStringList(decided(w->project))},
+                     {"sofar", sofar}};
+    equip(task, w->project, "clip:" + QString::number(id));
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
             pipe->stop();
@@ -838,7 +849,51 @@ void Crew::doze() {
         chief.waiting = false;
         hitch = "The Mac went to sleep before Chief finished. Ask again.";
     }
+    Nap cut{flows, {}, {}, {}, {}};
+    for (const auto &[id, run] : runs)
+        if (!run.stopping)
+            cut.runs.insert(id);
+    for (const auto &id : reviews | std::views::keys)
+        cut.reviews.insert(id);
+    for (const auto &id : exams | std::views::keys)
+        cut.exams.insert(id);
+    for (const auto &id : probes | std::views::keys)
+        cut.probes.insert(id);
     rest("The Mac went to sleep.");
+    nap = std::move(cut);
+    publish();
+}
+void Crew::wake() {
+    const auto cut = std::exchange(nap, std::nullopt);
+    if (!cut)
+        return;
+    trouble.clear();
+    for (const int id : cut->runs)
+        if (auto *w = find(id); w && w->phase == Phase::paused && !holdup(*w).isEmpty()) {
+            w->phase = Phase::queued;
+            w->ending = Ending::none;
+            store.save(*w);
+        }
+    flows.insert(cut->flows.begin(), cut->flows.end());
+    for (const int id : cut->reviews)
+        if (auto *w = find(id); w && open(*w))
+            examine(*w);
+    for (const int id : cut->exams)
+        if (auto *w = find(id); w && open(*w) && unchanged(*w))
+            test(*w);
+    for (const int id : cut->probes)
+        if (auto *w = find(id); w && open(*w)) {
+            auto record = current(*w).value_or(QJsonObject{});
+            if (record.isEmpty())
+                continue;
+            record.remove("probed");
+            record.remove("gap");
+            tried(id, record);
+            probe(*w);
+        }
+    if ((cut->exams.contains(0) || cut->probes.contains(0)) && !merged.isEmpty() && !examining(0))
+        prove();
+    pump();
     publish();
 }
 bool Crew::busy() const {
@@ -964,6 +1019,8 @@ QVariantMap Crew::state() const {
                                 {"folder", real ? site.folder : folder},
                                 {"real", real},
                                 {"ruled", ruled},
+                                {"reach", int(reach(site.id))},
+                                {"picked", !real || !store.setting("reach:" + site.id).isEmpty()},
                                 {"maker", site.id == project ? team.join(" and ") : QString()}};
         if (site.id == project)
             here = place;
@@ -993,6 +1050,11 @@ QVariantMap Crew::state() const {
             {"awake", vigil.keeping()},
             {"complete", complete},
             {"checking", checking},
+            {"clips", pinned(slot("clips"))},
+            {"brand", QVariantMap{{"files", pinned(slot("brand"))},
+                                  {"notes", store.setting(slot("style"))},
+                                  {"found", found.value(project)}}},
+            {"clipped", clipped},
             {"plan", proposal()},
             {"update", report()},
             {"copies", shelves()},

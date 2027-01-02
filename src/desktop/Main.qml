@@ -250,7 +250,7 @@ Window {
             { title: "Welcome to your office.", body: "Every bot is an agent working on a task. Want a quick look around? It takes under a minute.", view: "office", pose: 0, go: "Show me around" },
             { title: "Hand up? It needs you.", body: "Orange bots are waiting for an answer. This card says what they're doing and where to answer. Press N to jump to the next one.", view: "office", pose: 0, seek: true, marks: () => [board.brief] },
             { title: shell.lived ? "Prefer a list?" : "Two more ways to look.", body: shell.lived ? "List shows the same bots, with whoever needs you at the top." : "List puts whoever needs you at the top. Timeline shows what happened, in order.", view: "list", pose: 1, marks: () => [places.itemAt(1), places.itemAt(places.count - 1)] },
-            { title: "Put bots to work.", body: "In Jobs, press Add work and say what you want done. Another bot checks the work, and you decide what to keep.", view: "jobs", pose: 5, marks: () => [side.mark("jobs")] },
+            { title: "Put bots to work.", body: "Pick a project here, press Add work and say what you want done. Another bot checks the work, and you decide what to keep.", view: "jobs", pose: 5, marks: () => [side.mark("jobs")] },
             { title: "You set the rules.", body: "Rules decides what a bot has to prove before its work counts as done.", view: "rules", pose: 4, marks: () => [side.mark("rules")] },
             { title: "That's the tour.", body: shell.lived ? "Click any bot to see its job. The ? up top brings this back." : "The office is showing sample bots until you add a project, so click anything you like. The ? up top brings this back.", view: "office", pose: 2, go: "Try practice jobs" }
         ]

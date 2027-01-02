@@ -11,6 +11,8 @@ struct Brief {
     QString model;
     QString effort;
     QStringList paths;
+    QStringList pictures{};
+    QString extras{};
 };
 std::optional<Brief> brief(const QJsonObject &task);
 QStringList secrets(const QStringList &paths);

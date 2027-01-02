@@ -1,4 +1,5 @@
 #include "jobs.hpp"
+#include "media.hpp"
 #include <QDir>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -179,9 +180,6 @@ void Jobs::unfold(int id) {
 void Jobs::combine() {
     ask([](Crew &c) { c.combine(); });
 }
-void Jobs::deliver(bool on) {
-    ask([on](Crew &c) { c.deliver(on); });
-}
 void Jobs::merge(const QString &link) {
     ask([link](Crew &c) { c.merge(link); });
 }
@@ -190,6 +188,9 @@ void Jobs::undo(int id) {
 }
 void Jobs::trust(bool on) {
     ask([on](Crew &c) { c.trust(on); });
+}
+void Jobs::extend(int chosen) {
+    ask([chosen](Crew &c) { c.extend(chosen); });
 }
 void Jobs::hold(bool on) {
     ask([on](Crew &c) { c.hold(on); });
@@ -214,6 +215,28 @@ void Jobs::propose(QString goal, QStringList limits) {
 }
 void Jobs::sketch(QString goal, QStringList limits) {
     ask([=](Crew &c) { c.sketch(goal, limits); });
+}
+void Jobs::attach(QList<QUrl> files, bool brand) {
+    QStringList paths;
+    for (const auto &file : files)
+        if (file.isLocalFile())
+            paths.append(file.toLocalFile());
+    ask([=](Crew &c) { c.attach(paths, brand); });
+}
+bool Jobs::paste() {
+    const auto files = pasted(tray.path());
+    if (!files.isEmpty())
+        ask([files](Crew &c) { c.attach(files); });
+    return !files.isEmpty();
+}
+void Jobs::spot() {
+    ask([](Crew &c) { c.spot(); });
+}
+void Jobs::detach(QString id) {
+    ask([id](Crew &c) { c.detach(id); });
+}
+void Jobs::describe(QString words) {
+    ask([words](Crew &c) { c.describe(words); });
 }
 void Jobs::correct(QString meant) {
     ask([meant](Crew &c) { c.correct(meant); });

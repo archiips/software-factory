@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QTimer>
 #include <memory>
 namespace live {
 class Vigil final : public QObject {
@@ -7,6 +8,7 @@ class Vigil final : public QObject {
     struct Watch;
     std::unique_ptr<Watch> watch;
     quint32 hold = 0;
+    QTimer dawn;
 
   public:
     Vigil();
@@ -20,5 +22,7 @@ class Vigil final : public QObject {
   signals:
     void sleeping();
     void warned();
+    void stirred();
+    void woken();
 };
 }

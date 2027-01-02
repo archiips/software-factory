@@ -25,11 +25,13 @@ bool Crew::held() const {
     return store.setting(everywhere) == "yes";
 }
 bool Crew::trusted() const {
-    return store.setting("trust:" + project) == "yes";
+    return store.setting("trust:" + project) == "yes" || (reach(project) == Reach::full && earned());
 }
 void Crew::trust(bool on) {
     if (practising(project) || (on && (!earned() || !delivering())))
         return publish();
+    if (!on && reach(project) == Reach::full)
+        doubt(project);
     store.setting("trust:" + project, on ? "yes" : "no");
     publish();
 }
@@ -41,6 +43,8 @@ void Crew::hold(bool on) {
 }
 void Crew::doubt(const QString &where) {
     store.setting("trust:" + where, "");
+    if (reach(where) == Reach::full)
+        store.setting("reach:" + where, QString::number(int(Reach::hands)));
 }
 void Crew::tell(const QString &where, const QList<int> &jobs) {
     auto all = QJsonDocument::fromJson(store.setting("unseen:" + where).toUtf8()).array();
@@ -83,7 +87,7 @@ QVariantMap Crew::tally() const {
     return {{"called", called}, {"missed", missed}};
 }
 void Crew::ailing(const QString &where) {
-    if (store.setting("trust:" + where) != "yes")
+    if (store.setting("trust:" + where) != "yes" && reach(where) != Reach::full)
         return;
     doubt(where);
     if (where == project)

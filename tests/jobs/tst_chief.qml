@@ -27,6 +27,21 @@ Item {
                     waitForItemPolished(item)
             mouseClick(part(name))
         }
+        function test_filesShowWhatYouMean() {
+            compare(part("clips").visible, false)
+            page.jobs.attach([Qt.resolvedUrl("../../src/desktop/art/studio/1.png"), Qt.resolvedUrl("tst_chief.qml"), Qt.resolvedUrl("nowhere.png")])
+            tryVerify(() => page.state.clips.length === 2 && page.state.clips.every(clip => !clip.busy), 60000)
+            verify(part("clips").visible)
+            verify(part("refused").text.includes("nowhere.png"))
+            type("make it like this")
+            verify(part("suggest").enabled)
+            press("unclip0")
+            tryVerify(() => page.state.clips.length === 1, 10000)
+            press("suggest")
+            tryVerify(() => part("drafts")?.count === 1, 30000)
+            press("later")
+            tryVerify(() => !page.adding && page.state.clips.length === 0, 60000)
+        }
         function test_nothingRunsUntilYouAddIt() {
             verify(!part("suggest").enabled)
             type("write a note and add up the prices")

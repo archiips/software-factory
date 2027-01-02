@@ -55,7 +55,7 @@ FocusScope {
         spacing: 14
         Image { anchors.horizontalCenter: parent.horizontalCenter; width: 140; height: 140; mipmap: true; source: "art/studio/2.png" }
         Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; title: true; font.pixelSize: 28; text: "What should the bots work on?" }
-        Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: "Add a folder with your project in it. Nothing changes until you say so." }
+        Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: "Add a folder with your project in it." }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 8

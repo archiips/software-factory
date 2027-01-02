@@ -23,6 +23,7 @@ class Rules final : public QObject {
     QString trouble;
     bool conflict = false;
     std::map<QString, Edit> edits;
+    std::map<QString, Edit> guesses;
     std::vector<Candidate> candidates;
     QVariantMap view;
     Edit saved(const QString &project) const;

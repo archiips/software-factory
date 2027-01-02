@@ -19,6 +19,10 @@ FocusScope {
     readonly property string example: "Write a welcome note, list the opening hours and add up the prices"
     property int fresh: 0
     property bool fixing: false
+    property bool branding: false
+    readonly property var clips: state.clips ?? []
+    readonly property bool reading: clips.some(clip => clip.busy)
+    readonly property bool branded: !!state.brand?.notes || (state.brand?.files ?? []).length > 0
     signal closed
     signal rulesWanted(string project)
     function list(text: string): var {
@@ -68,7 +72,7 @@ FocusScope {
     Words { id: words }
     Timer { id: saver; interval: 200; onTriggered: page.save() }
     Copy { objectName: "heading"; x: 40; y: 84; text: page.planned ? "Check the plan." : "Add work."; hero: true }
-    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: page.planned && page.plan.thinking ? "Chief is planning again. Your plan stays until the new one is ready." : page.planned ? "Change anything you like. Nothing starts until you say so." : "Say it your way. You check the plan before any bot starts."; font.pixelSize: 16; color: theme.quiet }
+    Copy { x: 41; y: 136; width: parent.width - 82; elide: Text.ElideRight; text: page.planned && page.plan.thinking ? "Chief is planning again. Your plan stays until the new one is ready." : page.planned ? "" : (page.state.project?.reach ?? 0) >= 2 ? "" : ""; font.pixelSize: 16; color: theme.quiet }
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 40
@@ -78,6 +82,24 @@ FocusScope {
         Pill { objectName: "back"; text: "Back to jobs"; onClicked: page.closed() }
     }
     Loader {
+        id: opener
+        active: false
+        source: "Opener.qml"
+        Connections {
+            target: opener.item
+            ignoreUnknownSignals: true
+            function onChosen(files: var) { page.jobs.attach(files); opener.active = false }
+            function onDismissed() { opener.active = false }
+        }
+    }
+    DropArea {
+        id: drop
+        anchors.fill: parent
+        enabled: !page.planned && !page.plan.thinking && !page.branding
+        onDropped: event => { if (event.hasUrls) { page.jobs.attach(event.urls); event.accept() } }
+    }
+    Loader {
+        enabled: !page.branding
         x: 40
         y: 182
         width: parent.width - 80
@@ -91,7 +113,7 @@ FocusScope {
         FocusScope {
             id: ask
             readonly property bool thinking: !!page.plan.thinking
-            readonly property bool good: goal.text.trim() !== "" && !page.jobs.busy && !thinking && !!page.state.project?.ruled
+            readonly property bool good: goal.text.trim() !== "" && !page.jobs.busy && !thinking && !page.reading && !!page.state.project?.ruled
             function move(id: string): void {
                 page.wish = goal.text
                 page.jobs.choose(id)
@@ -107,55 +129,73 @@ FocusScope {
                 else
                     page.jobs.propose(goal.text, page.list(room.text))
             }
-            Column {
-                id: wants
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.max(0, (parent.height - 330) / 3)
-                width: Math.min(620, parent.width)
-                spacing: 12
-                Row {
-                    spacing: 14
-                    Image { width: 72; height: 72; mipmap: true; source: "art/studio/" + (ask.thinking ? 1 : 2) + ".png" }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        Copy { title: true; text: ask.thinking ? "Chief is making a plan." : "What do you want done?" }
-                        Place { project: page.state.project ?? ({}); projects: page.state.projects ?? []; fixed: ask.thinking; about: page.state.project?.real ? "Bots work in copies of it." : "A safe folder for trying things."; onPicked: id => ask.move(id); onMore: page.rulesWanted("") }
+            Scroller {
+                objectName: "asking"
+                anchors.fill: parent
+                contentHeight: wants.height
+                Column {
+                    id: wants
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.max(0, (ask.height - height) / 3)
+                    width: Math.min(620, parent.width)
+                    spacing: 12
+                    Row {
+                        spacing: 14
+                        Image { width: 72; height: 72; mipmap: true; source: "art/studio/" + (ask.thinking ? 1 : 2) + ".png" }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+                            Copy { title: true; text: ask.thinking ? "Chief is making a plan." : "What do you want done?" }
+                            Place { project: page.state.project ?? ({}); projects: page.state.projects ?? []; fixed: ask.thinking; about: ""; onPicked: id => ask.move(id); onMore: page.rulesWanted("") }
+                        }
+                    }
+                    Lines {
+                        id: goal
+                        objectName: "wish"
+                        width: parent.width
+                        height: page.clips.length ? 64 : 96
+                        focus: true
+                        enabled: !ask.thinking
+                        sends: true
+                        onPasting: event => event.accepted = page.jobs.paste()
+                        placeholderText: page.example
+                        onSubmitted: ask.tell(false)
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: drop.containsDrag
+                            radius: 12
+                            color: theme.picked
+                            border.width: 2
+                            border.color: theme.focusRing
+                            Copy { anchors.centerIn: parent; font.weight: Font.Medium; text: "Drop it here to show bots what you mean" }
+                        }
+                        Component.onCompleted: { text = page.wish; write() }
+                    }
+                    Clips { objectName: "clips"; width: parent.width; enabled: !ask.thinking; files: page.clips; onRemoved: id => page.jobs.detach(id) }
+                    Copy { objectName: "refused"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: page.state.clipped ?? "" }
+                    Row {
+                        spacing: 18
+                        visible: !ask.thinking
+                        Link { objectName: "addClip"; text: "Add files"; onClicked: opener.active = true }
+                        Link { objectName: "brand"; visible: !!page.state.project?.real; text: "Brand"; onClicked: page.branding = true }
+                        Link { objectName: "example"; visible: goal.text === ""; text: "Use this example"; onClicked: { goal.text = page.example; goal.write() } }
+                        Link { objectName: "narrow"; visible: !page.narrow; text: "Limit files"; onClicked: { page.narrow = true; room.forceActiveFocus() } }
+                    }
+                    Field { id: room; objectName: "room"; visible: page.narrow; width: parent.width; enabled: !ask.thinking; placeholderText: "Files or folders, like posts, prices.py"; onAccepted: ask.tell(false); Component.onCompleted: text = page.room }
+                    Row {
+                        visible: page.state.project?.ruled === false
+                        spacing: 10
+                        Copy { anchors.verticalCenter: parent.verticalCenter; color: theme.attention; text: "Turn on this project's rules first." }
+                        Link { objectName: "ruling"; anchors.verticalCenter: parent.verticalCenter; text: "Open its rules"; onClicked: page.rulesWanted(page.state.project.id) }
+                    }
+                    Copy { objectName: "hitch"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.plan.trouble ?? "" }
+                    Row {
+                        spacing: 10
+                        Pill { objectName: "suggest"; primary: true; visible: !ask.thinking; enabled: ask.good; text: "Make a plan"; onClicked: ask.tell(false) }
+                        Link { objectName: "single"; anchors.verticalCenter: parent.verticalCenter; leftPadding: 6; visible: ask.good; text: "Write it myself"; onClicked: ask.tell(true) }
+                        Pill { objectName: "stop"; visible: ask.thinking; text: "Stop"; onClicked: page.jobs.dismiss() }
                     }
                 }
-                Lines {
-                    id: goal
-                    objectName: "wish"
-                    width: parent.width
-                    height: 96
-                    focus: true
-                    enabled: !ask.thinking
-                    sends: true
-                    placeholderText: page.example
-                    onSubmitted: ask.tell(false)
-                    Component.onCompleted: { text = page.wish; write() }
-                }
-                Row {
-                    spacing: 18
-                    visible: !ask.thinking
-                    Link { objectName: "example"; visible: goal.text === ""; text: "Use this example"; onClicked: { goal.text = page.example; goal.write() } }
-                    Link { objectName: "narrow"; visible: !page.narrow; text: "Limit which files bots may change"; onClicked: { page.narrow = true; room.forceActiveFocus() } }
-                }
-                Field { id: room; objectName: "room"; visible: page.narrow; width: parent.width; enabled: !ask.thinking; placeholderText: "Files or folders, like posts, prices.py"; onAccepted: ask.tell(false); Component.onCompleted: text = page.room }
-                Row {
-                    visible: page.state.project?.ruled === false
-                    spacing: 10
-                    Copy { anchors.verticalCenter: parent.verticalCenter; color: theme.attention; text: "Turn on this project's rules first." }
-                    Link { objectName: "ruling"; anchors.verticalCenter: parent.verticalCenter; text: "Open its rules"; onClicked: page.rulesWanted(page.state.project.id) }
-                }
-                Copy { objectName: "hitch"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.plan.trouble ?? "" }
-                Row {
-                    spacing: 10
-                    Pill { objectName: "suggest"; primary: true; visible: !ask.thinking; enabled: ask.good; text: "Make a plan"; onClicked: ask.tell(false) }
-                    Link { objectName: "single"; anchors.verticalCenter: parent.verticalCenter; leftPadding: 6; visible: ask.good; text: "Skip Chief and write one job myself"; onClicked: ask.tell(true) }
-                    Pill { objectName: "stop"; visible: ask.thinking; text: "Stop"; onClicked: page.jobs.dismiss() }
-                }
-                Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: page.state.project?.maker ? "Chief reads the project, then picks the jobs, the bots and the model for each. This can take a minute." : "Chief decides if it's one job or several. It's pretend here, so it only splits at commas and \"and\"." }
             }
         }
     }
@@ -336,5 +376,11 @@ FocusScope {
                 }
             }
         }
+    }
+    Sheet {
+        anchors.fill: parent
+        shown: page.branding
+        source: Brand { jobs: page.jobs; onClosed: page.branding = false }
+        onDismissed: page.branding = false
     }
 }

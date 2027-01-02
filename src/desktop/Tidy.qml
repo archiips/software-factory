@@ -31,7 +31,7 @@ FocusScope {
             width: parent.width
             wrapMode: Text.WordWrap
             color: theme.quiet
-            text: !page.copies.looked ? "Looking through old copies." : !page.safe && !page.asks.length ? "All tidy. Nothing is left over from finished jobs." : "Bots leave a copy behind after each job." + (page.copies.total ? " These use " + page.size(page.copies.total) + "." : " These take up almost no space.")
+            text: !page.copies.looked ? "Looking through old copies." : !page.safe && !page.asks.length ? "All tidy." : "Leftovers from finished jobs." + (page.copies.total ? " These use " + page.size(page.copies.total) + "." : " These take up almost no space.")
         }
         Copy { objectName: "hiccup"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.attention; text: page.copies.looked ? page.jobs.state.trouble ?? "" : "" }
         Column {

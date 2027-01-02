@@ -35,6 +35,13 @@ class StorageTests : public QObject {
         return QDir(folder + "/copies").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     }
   private slots:
+    void anEmptySettingIsFine() {
+        QTemporaryDir folder;
+        office::Store db(folder.filePath("empty.sqlite"));
+        db.setting("one", "x");
+        db.setting("one", QString());
+        QVERIFY(db.setting("one").isEmpty());
+    }
     void updatesKeepACopy() {
         const QTemporaryDir temp;
         const auto dir = temp.path();

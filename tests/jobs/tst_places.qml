@@ -61,6 +61,8 @@ Item {
             settle()
             compare(part("status").text, "Done, tests not run")
             compare(page.needy.length, 0)
+            verify(!part("result" + page.job.proof.find(rule => rule.result === 0).rule))
+            press("metRules")
             for (const rule of page.job.proof) {
                 const label = part("result" + rule.rule), box = part("check" + rule.rule)
                 const name = part("title" + rule.rule)
@@ -121,7 +123,7 @@ Item {
         function redo(id, words) { calls.push(("redo " + id + " " + (words ?? "")).trim()) }
         function accept() { calls.push("accept") }
         function offer() { calls.push("offer") }
-        function deliver(on) { calls.push("deliver " + on) }
+        function extend(reach) { calls.push("extend " + reach) }
         function send() { calls.push("send") }
         function trust(on) { calls.push("trust " + on) }
         function hold(on) { calls.push("hold " + on) }
@@ -396,18 +398,28 @@ Item {
             const shop = Object.assign({}, old.project, { maker: "Codex" })
             const show = (github, more) => office.state = Object.assign({}, old, { waiting: 0, project: shop, jobs: [job], github: Object.assign({ repo: "me/shop", ahead: 0, files: [], links: [] }, github) }, more)
             office.calls = []
-            show({}, { waiting: 1 })
+            show({}, { waiting: 1, project: Object.assign({}, shop, { picked: false, reach: 0 }), makers: [Object.assign({}, old.makers[0], { allowed: true })] })
             const page = createTemporaryObject(screen, root, { jobs: office })
             const part = name => findChild(page, name)
+            compare(part("reach").text, "Choose a mode")
             part("begin").clicked()
-            verify(page.delivering)
+            verify(page.reaching)
             compare(office.calls, [])
-            part("end").clicked()
-            compare(office.calls, ["deliver true", "start"])
-            verify(!page.delivering && page.wanted === "")
-            show({ chosen: true, deliver: true }, { waiting: 1 })
+            verify(part("reach2").checked)
+            compare(part("reached").text, "Use Hands-off")
+            keyClick(Qt.Key_Up)
+            verify(part("reach1").checked)
+            part("reach2").clicked()
+            part("reached").clicked()
+            compare(office.calls, ["extend 2", "start"])
+            verify(!page.reaching && page.wanted === "")
+            show({ chosen: true, deliver: true }, { waiting: 1, project: Object.assign({}, shop, { picked: true, reach: 2 }) })
+            compare(part("reach").text, "Hands-off")
+            part("reach").clicked()
+            compare(part("reached").text, "Keep Hands-off")
+            part("unreached").clicked()
             part("begin").clicked()
-            compare(office.calls, ["deliver true", "start", "start"])
+            compare(office.calls, ["extend 2", "start", "start"])
             const merged = { space: "together-1", check: 0, jobs: [7], files: ["a.md", "b.md"], base: "1234" }
             show({ chosen: true, deliver: true, sending: true }, { merged, jobs: [Object.assign({}, job, { phase: 3, ending: 1, standing: "done" })] })
             verify(part("news").text.includes("Opening a pull request"))
@@ -552,7 +564,7 @@ Item {
             verify(!part("sent").text.includes("OpenAI"))
             part("pickclaude").clicked()
             compare(part("agree").text, "Allow Claude Code")
-            verify(part("sent").text.includes("sent to Anthropic."))
+            verify(part("sent").text.includes("sent to Anthropic and uses your Claude Code limits."))
             part("pickcodex").clicked()
             compare(part("agree").text, "Allow Codex and Claude Code")
             verify(part("sent").text.includes("OpenAI and Anthropic"))

@@ -15,6 +15,18 @@ Column {
     }
     readonly property bool open: job?.ending === 1 && job?.standing !== "checking"
     readonly property var answers: ["Met", "Not met", "Not checked", "Out of date", "Refused", "Didn't finish", "Checking", "No check yet", "Skipped", "Your call"]
+    readonly property string glimpse: (job?.tried?.items ?? []).filter(item => item.picture).pop()?.picture ?? ""
+    readonly property string puzzled: {
+        for (const rule of open ? rules : [])
+            if (rule.judged)
+                for (let i = 0; i < rule.parts.length; ++i)
+                    if (rule.parts[i].result === 9)
+                        return rule.rule + "." + i
+        return ""
+    }
+    readonly property var met: rules.filter(rule => rule.result === 0 && (rule.doubted ?? 0) < 3 && rule.parts.every(part => part.result === 0 && part.who !== "You"))
+    readonly property var listed: unfolded ? rules : rules.filter(rule => !met.includes(rule))
+    property bool unfolded: false
     signal settled(int rule, int part, bool met)
     property string tests: ""
     signal ticked(int step, bool worked)
@@ -35,7 +47,7 @@ Column {
         const where = part.places.length ? " " + part.places.map(place).join("; ") + "." : ""
         if (!judged || part.who === "The app")
             return part.result === 1 && !part.note ? "A file is empty, unreadable or half merged." : part.note
-        const lead = part.result === 0 ? "The reviewer says yes." : part.result === 1 ? "The reviewer says no." : part.result === 9 ? "The reviewer isn't sure." : ""
+        const lead = part.result === 0 ? "The reviewer says yes." : part.result === 1 ? "The reviewer says no." : part.result === 9 ? "The reviewer couldn't tell." : ""
         return [lead, part.note].filter(text => text).join(" ") + where
     }
     spacing: 4
@@ -44,11 +56,11 @@ Column {
     Words { id: words }
     Copy { topPadding: 4; font.weight: Font.Medium; text: "Rules" }
     Repeater {
-        model: checks.rules.length
+        model: checks.listed.length
         Rectangle {
             id: rule
             required property int index
-            readonly property var entry: checks.rules[index] ?? ({ rule: 0, mode: 3, check: 0, judged: false, result: 2, parts: [] })
+            readonly property var entry: checks.listed[index] ?? ({ rule: 0, mode: 3, check: 0, judged: false, result: 2, parts: [] })
             readonly property bool listed: entry.check === 1 || entry.check === 4
             readonly property bool urgent: checks.open && (entry.result === 1 || entry.result === 9)
             objectName: "check" + entry.rule
@@ -79,7 +91,9 @@ Column {
                         readonly property bool answerable: checks.open && (rule.entry.judged || rule.entry.yours === true)
                         readonly property bool undecided: answerable && entry.result !== 0 && entry.result !== 1
                         width: lines.width
+                        Copy { objectName: "asks" + rule.entry.rule + "." + part.index; visible: part.undecided && rule.entry.judged && rule.listed; width: parent.width; font.pixelSize: 13; color: theme.quiet; text: "Does the work do this?" }
                         Copy { visible: rule.listed; width: parent.width; wrapMode: Text.WordWrap; text: part.entry.text }
+                        Image { objectName: "glimpse"; visible: checks.glimpse !== "" && checks.puzzled === rule.entry.rule + "." + part.index; width: Math.min(260, parent.width); height: visible ? 150 : 0; asynchronous: true; mipmap: true; fillMode: Image.PreserveAspectFit; horizontalAlignment: Image.AlignLeft; sourceSize.width: 640; source: visible ? "file://" + encodeURI(checks.glimpse) : ""; Accessible.role: Accessible.Graphic; Accessible.name: "The newest picture of this work" }
                         Copy { visible: part.entry.expected !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "You should see: " + part.entry.expected }
                         Flow {
                             width: parent.width
@@ -99,8 +113,8 @@ Column {
                             topPadding: 6
                             bottomPadding: 4
                             spacing: 8
-                            Chip { objectName: "yes" + rule.entry.rule + "." + part.index; height: 30; filled: true; enabled: !checks.busy; checked: part.entry.result === 0; text: rule.entry.check === 1 ? "I saw that" : "Yes, it's met"; onClicked: rule.entry.check === 1 ? checks.ticked(part.index, true) : checks.settled(rule.entry.rule, part.index, true) }
-                            Chip { objectName: "no" + rule.entry.rule + "." + part.index; height: 30; filled: true; enabled: !checks.busy; checked: part.entry.result === 1; text: rule.entry.check === 1 ? "I didn't" : "No, it isn't"; onClicked: rule.entry.check === 1 ? checks.ticked(part.index, false) : checks.settled(rule.entry.rule, part.index, false) }
+                            Chip { objectName: "yes" + rule.entry.rule + "." + part.index; height: 30; filled: true; enabled: !checks.busy; checked: part.entry.result === 0; text: rule.entry.check === 1 ? "I saw that" : "Yes"; onClicked: rule.entry.check === 1 ? checks.ticked(part.index, true) : checks.settled(rule.entry.rule, part.index, true) }
+                            Chip { objectName: "no" + rule.entry.rule + "." + part.index; height: 30; filled: true; enabled: !checks.busy; checked: part.entry.result === 1; text: rule.entry.check === 1 ? "I didn't" : "No"; onClicked: rule.entry.check === 1 ? checks.ticked(part.index, false) : checks.settled(rule.entry.rule, part.index, false) }
                         }
                     }
                 }
@@ -114,14 +128,15 @@ Column {
             }
         }
     }
+    Link { objectName: "metRules"; visible: checks.met.length > 0; text: checks.unfolded ? "Hide the met ones" : checks.met.length === checks.rules.length && checks.met.length > 1 ? "All " + checks.met.length + " met" : checks.met.length + " met"; onClicked: checks.unfolded = !checks.unfolded }
     Copy {
         objectName: "honest"
-        visible: checks.rules.some(entry => entry.judged)
+        visible: (checks.unfolded || !checks.job?.maker) && checks.rules.some(entry => entry.judged)
         width: parent.width
         topPadding: 2
         wrapMode: Text.WordWrap
         font.pixelSize: 13
         color: theme.quiet
-        text: checks.job?.maker ? (checks.job.apart ? checks.job.maker + " did the work and " + checks.job.critic + (checks.job.standing === "checking" ? " is checking it" : " checked it") + ". The reviewer" : "The reviewer is another " + checks.job.maker + " bot, so it's the same provider. It") + " reads the change but doesn't run it." : "The reviewer is pretend too, so this doesn't prove the work is good."
+        text: checks.job?.maker ? (checks.job.apart ? checks.job.maker + " did the work and " + checks.job.critic + (checks.job.standing === "checking" ? " is checking it" : " checked it") + ". The reviewer" : "The reviewer is another " + checks.job.maker + " bot, so it's the same provider. It") + " reads the change but doesn't run it." : "Pretend bots, so this proves nothing."
     }
 }

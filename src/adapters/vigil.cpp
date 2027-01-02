@@ -1,5 +1,6 @@
 #include "vigil.hpp"
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOMessage.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <dispatch/dispatch.h>
@@ -30,6 +31,8 @@ struct Vigil::Watch {
                 self->owed = ticket;
             }
             emit self->owner->warned();
+        } else if (message == kIOMessageSystemHasPoweredOn) {
+            emit self->owner->stirred();
         }
     }
 };
@@ -38,10 +41,19 @@ Vigil::Vigil() : watch(std::make_unique<Watch>()) {
     connect(
         this, &Vigil::warned, this,
         [this] {
+            dawn.stop();
             emit sleeping();
             watch->answer();
         },
         Qt::QueuedConnection);
+    dawn.setInterval(1000);
+    connect(&dawn, &QTimer::timeout, this, [this] {
+        if (CGDisplayIsAsleep(CGMainDisplayID()))
+            return;
+        dawn.stop();
+        emit woken();
+    });
+    connect(this, &Vigil::stirred, this, [this] { dawn.start(); }, Qt::QueuedConnection);
     watch->root = IORegisterForSystemPower(watch.get(), &watch->port, &Watch::heard, &watch->notifier);
     if (!watch->root)
         return;

@@ -25,7 +25,7 @@ QtObject {
         return count + " " + word + (count === 1 ? "" : "s")
     }
     function why(need: var): string {
-        return need.kind === "job" ? need.reason || (troubles[need.standing] ?? "") : need.kind === "pull" ? need.advice || "A pull request is waiting for your review." : need.kind === "plan" ? "Chief planned " + many(need.count, "job") + ". Nothing starts until you say so." : need.kind === "ready" ? many(need.count, "job") + " done and checked." : "Put together. Your project hasn't changed yet."
+        return need.kind === "job" ? need.reason || (troubles[need.standing] ?? "") : need.kind === "pull" ? need.advice || "Ready for your review." : need.kind === "plan" ? "Chief planned " + many(need.count, "job") + "." : need.kind === "ready" ? many(need.count, "job") + " done and checked." : "Ready to add to your project."
     }
     function doing(job: var): string {
         return ({ waiting: "waiting to start", paused: "paused", working: "a builder is on it" })[job.standing] ?? (job.stage === 1 ? "a tester is trying it" : "a reviewer is reading it")

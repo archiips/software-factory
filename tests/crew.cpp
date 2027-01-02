@@ -170,6 +170,34 @@ class CrewTest final : public Bench {
         QCOMPARE(standing(2), QString("paused"));
         QCOMPARE(standing(3), QString("done"));
     }
+    void wakingCarriesOn() {
+        open("600");
+        add("One", "Say one", "Ada", {"one.md"});
+        add("Two", "Say two", "Bo", {"two.md"});
+        crew->start();
+        QTRY_VERIFY(!job(1)["steps"].toStringList().isEmpty());
+        crew->pause(2);
+        crew->doze();
+        QCOMPARE(standing(1), QString("held"));
+        crew->wake();
+        QCOMPARE(trouble(), QString());
+        settle();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(standing(2), QString("paused"));
+        crew->wake();
+        QCOMPARE(crew->state()["running"], QVariant(0));
+    }
+    void wakingFinishesTheCheck() {
+        open("600");
+        add("One", "Say one", "Ada", {"one.md"});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(crew->state()["checking"].toInt(), 1, 20000);
+        crew->doze();
+        QCOMPARE(standing(1), QString("unchecked"));
+        crew->wake();
+        settle();
+        QCOMPARE(standing(1), QString("done"));
+    }
     void sleepCutsChecksAndPlansShort() {
         open("600");
         add("One", "Say one", "Ada", {"one.md"});

@@ -1,5 +1,7 @@
 #include <QGuiApplication>
 #include <QImage>
+#include <QPainter>
+#include <QPainterPath>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -8,6 +10,26 @@
 #include <QQuickWindow>
 #include <memory>
 #include <private/qrhi_p.h>
+
+namespace {
+QImage badge(const QImage &portrait, int shot) {
+    constexpr int side = 192;
+    constexpr int reach = 540;
+    constexpr QPoint heads[] = {{420, 250}, {420, 262}, {420, 262}, {440, 275}, {420, 262}, {420, 262}};
+    const QPoint corner = heads[shot] - QPoint(reach / 2, reach / 2);
+    QImage round(side, side, QImage::Format_ARGB32_Premultiplied);
+    round.fill(Qt::transparent);
+    QPainter painter(&round);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    QPainterPath circle;
+    circle.addEllipse(round.rect());
+    painter.setClipPath(circle);
+    const QImage head = portrait.copy(QRect(corner, QSize(reach, reach)))
+                            .scaled(round.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    painter.drawImage(0, 0, head);
+    return round;
+}
+} // namespace
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -63,6 +85,8 @@ int main(int argc, char *argv[]) {
         const QString name = shot == 6 ? "desk" : QString::number(shot);
         if (!picture.save(app.arguments()[2] + "/" + name + ".png"))
             qFatal("A picture could not be saved");
+        if (shot < 6 && !badge(picture, shot).save(app.arguments()[2] + "/face" + name + ".png"))
+            qFatal("A badge could not be saved");
     }
     window.setRenderTarget({});
     sheet.reset();

@@ -166,6 +166,15 @@ class ProjectsTest final : public Bench {
         QVERIFY(brief(task)->prompt.contains("print(total([1]))"));
         QVERIFY(!reviewTask({}, change).contains("elsewhere"));
         QVERIFY(!brief(reviewTask({}, change))->prompt.contains("were not changed, but"));
+        write(made.tree + "/shop.py", "from price import total\n\n# see old.py and leaky.py\n");
+        write(made.tree + "/token.txt", "total old.py\n");
+        QCOMPARE(spaces.commit(made, "More"), Refusal::none);
+        const auto later = spaces.added(made, *spaces.changed(made));
+        QStringList seen;
+        for (const auto &[file, text] : spaces.around(made, later, spaces.uses(made, later)))
+            seen.append(file);
+        seen.sort();
+        QCOMPARE(seen, (QStringList{"both.py", "old.py", "price.py", "shop.py"}));
     }
     void samplesAreNotOffered() {
         {
@@ -194,7 +203,7 @@ class ProjectsTest final : public Bench {
         add("Write hours", "Say when", "Ada", {"hours.md"}, {"It says when"});
         crew->start();
         settle();
-        QCOMPARE(standing(1), QString("warned"));
+        QCOMPARE(standing(1), QString("done"));
         QVERIFY(job(1)["folder"].toString().contains("/root/jobs/"));
         crew->combine();
         const auto merged = crew->state()["merged"].toMap();
@@ -277,7 +286,7 @@ class ProjectsTest final : public Bench {
         QCOMPARE(job(1)["revision"].toInt(), 2);
         crew->choose("shop");
         QCOMPARE(job(2)["revision"].toInt(), 1);
-        QCOMPARE(standing(2), QString("warned"));
+        QCOMPARE(standing(2), QString("done"));
         crew->combine();
         QCOMPARE(crew->state()["merged"].toMap()["jobs"].toList(), QVariantList{2});
     }
@@ -288,6 +297,12 @@ class ProjectsTest final : public Bench {
         begin("300");
         crew->choose("shop");
         QVERIFY(needs().isEmpty());
+        crew->choose("sample-practice");
+        crew->addPractice();
+        QVERIFY(!crew->state()["jobs"].toList().isEmpty());
+        QVERIFY(needs().isEmpty());
+        QVERIFY(inbox()["moving"].toList().isEmpty());
+        crew->choose("shop");
         add("Hours", "", "Ada", {"hours.md"});
         crew->start();
         crew->choose("cafe");

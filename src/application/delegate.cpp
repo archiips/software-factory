@@ -23,9 +23,11 @@ void Crew::talk(bool planning) {
         hitch = called(chief.maker) + " isn't answering. Check that it's installed and signed in.";
         return;
     }
-    const auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project),
-                                                  corrections(), plan->outcome, decided(project))
-                                       : updateTask(chief.facts);
+    auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project),
+                                            corrections(), plan->outcome, decided(project))
+                                 : updateTask(chief.facts);
+    if (planning)
+        equip(task, project, slot("clips"));
     chief.turn = ++turns;
     chief.errand = std::make_unique<Errand>(
         runtime(chief.maker), task, planning && !chief.maker.isEmpty() ? home(project) : QString());
@@ -40,6 +42,7 @@ std::optional<QStringList> Crew::begin(const QString &wish, const QStringList &l
     bool ok = false;
     const auto clean = tidyPaths(wanted, ok);
     hitch = wish.isEmpty() ? "Say what you want done first."
+            : digesting()  ? "Still reading your files. Try again in a moment."
             : ok           ? ""
                            : "Use file or folder names inside the project, like notes.";
     chief.planning = true;
@@ -119,6 +122,10 @@ void Crew::heard(int turn, bool ok) {
         chief.fix.clear();
         plan = made;
         ++plans;
+        if (reach(project) >= Reach::hands) {
+            keepPlan();
+            embark();
+        }
     } else if (hitch = errand->trouble(); hitch.isEmpty())
         hitch = "Chief couldn't turn that into jobs. Try saying it another way.";
     keepPlan();

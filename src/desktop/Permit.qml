@@ -28,7 +28,7 @@ Rectangle {
                 const what = card.testing && card.starting ? "run this project's tests and try it" : card.starting ? "start this project and try it" : card.testing ? "run this project's tests" : "install this project's packages"
                 return card.changed ? "Something changed. Still let the app " + what + "?" : "Let the app " + what + "?"
             } }
-        Copy { objectName: "permitWhy"; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: (card.shopping ? "Everything runs in a copy that can't open your other files. Only installing packages uses the internet." : "This runs in a copy, with no internet and no access to your other files.") + " The app asks again if this changes." }
+        Copy { objectName: "permitWhy"; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: (card.shopping ? "Runs in a copy. Only installing packages uses the internet." : "Runs in a copy, with no internet.") }
         Repeater {
             model: card.items.reduce((all, item, at) => all.concat(item.before ? [[card.labels[item.use] + ", before", item.before, "permitBefore" + at]] : [], [[card.labels[item.use] + (item.before ? ", now" : ""), item.text, "permitText" + at]]), [])
             Column {

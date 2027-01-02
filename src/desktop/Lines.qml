@@ -8,6 +8,7 @@ ScrollView {
     property int most: 1000
     property bool sends: false
     readonly property bool writing: area.activeFocus
+    signal pasting(event: KeyEvent)
     signal edited
     signal submitted
     function rewind(): void {
@@ -47,6 +48,10 @@ ScrollView {
         Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
         Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
         Keys.onPressed: event => {
+            if (event.matches(StandardKey.Paste))
+                box.pasting(event)
+            if (event.accepted)
+                return
             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (box.sends ? !(event.modifiers & Qt.ShiftModifier) : event.modifiers & Qt.ControlModifier)) {
                 box.submitted()
                 event.accepted = true

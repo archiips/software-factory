@@ -87,7 +87,7 @@ policy::Checks Rules::available(const QJsonObject &bindings) {
 Rules::Edit Rules::saved(const QString &project) const {
     const auto past = Store(home(project)).revisions(project);
     if (past.empty())
-        return {};
+        return guesses.contains(project) ? guesses.at(project) : Edit{};
     return {past.front().number, past.front().overrides.value_or(policy::Draft{}),
             unpack(past.front().bindings)};
 }
@@ -96,10 +96,16 @@ void Rules::open() {
     const auto found = std::ranges::find(all, current, &Project::id);
     if (found == all.end())
         return;
-    if (!edits.contains(current))
-        edits[current] = saved(current);
     conflict = false;
     candidates = found->folder.startsWith("sample:") ? std::vector<Candidate>{} : scout(found->folder);
+    guesses.erase(current);
+    if (candidates.size() == 1) {
+        const auto &only = candidates.front();
+        guesses[current].bindings["behavior"] =
+            QJsonObject{{"kind", only.kind}, {"target", only.target}, {"label", only.label}};
+    }
+    if (!edits.contains(current))
+        edits[current] = saved(current);
 }
 void Rules::select(QString project) {
     attempt([&] {

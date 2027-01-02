@@ -73,6 +73,8 @@ Order order(const Brief &brief, const Room &room) {
                   "--verbose",
                   "--json-schema",
                   compact(brief.shape)};
+    if (!brief.extras.isEmpty())
+        order.args << "--add-dir" << brief.extras;
     order.args << "--model" << (brief.model.isEmpty() ? QString("sonnet") : brief.model);
     if (!brief.effort.isEmpty())
         order.args << "--effort" << brief.effort;

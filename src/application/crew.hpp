@@ -11,6 +11,7 @@
 #include "vigil.hpp"
 #include "workspace.hpp"
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QTimer>
 #include <QVariantMap>
 #include <map>
@@ -25,6 +26,7 @@ struct Maker {
     std::function<QStringList()> places{};
 };
 bool safe(const QString &advice);
+enum class Reach { ask, checks, hands, full };
 class Crew final : public QObject {
     Q_OBJECT
     struct Run {
@@ -82,6 +84,14 @@ class Crew final : public QObject {
     QString project;
     std::vector<office::Project> sites;
     std::set<QString> flows;
+    struct Nap {
+        std::set<QString> flows;
+        std::set<int> runs;
+        std::set<int> reviews;
+        std::set<int> exams;
+        std::set<int> probes;
+    };
+    std::optional<Nap> nap;
     Workspaces spaces;
     QString folder;
     Runtime agent;
@@ -159,6 +169,22 @@ class Crew final : public QObject {
     std::map<int, std::vector<Command>> asks;
     Pantry pantry;
     QString proofs;
+    QString references;
+    struct Reading {
+        QString key;
+        QString name;
+        std::unique_ptr<QProcess> process;
+    };
+    std::map<QString, Reading> readings;
+    QString clipped;
+    QVariantMap found;
+    QJsonArray clips(const QString &key) const;
+    void read(const QString &id);
+    void sweep();
+    void unread(const QString &id);
+    bool digesting() const;
+    QVariantList pinned(const QString &key) const;
+    void equip(QJsonObject &task, const QString &where, const QString &key) const;
     std::map<int, std::vector<office::Finding>> findings;
     mutable std::map<std::pair<QString, int>, Rulebook> books;
     std::map<int, QStringList> logs;
@@ -204,6 +230,8 @@ class Crew final : public QObject {
     policy::Result outcome(const office::Work &, policy::Id) const;
     void judge(std::vector<office::Finding>);
     void examine(office::Work &);
+    QJsonObject inquiry(const office::Work &, const Space &, const std::vector<Question> &,
+                        const std::vector<Added> &change, const QJsonArray &tries) const;
     void reviewed(int id, int turn, bool ok);
     QString reviewer(const office::Work &) const;
     bool open(const office::Work &) const;
@@ -328,6 +356,9 @@ class Crew final : public QObject {
     bool earned() const;
     bool held() const;
     bool trusted() const;
+    Reach reach(const QString &where) const;
+    void broaden(office::Work &);
+    void embark();
     void doubt(const QString &where);
     void ailing(const QString &where);
     bool alone(const QString &link);
@@ -446,11 +477,16 @@ class Crew final : public QObject {
     void undo(int id);
     void renew(const QString &link);
     void trust(bool on);
+    void extend(int chosen);
     void hold(bool on);
     void greet();
     void send();
     void propose(const QString &goal, const QStringList &limits);
     void sketch(const QString &goal, const QStringList &limits);
+    void attach(const QStringList &files, bool brand = false);
+    void detach(const QString &id);
+    void describe(const QString &words);
+    void spot();
     static QVariantList bill(const std::vector<office::Note> &);
     void correct(const QString &meant);
     void decide(const QString &ask, const QString &answer);
@@ -467,10 +503,12 @@ class Crew final : public QObject {
     void ask();
     void halt();
     void doze();
+    void wake();
     static const QStringList &people();
   signals:
     void changed(QVariantMap state);
 };
+int fetch(const QString &file, const QString &folder);
 policy::Result inspect(const Space &, const QStringList &files);
 policy::Result whole(const Space &, const QStringList &files);
 }

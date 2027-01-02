@@ -135,9 +135,8 @@ bool Crew::weigh(Work &w) {
     review.questions = questions;
     review.change = spaces.added(*space, *files);
     review.again = true;
-    review.errand = std::make_unique<Errand>(
-        runtime(maker), reviewTask(questions, review.change, tries, spaces.uses(*space, review.change),
-                                   wishes(w), reminders(w), decided(w.project)));
+    review.errand =
+        std::make_unique<Errand>(runtime(maker), inquiry(w, *space, questions, review.change, tries));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
     return true;

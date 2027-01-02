@@ -146,6 +146,22 @@ class RulesTest final : public QObject {
         QVERIFY(rule(rules, Id::formal)["blocked"].toBool());
         QVERIFY(!rules.state()["savable"].toBool());
     }
+    void theOnlyTestCommandIsPicked() {
+        QTemporaryDir folder;
+        const auto root = folder.path();
+        write(root + "/package.json", R"({"scripts":{"test":"touch ran"}})");
+        const auto db = file();
+        Rules rules(db);
+        rules.add(QUrl::fromLocalFile(root));
+        QCOMPARE(rules.state()["runner"], QVariant("npm run test"));
+        QCOMPARE(rules.state()["revision"], QVariant(0));
+        QVERIFY(rules.state()["savable"].toBool() && !rules.state()["dirty"].toBool());
+        QVERIFY(!QFile::exists(root + "/ran"));
+        rules.save({});
+        QCOMPARE(rules.state()["revision"], QVariant(1));
+        QCOMPARE(rules.state()["runner"], QVariant("npm run test"));
+        QVERIFY(!rules.state()["readOnly"].toBool());
+    }
     void realFolder() {
         QTemporaryDir folder;
         const auto root = folder.path();

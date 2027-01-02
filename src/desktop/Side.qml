@@ -27,6 +27,7 @@ FocusScope {
             }
         return all
     }
+    readonly property var working: bots.filter(bot => bot.doing === "working")
     signal went(string view)
     signal opened(string project, int job)
     signal planned(string project)
@@ -40,6 +41,14 @@ FocusScope {
     width: folded ? 64 : 228
     Theme { id: theme }
     Words { id: speech }
+    component Face: Rectangle {
+        id: face
+        property int tone: 0
+        height: width
+        radius: width / 2
+        color: Qt.alpha(theme.shells[tone], theme.dark ? 0.3 : 0.24)
+        Image { anchors.fill: parent; mipmap: true; source: "art/studio/face" + face.tone + ".png" }
+    }
     component Entry: AbstractButton {
         id: entry
         property string drawing: ""
@@ -66,7 +75,7 @@ FocusScope {
             border.color: entry.visualFocus ? theme.focusRing : "transparent"
         }
         contentItem: Item {
-            Image { visible: entry.tone >= 0; x: 7; anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; mipmap: true; source: "art/studio/" + Math.max(0, entry.tone) + ".png"; sourceClipRect: Qt.rect(262, 42, 350, 350) }
+            Face { visible: entry.tone >= 0; x: 4; anchors.verticalCenter: parent.verticalCenter; width: 32; tone: Math.max(0, entry.tone) }
             Shape {
                 visible: entry.drawing !== ""
                 x: 10
@@ -94,7 +103,7 @@ FocusScope {
         }
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.line }
     }
-    Image { x: side.folded ? 15 : 18; y: 16; width: 34; height: 34; mipmap: true; source: "art/studio/5.png"; sourceClipRect: Qt.rect(232, 42, 396, 396) }
+    Face { x: side.folded ? 13 : 14; y: 14; width: 38; tone: 5 }
     Copy { visible: !side.folded; x: 60; y: 24; title: true; font.pixelSize: 17; text: "Software Factory" }
     Scroller {
         y: 66
@@ -125,10 +134,10 @@ FocusScope {
             }
             Entry { objectName: "every"; visible: side.places.length > side.shown.length; opacity: 0.7; text: "Show " + (side.places.length - side.shown.length) + " more"; drawing: "M5 8l5 5l5-5"; onClicked: side.every = true }
             Entry { id: enroll; objectName: "goEnroll"; text: "Add a project"; drawing: "M10 4v12 M4 10h12"; onClicked: side.enrolled() }
-            Label { visible: !side.folded && side.bots.length > 0; text: "Bots at work" }
+            Label { visible: !side.folded && side.working.length > 0; text: "Bots at work" }
             Item { visible: side.folded; width: 1; height: 14 }
             Repeater {
-                model: side.bots.slice(0, 7)
+                model: side.working.slice(0, 7)
                 Entry {
                     required property var modelData
                     required property int index
@@ -139,7 +148,7 @@ FocusScope {
                     onClicked: modelData.plan ? side.planned(modelData.project) : side.opened(modelData.project, modelData.job)
                 }
             }
-            Copy { visible: !side.folded && side.bots.length > 7; leftPadding: 42; topPadding: 6; font.pixelSize: 12; color: theme.quiet; text: (side.bots.length - 7) + " more working" }
+            Copy { visible: !side.folded && side.working.length > 7; leftPadding: 42; topPadding: 6; font.pixelSize: 12; color: theme.quiet; text: (side.working.length - 7) + " more working" }
         }
     }
     Column {

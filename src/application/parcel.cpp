@@ -92,8 +92,11 @@ void Crew::deliver(bool on) {
         return;
     trouble.clear();
     store.setting(slot("deliver"), on ? "yes" : "no");
-    if (!on)
+    if (!on) {
         doubt(project);
+        if (reach(project) == Reach::hands)
+            store.setting("reach:" + project, QString::number(int(Reach::checks)));
+    }
     if (delivering() && !merged.isEmpty() && merged.value("check").toInt() == int(Result::pass))
         return offer();
     publish();
@@ -136,7 +139,8 @@ QVariantMap Crew::github() const {
             {"sent", here},
             {"chosen", !choice.isEmpty()},
             {"deliver", choice == "yes"},
-            {"earned", choice == "yes" && store.setting("trust:" + project).isEmpty() && earned()},
+            {"earned",
+             choice == "yes" && store.setting("trust:" + project).isEmpty() && !trusted() && earned()},
             {"trusted", trusted()},
             {"held", held()},
             {"alone", told()},

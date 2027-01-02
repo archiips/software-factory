@@ -84,10 +84,10 @@ FocusScope {
             width: parent.width
             wrapMode: Text.WordWrap
             color: theme.quiet
-            text: page.chosen.length ? "This project's code is sent to " + page.both("company") + ". It uses your own " + page.both("name") + (page.chosen.length === 1 ? " account and counts toward its limits." : " accounts and counts toward their limits.") : page.before.length ? "Nobody can work here. Bots that are working now will pause." : "Pick one or both. You can change this whenever you like."
+            text: page.chosen.length ? "This project's code is sent to " + page.both("company") + " and uses your " + page.both("name") + " limits." : page.before.length ? "Bots here will pause." : "Pick one or both."
         }
-        Copy { visible: page.chosen.length > 1; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "One does the work and the other checks it. If one runs out, the other can take over." }
-        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Bots work in copies, with no internet. They can't open .env files or anything else on this Mac." }
+        Copy { visible: page.chosen.length > 1; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "One builds, the other checks." }
+        Copy { width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: "Bots work in a copy and can't open .env files." }
         Row {
             topPadding: 6
             spacing: 10

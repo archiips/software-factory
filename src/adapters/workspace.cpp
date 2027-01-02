@@ -11,6 +11,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStringDecoder>
 #include <QTcpServer>
 #include <map>
 #include <set>
@@ -339,6 +340,44 @@ std::vector<Use> Workspaces::uses(const Space &space, const std::vector<Added> &
             all.push_back(use);
             ++mine;
         }
+    }
+    return all;
+}
+std::vector<std::pair<QString, QString>> Workspaces::around(const Space &space,
+                                                            const std::vector<Added> &change,
+                                                            const std::vector<Use> &uses) const {
+    constexpr qsizetype largest = 40000;
+    qsizetype left = 120000;
+    std::vector<std::pair<QString, QString>> all;
+    const auto add = [&](const QString &name) {
+        const QFileInfo info(space.tree + "/" + name);
+        if (concealed(name) || !info.isFile() || info.isSymLink() || info.size() > qMin(largest, left) ||
+            std::ranges::find(all, name, &std::pair<QString, QString>::first) != all.end())
+            return;
+        QFile file(info.filePath());
+        if (!file.open(QIODevice::ReadOnly))
+            return;
+        const auto bytes = file.readAll();
+        QStringDecoder decoder(QStringDecoder::Utf8);
+        const QString text = decoder(bytes);
+        if (bytes.isEmpty() || bytes.contains('\0') || decoder.hasError() ||
+            !leaks(" " + QByteArray(bytes).replace("\n", "\n "), {}).isEmpty())
+            return;
+        left -= bytes.size();
+        all.emplace_back(name, text);
+    };
+    for (const auto &one : change)
+        if (!one.deleted && !one.partial)
+            add(one.file);
+    QString said;
+    for (const auto &[name, text] : all)
+        said += text;
+    for (const auto &use : uses)
+        add(use.file);
+    for (const auto &raw : git(space.tree, {"ls-files", "-z"}).text.split('\0')) {
+        const auto name = QString::fromUtf8(raw);
+        if (const auto last = name.section('/', -1); last.contains('.') && said.contains(last))
+            add(name);
     }
     return all;
 }

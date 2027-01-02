@@ -43,8 +43,9 @@ Item {
             compare(part("permitText0").text, "test:\n\t@echo Ran 3 tests in 0s")
             compare(part("permitBefore0"), null)
             verify(!part("forbid").visible)
+            part("checks").unfolded = true
             press("permit")
-            tryVerify(() => part("said2.0").text === "3 tests passed.", 60000)
+            tryVerify(() => part("said2.0")?.text === "3 tests passed.", 60000)
             verify(!part("permit").visible)
             verify(!part("output0").visible)
         }

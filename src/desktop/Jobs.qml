@@ -13,7 +13,7 @@ FocusScope {
     readonly property int outside: merged ? rows.filter(entry => !over(entry) && !merged.jobs.includes(entry.id)).length : 0
     property bool adding: false
     property bool sending: false
-    property bool delivering: false
+    property bool reaching: false
     property bool trusting: false
     readonly property var links: github.links ?? []
     readonly property string link: job?.link || links[0] || ""
@@ -43,6 +43,8 @@ FocusScope {
         wishing = 0
     }
     property bool hiring: false
+    property bool hired: false
+    readonly property var levels: ["Ask me", "Run checks", "Hands-off", "Full auto"]
     property bool tidying: false
     property string wanted: ""
     readonly property bool unstaffed: project.real && project.ruled && !project.maker && makers.length > 0
@@ -56,10 +58,11 @@ FocusScope {
         chosen = 0
         jobs.choose(id)
     }
+    property bool detailed: false
     readonly property var needy: rows.filter(job => needs(job))
     readonly property bool settled: rows.length > 0 && !rows.some(job => !over(job) && job.ending !== 2)
     readonly property var statuses: ({ checking: " is checking it", strayed: "Changed files it wasn't given", done: "Done and checked", warned: "Done, with a warning", asking: "Needs your answer", ticking: "Waiting for your checklist", permit: "Waiting to run its tests", broken: "Broke a rule", untested: "Done, tests not run", unchecked: "Done, but not checked", ruleless: "Its rules are missing" })
-    readonly property var reasons: ({ ruleless: "The rules it started with are gone, so nothing can prove it. Leave it out and add it again.", checking: "A bot that didn't do this work is reading the change.", done: "Every rule is met.", warned: "Everything required is met. There's a warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", permit: "The app needs your OK first.", broken: "Send it back to be fixed, or disagree below.", untested: "The app has no test command it can run here, so this doesn't count as finished.", unchecked: "Something still has to be proven. Look below." })
+    readonly property var reasons: ({ ruleless: "The rules it started with are gone, so nothing can prove it. Leave it out and add it again.", checking: "", done: "", warned: "See the warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", permit: "The app needs your OK first.", broken: "", untested: "There's no test command, so this doesn't count as finished.", unchecked: "Something still has to be proven. Look below." })
     function over(job: var): bool {
         return job.ending === 5 || job.ending === 6
     }
@@ -88,8 +91,8 @@ FocusScope {
             settle()
     }
     function settle(): void {
-        if (github.repo && !github.chosen)
-            delivering = true
+        if (project.picked === false && team.length > 0 || hired)
+            reaching = true
         else
             proceed()
     }
@@ -105,6 +108,11 @@ FocusScope {
         const order = rows.map(job => job.id)
         const after = needy.find(job => order.indexOf(job.id) > order.indexOf(page.job.id))
         chosen = (after ?? needy[0]).id
+    }
+    function named(all: var): string {
+        const titles = all.jobs.map(id => rows.find(job => job.id === id)?.title ?? "").filter(title => title)
+        const files = all.files.filter(file => !file.startsWith(".factory/")).length
+        return titles.slice(0, 3).join(", ") + (titles.length > 3 ? " and " + (titles.length - 3) + " more" : "") + ", " + many(files, "file") + " changed"
     }
     function few(files: var): string {
         return files.slice(0, 4).join(", ") + (files.length > 4 ? " and " + (files.length - 4) + " more" : "")
@@ -137,14 +145,14 @@ FocusScope {
     }
     function explain(job: var): string {
         if (job.phase === 0)
-            return job.hold === 2 ? "Both jobs use the same file, so they take turns." : job.hold === 1 ? "All three bots are busy. It starts when one is free." : page.state.flowing ? "It starts as soon as it can." : "Press Start when you're ready."
+            return job.hold === 2 ? "Both use the same file." : job.hold === 1 ? "" : page.state.flowing ? "" : "Press Start when you're ready."
         if (job.phase === 1)
-            return "Working in its own copy of the project. Your Mac stays awake until it's done."
+            return ""
         if (job.phase === 2)
             return (job.why ? job.why + " " : job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. " + (job.others?.length ? job.others[0].name + " can carry on from where it stopped." : job.welcome === false ? "Choose who works here to carry on." : "Continue, or hand it to someone else.")
         if (job.ending === 1)
-            return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : job.standing === "checking" && !job.reviewer ? job.tester ? "A bot that didn't do this work is trying to break it." : "The app is trying this exact work in a locked copy." : job.standing === "broken" && job.tried?.result === 1 ? "Send it back to be fixed, or say it's fine below." : job.standing === "broken" && !job.proof.some(rule => (rule.judged || rule.yours) && rule.result === 1) ? "Send it back to be fixed, or leave it out." : reasons[job.standing]
-        return job.ending === 7 ? page.mergeable && page.link === job.link ? "It's done and checked. Merge it here, or read it on GitHub first." : "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? undone(job) ? "This was merged, then taken out again." : page.reversal?.note ? "This work is in the project. " + page.reversal.note : "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : "The builder stopped and says it isn't finished. If the note sounds fine, have it checked."
+            return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : job.standing === "checking" && !job.reviewer ? job.tester ? "" : "" : job.standing === "broken" && job.tried?.result === 1 ? "Send it back to be fixed, or say it's fine below." : job.standing === "broken" && !job.proof.some(rule => (rule.judged || rule.yours) && rule.result === 1) ? "Send it back to be fixed, or leave it out." : reasons[job.standing]
+        return job.ending === 7 ? page.mergeable && page.link === job.link ? "Done and checked." : "Done and checked. Merge or close it on GitHub." : job.ending === 5 ? undone(job) ? "This was merged, then taken out again." : page.reversal?.note ?? "" : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : "The builder stopped and says it isn't finished. If the note sounds fine, have it checked."
     }
     function undone(job: var): bool {
         return (job.story ?? []).some(entry => entry.who === "You" && entry.event === "undid it")
@@ -186,10 +194,10 @@ FocusScope {
         anchors.fill: parent
         visible: !page.adding
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
-        Place { id: spot; x: 40; y: 136; fixed: page.beside; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.trusted && page.github.held ? (page.team.length > 1 ? " open" : " opens") + " pull requests. Merging is stopped in every project." : page.github.trusted ? (page.team.length > 1 ? " open" : " opens") + " pull requests, and the app merges safe ones." : page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
+        Place { id: spot; x: 40; y: 136; fixed: page.beside; project: page.project; projects: page.state.projects ?? []; about: !page.project.real ? "Pretend bots, free to try." : !page.project.maker ? "" : page.project.maker + (page.github.trusted && page.github.held ? ". Merging is stopped everywhere." : page.github.trusted ? ". Merges safe work." : ""); onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
         Link { id: hire; objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && page.makers.length > 0; enabled: !page.jobs.busy; text: page.project.maker ? "Change" : "Choose who works here"; Accessible.name: "Choose who works here"; onClicked: { page.wanted = ""; page.hiring = true } }
-        Link { id: deliver; objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
-        Link { id: halt; objectName: "halt"; x: deliver.x + deliver.width + 14; y: 138; visible: deliver.visible && page.github.trusted === true; text: page.github.held ? "Allow merging" : "Stop merging"; Accessible.name: page.github.held ? "Allow merging in every project" : "Stop merging in every project"; onClicked: page.jobs.hold(!page.github.held) }
+        Link { id: deliver; objectName: "reach"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && page.project.picked !== undefined; enabled: !page.jobs.busy; text: page.project.picked ? page.levels[page.project.reach] : "Choose a mode"; Accessible.name: "How much bots do by themselves, " + text; onClicked: { page.wanted = ""; page.reaching = true } }
+        Link { id: halt; objectName: "halt"; x: deliver.x + deliver.width + 14; y: 138; visible: hire.visible && page.github.trusted === true; text: page.github.held ? "Allow merging" : "Stop merging"; Accessible.name: page.github.held ? "Allow merging in every project" : "Stop merging in every project"; onClicked: page.jobs.hold(!page.github.held) }
         Link { objectName: "learnt"; x: halt.visible ? halt.x + halt.width + 14 : deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Remembered"; Accessible.name: "What the bots remember"; onClicked: page.recalling = true }
         Row {
             anchors.right: parent.right
@@ -269,14 +277,14 @@ FocusScope {
                     Image { required property int modelData; width: 120; height: 120; mipmap: true; source: "art/studio/" + modelData + ".png" }
                 }
             }
-            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; title: true; wrapMode: Text.WordWrap; text: page.state.people !== undefined ? page.project.ruled ? "Three bots, ready to work." : "Turn on " + page.project.name + "'s rules first." : page.state.trouble ?? "Opening" }
-            Copy { visible: page.state.people !== undefined; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: page.state.trouble || (!page.project.ruled ? "Rules decide what a bot has to prove before its work counts." : "Say what you want done. A bot does it, another bot checks it, and you decide what to keep.") }
+            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; title: true; wrapMode: Text.WordWrap; text: page.state.people !== undefined ? page.unstaffed ? "Who should work on " + page.project.name + "?" : page.project.ruled ? "Three bots, ready to work." : "Turn on " + page.project.name + "'s rules first." : page.state.trouble ?? "Opening" }
+            Copy { visible: page.state.people !== undefined; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.quiet; text: page.state.trouble || (!page.project.ruled ? "Rules say what bots must prove." : "One builds, one checks, you decide.") }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: page.state.people !== undefined
                 spacing: 10
                 Pill { objectName: "ruling"; visible: !page.project.ruled; primary: true; text: "Open its rules"; onClicked: page.rulesWanted(page.project.id) }
-                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: page.planned ? "See the plan" : "Add work"; onClicked: page.go("add") }
+                Pill { objectName: "first"; visible: page.project.ruled; primary: true; text: page.planned ? "See the plan" : page.unstaffed ? "Choose your bots" : "Add work"; onClicked: page.go("add") }
                 Pill { objectName: "try"; visible: !page.project.real; enabled: !page.jobs.busy; text: "Watch five practice jobs"; onClicked: page.practise() }
             }
             Link { objectName: "guideFirst"; anchors.horizontalCenter: parent.horizontalCenter; visible: page.guidable; enabled: !page.jobs.busy; text: "Teach the app to try this project"; Accessible.name: text; onClicked: page.jobs.introduce() }
@@ -312,13 +320,13 @@ FocusScope {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.StaticText
-                    text: page.github.merging ? "Merging it." : page.github.sending ? "Everything is done and checked. Opening a pull request." : together.trouble ? together.trouble :
+                    text: page.github.merging ? "Merging it." : page.github.sending ? "Opening a pull request." : together.trouble ? together.trouble :
                         together.clash.length ? "Two jobs changed " + page.few(together.clash) + " in different ways. Leave one out, then put the rest together." :
-                        page.merged && page.project.real && page.acceptable && page.proven ? "Done and checked: " + page.few(page.merged.files) + ". Your project hasn't changed yet." :
+                        page.merged && page.project.real && page.acceptable && page.proven ? "Ready to add: " + page.named(page.merged) + ". Your project hasn't changed yet." :
                         page.proving ? (page.request ? "The finished work needs your OK before it runs. Look at it below, then allow it." : "Everything is put together. Trying the finished work.") :
                         page.merged && page.merged.check === 0 && !page.proven ? "Put together, but it isn't proven yet. " + (page.merged.tried?.result === 1 ? page.merged.tried.note : page.merged.tests?.note ?? "") + " Send a job back, or leave one out." :
                         page.merged ? (page.merged.check === 0 ? "Put together and checked: " : "Put together, but the check failed: ") + page.few(page.merged.files) + ". Based on commit " + page.merged.base + "." + (page.outside ? " " + page.outside + (page.outside === 1 ? " job isn't" : " jobs aren't") + " included." : "") + (!page.acceptable ? " These bots are pretend, so it stays out of your project." : " Your project hasn't changed yet.") :
-                        together.tally || (page.settled ? page.project.real ? "All done. Add more work whenever you like." : "All done. Add more work, or run the practice jobs again." : "Nothing needs you right now.")
+                        together.tally || (page.settled ? page.project.real ? "All done." : "All done." : "Nothing needs you right now.")
                 }
                 Copy { objectName: "advice"; visible: text !== "" && page.link !== "" && !page.github.sending && !page.github.merging; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; text: page.github.advice?.[page.link] ?? "" }
                 Flow {
@@ -382,7 +390,7 @@ FocusScope {
                             Copy { objectName: "status"; width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: page.job ? page.status(page.job) : "" }
                         }
                     }
-                    Copy { objectName: "reason"; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; bottomPadding: 6; text: page.job ? page.explain(page.job) : "" }
+                    Copy { objectName: "reason"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: theme.quiet; bottomPadding: 6; text: page.job ? page.explain(page.job) : "" }
                     Copy { id: summary; objectName: "note"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; bottomPadding: 6; text: page.job && (page.job.ending === 1 || page.job.ending === 2) ? page.note(page.job) : "" }
                     Permit {
                         objectName: "permitCard"
@@ -414,8 +422,9 @@ FocusScope {
                         onDoubted: page.rulesWanted(page.project.id)
                         onTicked: (step, worked) => page.jobs.tick(page.job.id, step, worked)
                     }
+                    Link { objectName: "details"; visible: page.job !== null; text: page.detailed ? "Hide details" : "Details"; onClicked: page.detailed = !page.detailed }
                     Repeater {
-                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Used", page.bill(page.job?.used ?? [])], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
+                        model: !page.detailed ? [] : [["Task", page.job?.goal || "None written"], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Used", page.bill(page.job?.used ?? [])], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
                         Item {
                             id: fact
                             required property var modelData
@@ -425,9 +434,9 @@ FocusScope {
                             Copy { id: value; x: 80; width: parent.width - 80; wrapMode: Text.Wrap; text: fact.modelData[1] }
                         }
                     }
-                    Copy { topPadding: 8; font.weight: Font.Medium; text: "What happened" }
+                    Copy { visible: page.detailed; topPadding: 8; font.weight: Font.Medium; text: "What happened" }
                     Repeater {
-                        model: page.job?.story.length ?? 0
+                        model: page.detailed ? page.job?.story.length ?? 0 : 0
                         Copy {
                             required property int index
                             width: words.width
@@ -481,7 +490,7 @@ FocusScope {
                 Pill { objectName: "redo"; height: 36; visible: page.job?.ending === 1 && page.job.standing !== "checking" && page.job.proof.some(rule => rule.parts.some(part => part.result === 1 || rule.check === 2 && part.result === 2 && part.note !== "")) || page.job?.ending === 1 && page.job.standing !== "checking" && page.job.tried?.result === 1; enabled: !page.jobs.busy; primary: page.job?.standing === "broken"; text: "Send back"; onClicked: page.jobs.redo(page.job.id) }
                 Pill { objectName: "trust"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; primary: true; text: "Have it checked"; onClicked: page.jobs.check(page.job.id) }
                 Pill { objectName: "retry"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; text: "Try again"; onClicked: page.jobs.redo(page.job.id) }
-                Pill { objectName: "recheck"; height: 36; visible: page.job?.standing === "unchecked"; enabled: !page.jobs.busy; primary: true; text: "Check again"; onClicked: page.jobs.check(page.job.id) }
+                Pill { objectName: "recheck"; height: 36; visible: ["unchecked", "asking"].includes(page.job?.standing ?? ""); enabled: !page.jobs.busy; primary: page.job?.standing === "unchecked"; text: "Check again"; onClicked: page.jobs.check(page.job.id) }
                 Pill {
                     objectName: "handOver"
                     height: 36
@@ -560,6 +569,7 @@ FocusScope {
                 if (!ids.length)
                     return
                 page.wanted = step
+                page.hired = page.project.picked === false
                 page.settle()
             }
         }
@@ -587,14 +597,18 @@ FocusScope {
     Sheet {
         id: route
         anchors.fill: parent
-        shown: page.delivering
-        onDismissed: { page.delivering = false; page.wanted = ""; list.forceActiveFocus() }
-        source: Deliver {
+        shown: page.reaching
+        onDismissed: { page.reaching = false; page.hired = false; page.wanted = ""; list.forceActiveFocus() }
+        source: Reach {
             project: page.project.name
-            repo: page.github.repo ?? ""
-            onChosen: on => {
-                page.jobs.deliver(on)
-                page.delivering = false
+            repo: !!page.github.repo
+            settled: page.project.picked === true
+            reach: page.project.reach ?? 0
+            onClosed: route.dismissed()
+            onChosen: reach => {
+                page.jobs.extend(reach)
+                page.reaching = false
+                page.hired = false
                 page.proceed()
             }
         }

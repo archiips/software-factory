@@ -78,6 +78,11 @@ elif task.get('ask') == 'test':
     turn = len(open(here + '/asks').readlines())
     if os.path.exists(here + '/say-%d' % turn):
         say(type='tries', **json.load(open(here + '/say-%d' % turn)))
+elif task.get('ask') == 'models':
+    say(type='model', id='one', name='One', about='', efforts=['low'])
+elif task.get('ask') == 'plan':
+    say(type='plan', outcome='', bounds='', questions=[], jobs=[dict(title='Improve', goal='Improve it',
+        owner='Ada', paths=['code.txt'], expects=[], bug=False, model='one', effort='low', why='')])
 elif 'ask' not in task:
     open(here + '/tasks', 'a').write(json.dumps(task) + '\n')
     say(type='ready')
@@ -1269,6 +1274,93 @@ else:
         QCOMPARE(merged()["tried"].toMap()["items"].toList().size(), 2);
         QVERIFY(crew->accept());
         QVERIFY(read(shop + "/.factory/features/read-the-count.md").contains("- see \"1 finished\""));
+    }
+    void runningChecksWithoutAsking() {
+        put("check.sh", "echo 'Ran 1 test in 0s'\n");
+        save();
+        begin();
+        QCOMPARE(crew->state()["project"].toMap()["reach"].toInt(), 0);
+        work();
+        QCOMPARE(standing(1), QString("permit"));
+        crew->extend(1);
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        bot("echo \"echo 'Ran 2 tests in 0s'\" > check.sh\n");
+        add("Two", "More tests", "Bo", {"check.sh"});
+        crew->start();
+        settle();
+        rest();
+        QVERIFY(request().isEmpty());
+        QCOMPARE(standing(2), QString("done"));
+        begin();
+        QCOMPARE(crew->state()["project"].toMap()["reach"].toInt(), 1);
+        crew->forbid();
+        QCOMPARE(crew->state()["project"].toMap()["reach"].toInt(), 0);
+        crew->check(1);
+        QCOMPARE(standing(1), QString("permit"));
+        crew->extend(4);
+        crew->extend(-1);
+        QCOMPARE(crew->state()["project"].toMap()["reach"].toInt(), 0);
+    }
+    void filesOutsideThePlan_data() {
+        QTest::addColumn<int>("reach");
+        QTest::addColumn<QStringList>("limits");
+        QTest::addColumn<QString>("also");
+        QTest::addColumn<bool>("asks");
+        QTest::newRow("asks first") << 1 << QStringList{} << "more.txt" << true;
+        QTest::newRow("allowed") << 2 << QStringList{} << "more.txt" << false;
+        QTest::newRow("full auto") << 3 << QStringList{} << "more.txt" << false;
+        QTest::newRow("your limits hold") << 3 << QStringList{"code.txt"} << "more.txt" << true;
+        QTest::newRow("keys always ask") << 3 << QStringList{} << ".env" << true;
+    }
+    void filesOutsideThePlan() {
+        QFETCH(int, reach);
+        QFETCH(QStringList, limits);
+        QFETCH(QString, also);
+        QFETCH(bool, asks);
+        begin();
+        crew->extend(reach);
+        bot("echo x > code.txt; echo y > " + also.toUtf8() + "\n");
+        QTRY_VERIFY(!crew->state()["models"].toList().isEmpty());
+        crew->propose("Improve it", limits);
+        QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());
+        if (crew->state()["jobs"].toList().isEmpty())
+            crew->approve(crew->state()["plan"].toMap()["jobs"].toList(), limits, true);
+        QTRY_VERIFY(!crew->state()["jobs"].toList().isEmpty());
+        settle();
+        rest();
+        QCOMPARE(standing(1) == "strayed", asks);
+    }
+    void sleepNeverLeavesTheAnswerToYou_data() {
+        QTest::addColumn<QString>("during");
+        QTest::newRow("the tests") << "testing";
+        QTest::newRow("the tester") << "tester";
+    }
+    void sleepNeverLeavesTheAnswerToYou() {
+        QFETCH(QString, during);
+        if (!browsing())
+            QSKIP("No browser");
+        website();
+        bot("echo good Hello there > code.txt\n");
+        write(dir->filePath("first"), "unsure");
+        write(dir->filePath("second"), "met");
+        for (const int turn : {1, 2, 3, 4})
+            answers(turn, "{'tries':[{'title':'Read it','about':'It greets','steps':['open /','see "
+                          "|there|']}]}");
+        begin();
+        add("Improve", "Improve it", "Ada", {"code.txt"}, {"It greets"});
+        crew->start();
+        settle();
+        crew->permit({request(0)["text"].toString(), request(1)["text"].toString()});
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)[during].toBool() || !job(1)["tester"].toString().isEmpty(),
+                                 60000);
+        crew->doze();
+        QCOMPARE(crew->state()["checking"].toInt(), 0);
+        crew->wake();
+        rest();
+        rest();
+        QCOMPARE(standing(1), QString("done"));
+        QCOMPARE(by("Read it")["result"].toInt(), int(Result::pass));
     }
     void theReviewerReadsWhatWasTried_data() {
         QTest::addColumn<QByteArray>("second");

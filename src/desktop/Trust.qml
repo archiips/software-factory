@@ -17,7 +17,7 @@ FocusScope {
         spacing: 14
         Copy { title: true; font.pixelSize: 26; width: parent.width; wrapMode: Text.WordWrap; text: "Let the app merge safe work on " + page.project + "?" }
         Repeater {
-            model: ["You merged the last five pull requests as they were.", page.honest, "The app still waits for you on sign-in, payments, stored data, packages, and anything it isn't sure about.", "If merging puts this project online, that will happen by itself too.", "You can undo a merge, or stop all merging at any time."]
+            model: [page.honest, "It still asks about sign-in, payments, data, packages and anything unsure.", "If merging puts this project online, that happens by itself too.", "You can undo a merge or stop any time."]
             Copy { required property string modelData; visible: modelData !== ""; width: body.width; wrapMode: Text.WordWrap; color: theme.quiet; text: modelData }
         }
         Row {

@@ -2,6 +2,7 @@
 #include "fence.hpp"
 #include "review.hpp"
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
@@ -61,6 +62,47 @@ bool deliver(Role role, const QJsonObject &answer) {
     say({{"type", "done"}, {"ok", true}});
     return true;
 }
+bool unpack(QJsonObject &task, const QString &folder) {
+    QStringList pictures;
+    QStringList more;
+    int count = 0;
+    const auto copied = [&](const QJsonArray &all) {
+        QJsonArray made;
+        for (const auto &value : all) {
+            auto one = value.toObject();
+            const auto from = one.take("folder").toString();
+            const auto to = folder + "/" + QString::number(++count);
+            if (!QDir().mkpath(to))
+                return QJsonArray{};
+            QJsonArray files;
+            bool first = true;
+            for (const auto &name : one["files"].toArray()) {
+                const auto place = to + "/" + QFileInfo(name.toString()).fileName();
+                if (!QFile::copy(from + "/" + name.toString(), place))
+                    continue;
+                files.append(place);
+                if (place.endsWith(".png"))
+                    (std::exchange(first, false) ? pictures : more).append(place);
+            }
+            one["files"] = files;
+            if (!files.isEmpty())
+                made.append(one);
+        }
+        return made;
+    };
+    const auto wanted = task["references"].toArray().size();
+    if (wanted)
+        task["references"] = copied(task["references"].toArray());
+    if (auto brand = task["brand"].toObject(); !brand.isEmpty()) {
+        brand["files"] = copied(brand["files"].toArray());
+        task["brand"] = brand;
+    }
+    if (count) {
+        task["extras"] = folder;
+        task["pictures"] = QJsonArray::fromStringList((pictures + more).mid(0, 12));
+    }
+    return task["references"].toArray().size() == wanted;
+}
 }
 QString explain(const Hand &hand, Trouble trouble, const QString &resets) {
     switch (trouble) {
@@ -104,7 +146,7 @@ int serve(const Hand &hand, const QString &binary) {
     std::string line;
     if (!std::getline(std::cin, line))
         return 1;
-    const auto task = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
+    auto task = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
     if (task["ask"].toString() == "models") {
         const auto models = hand.models(binary);
         for (const auto &model : models)
@@ -122,9 +164,17 @@ int serve(const Hand &hand, const QString &binary) {
         say({{"type", "done"}, {"ok", held}});
         return 0;
     }
-    const auto asked = brief(task);
     QTemporaryDir spare("/private/tmp/sf-XXXXXX");
-    if (!asked || !spare.isValid())
+    if (!spare.isValid())
+        return 1;
+    if (!unpack(task, spare.path() + "/tmp/references")) {
+        say({{"type", "trouble"},
+             {"kind", "other"},
+             {"text", "One of your reference files couldn't be read. Add it again."}});
+        return 1;
+    }
+    const auto asked = brief(task);
+    if (!asked)
         return 1;
     const Room room{QDir::currentPath(), spare.path(), spare.filePath("shape.json")};
     QFile form(room.form);

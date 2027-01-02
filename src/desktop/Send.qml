@@ -19,7 +19,7 @@ FocusScope {
         spacing: 14
         Copy { title: true; font.pixelSize: 26; width: parent.width; wrapMode: Text.WordWrap; text: page.adding ? "Open a pull request?" : "Send it to GitHub?" }
         Repeater {
-            model: ["Everything GitHub doesn't have yet, " + page.files + (page.files === 1 ? " file" : " files") + ", goes to a new branch on " + page.repo + ".", "A pull request opens that says what changed and who checked it. " + (page.adding ? "Your main branch and the files on this Mac stay the same until you merge." : "Your main branch there stays the same until you merge."), "The app looks for passwords and keys first, and stops if it finds one."]
+            model: [page.files + (page.files === 1 ? " file goes" : " files go") + " to a new branch on " + page.repo + ".", "Nothing in your main branch changes until you merge.", "It stops if it finds a password or key."]
             Copy { required property string modelData; width: body.width; wrapMode: Text.WordWrap; color: theme.quiet; text: modelData }
         }
         Row {

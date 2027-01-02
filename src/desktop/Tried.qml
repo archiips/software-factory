@@ -19,7 +19,7 @@ Column {
     Theme { id: theme }
     Copy { topPadding: 4; font.weight: Font.Medium; text: "Tried like a user" }
     Copy { objectName: "triedNote"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: tried.seen.result === 0 ? "" : tried.seen.note ?? "" }
-    Copy { objectName: "unknown"; visible: tried.unknown; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Nobody has tried this yet. The app doesn't know how to start this project." }
+    Copy { objectName: "unknown"; visible: tried.unknown; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: "Not tried. The app can't start this project yet." }
     Copy { objectName: "triedGap"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.attention; text: tried.seen.gap ?? "" }
     Repeater {
         model: tried.items.length

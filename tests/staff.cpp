@@ -256,6 +256,95 @@ class StaffTest final : public Bench {
         crew->dismiss();
         QVERIFY(plan()["jobs"].toList().isEmpty());
     }
+    void referencesReachTheBots_data() {
+        QTest::addColumn<QString>("who");
+        QTest::newRow("codex") << "codex";
+        QTest::newRow("claude") << "claude";
+    }
+    void referencesReachTheBots() {
+        QFETCH(const QString, who);
+        begin();
+        crew->hire({who});
+        const auto clips = [&] { return crew->state()["clips"].toList(); };
+        const auto settled = [&] {
+            return std::ranges::none_of(clips(),
+                                        [](const auto &one) { return one.toMap()["busy"].toBool(); });
+        };
+        const auto picture = dir->filePath("look here.png");
+        write(picture, QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42"
+                                              "mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+        write(dir->filePath("words.md"), "Make it cheerful\n");
+        write(dir->filePath(".env"), "PASSWORD=hunter22\n");
+        crew->attach({picture, dir->filePath("words.md"), dir->filePath(".env")});
+        crew->propose("list the hours", {});
+        QVERIFY(crew->state()["plan"].toMap()["trouble"].toString().contains("Still reading"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QCOMPARE(clips().size(), 2);
+        QVERIFY(crew->state()["clipped"].toString().contains("passwords"));
+        crew->describe("Warm and short");
+        begin();
+        QCOMPARE(clips().size(), 2);
+        const auto sent = [&] {
+            const auto asked = read(dir->filePath("asked"));
+            const auto calls = read(dir->filePath("calls")).trimmed().split('\n').last();
+            return asked.contains("look here.png") && asked.contains("words.txt") &&
+                   asked.contains("Warm and short") && !asked.contains("hunter22") &&
+                   !asked.contains(dir->path().toUtf8() + "/root/references") &&
+                   calls.contains(who == "codex" ? "picture.png" : "/tmp/references");
+        };
+        crew->propose("list the hours", {});
+        QTRY_VERIFY_WITH_TIMEOUT(!crew->state()["plan"].toMap()["thinking"].toBool(), 30000);
+        QVERIFY2(sent(), read(dir->filePath("asked")));
+        QFile::remove(dir->filePath("asked"));
+        crew->approve(crew->state()["plan"].toMap()["jobs"].toList(), {}, true);
+        QVERIFY(clips().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["phase"].toInt() == int(Phase::ended), 30000);
+        QCOMPARE(
+            QDir(dir->filePath("root/references")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(),
+            2);
+        QCOMPARE(read(shop + "/README.md"), QByteArray("Mine\n"));
+    }
+    void findsTheBrandInTheProject() {
+        begin();
+        write(shop + "/logo.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>");
+        write(shop + "/site.css", ":root { --main: #E0457B; --page: #fff; --again: #e0457b; }");
+        crew->spot();
+        const auto found = crew->state()["brand"].toMap()["found"].toMap();
+        QCOMPARE(found["files"].toStringList().size(), 1);
+        QCOMPARE(found["colors"].toList().size(), 2);
+        crew->attach(found["files"].toStringList(), true);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            crew->state()["brand"].toMap()["files"].toList().value(0).toMap()["kind"].toString(),
+            QString("picture"), 30000);
+        QVERIFY(crew->state()["clips"].toList().isEmpty());
+        const auto references = QDir(dir->filePath("root/references"));
+        crew->attach(found["files"].toStringList());
+        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["clips"].toList().value(0).toMap().contains("kind"),
+                                 30000);
+        QCOMPARE(references.entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 2);
+        crew->detach(crew->state()["clips"].toList().value(0).toMap()["id"].toString());
+        QVERIFY(crew->state()["clips"].toList().isEmpty());
+        QCOMPARE(references.entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 1);
+        QVERIFY2(crew->leave("shop"), qPrintable(crew->state()["trouble"].toString()));
+        QVERIFY(references.isEmpty());
+    }
+    void plansStartByThemselvesOnlyWhenTold() {
+        begin();
+        crew->hire({"codex"});
+        const auto plan = [&] { return crew->state()["plan"].toMap(); };
+        const auto settled = [&] { return !plan()["thinking"].toBool(); };
+        crew->extend(1);
+        crew->propose("list the hours", {});
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QVERIFY(!plan()["jobs"].toList().isEmpty());
+        QVERIFY(crew->state()["jobs"].toList().isEmpty());
+        crew->extend(2);
+        QVERIFY(plan()["jobs"].toList().isEmpty());
+        const auto before = crew->state()["jobs"].toList().size();
+        QVERIFY(before > 0);
+        crew->propose("list the prices", {});
+        QTRY_VERIFY_WITH_TIMEOUT(crew->state()["jobs"].toList().size() > before, 30000);
+    }
     void showsWhatAJobUsed() {
         begin();
         crew->hire({"codex", "claude"});

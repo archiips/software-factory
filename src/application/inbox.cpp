@@ -59,12 +59,10 @@ QVariantMap Crew::inbox() const {
     QVariantList moving;
     std::vector<std::pair<qint64, QVariantMap>> landed;
     for (const auto &site : sites) {
-        const bool pretend = practising(site.id);
-        if (pretend && site.id != project)
+        if (practising(site.id))
             continue;
         const auto saved = [&](const QString &name) {
-            return QJsonDocument::fromJson(store.setting(pretend ? name : name + ":" + site.id).toUtf8())
-                .object();
+            return QJsonDocument::fromJson(store.setting(name + ":" + site.id).toUtf8()).object();
         };
         const auto need = [&](Rank rank, const QString &kind, const QString &title, QVariantMap more) {
             more.insert({{"kind", kind}, {"title", title}, {"project", site.id}, {"place", site.name}});

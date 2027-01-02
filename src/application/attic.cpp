@@ -119,6 +119,8 @@ bool Crew::leave(const QString &where) {
     for (const auto &w : works)
         if (w.project == where)
             QDir(album(w.id)).removeRecursively();
+    while (!readings.empty())
+        unread(readings.begin()->first);
     courier.reset();
     store.forget(where);
     if (office)
@@ -134,6 +136,7 @@ bool Crew::leave(const QString &where) {
     survey();
     browsing = false;
     attic.clear();
+    sweep();
     store.setting("project", project);
     settleIn();
     publish();

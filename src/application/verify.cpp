@@ -158,6 +158,7 @@ void Crew::examine(Work &w) {
     if (files) {
         w.fingerprint = spaces.fingerprint(*space);
         notice(w, *files);
+        broaden(w);
     }
     store.save(w);
     const auto &rules = book(w).profile;
@@ -199,11 +200,21 @@ void Crew::examine(Work &w) {
     review.clock.start();
     review.questions = questions;
     review.change = change;
-    review.errand = std::make_unique<Errand>(
-        runtime(review.maker), reviewTask(questions, change, {}, spaces.uses(*space, change), wishes(w),
-                                          reminders(w), decided(w.project)));
+    review.errand =
+        std::make_unique<Errand>(runtime(review.maker), inquiry(w, *space, questions, change, {}));
     connect(review.errand.get(), &Errand::finished, this,
             [this, id = w.id, turn = review.turn](bool ok) { reviewed(id, turn, ok); });
+}
+QJsonObject Crew::inquiry(const Work &w, const Space &space, const std::vector<Question> &questions,
+                          const std::vector<Added> &change, const QJsonArray &tries) const {
+    const auto uses = spaces.uses(space, change);
+    auto task = reviewTask(questions, change, tries, uses, wishes(w), reminders(w), decided(w.project));
+    QJsonArray around;
+    for (const auto &[file, text] : spaces.around(space, change, uses))
+        around.append(QJsonObject{{"file", file}, {"text", text}});
+    if (!around.isEmpty())
+        task["around"] = around;
+    return task;
 }
 void Crew::reviewed(int id, int turn, bool ok) {
     const auto found = reviews.find(id);
@@ -366,11 +377,19 @@ QString Crew::standing(const Work &w) const {
                : w.ending == Ending::dropped  ? "left out"
                                               : "failed";
     if (examining(w.id))
-        return "checking";
+        return asks.contains(w.id) ? "permit" : "checking";
     if (strays.contains(w.id))
         return "strayed";
     if (ready(w))
-        return verdict(w).warning ? "warned" : "done";
+        return std::ranges::any_of(policy::checked(book(w).profile, scope(w)),
+                                   [&](Id id) {
+                                       const auto result = outcome(w, id);
+                                       return book(w).profile[static_cast<size_t>(id)].mode ==
+                                                  Mode::warn &&
+                                              result != Result::pass && result != Result::unsupported;
+                                   })
+                   ? "warned"
+                   : "done";
     if (tripped(w))
         return "broken";
     if (book(w).lost)

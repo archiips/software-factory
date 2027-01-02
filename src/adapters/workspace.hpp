@@ -90,6 +90,8 @@ class Workspaces {
     std::optional<QStringList> changed(const Space &) const;
     std::vector<Added> added(const Space &, const QStringList &files) const;
     std::vector<Use> uses(const Space &, const std::vector<Added> &change) const;
+    std::vector<std::pair<QString, QString>> around(const Space &, const std::vector<Added> &change,
+                                                    const std::vector<Use> &) const;
     QString fingerprint(const Space &) const;
     Refusal release(const Space &) const;
     Refusal commit(const Space &, const QString &message) const;

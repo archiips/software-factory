@@ -1,5 +1,6 @@
 #pragma once
 #include "crew.hpp"
+#include <QTemporaryDir>
 #include <QThread>
 #include <QUrl>
 #include <functional>
@@ -20,6 +21,7 @@ class Jobs final : public QObject {
     std::vector<Maker> makers;
     Post post;
     bool opened = false;
+    QTemporaryDir tray;
     void ask(std::function<void(Crew &)>);
 
   public:
@@ -64,17 +66,22 @@ class Jobs final : public QObject {
     Q_INVOKABLE void forbid();
     Q_INVOKABLE void combine();
     Q_INVOKABLE void accept();
-    Q_INVOKABLE void deliver(bool on);
     Q_INVOKABLE void offer();
     Q_INVOKABLE void merge(const QString &link);
     Q_INVOKABLE void undo(int id);
     Q_INVOKABLE void renew(const QString &link);
     Q_INVOKABLE void trust(bool on);
+    Q_INVOKABLE void extend(int chosen);
     Q_INVOKABLE void hold(bool on);
     Q_INVOKABLE void greet();
     Q_INVOKABLE void send();
     Q_INVOKABLE void propose(QString goal, QStringList limits);
     Q_INVOKABLE void sketch(QString goal, QStringList limits);
+    Q_INVOKABLE void attach(QList<QUrl> files, bool brand = false);
+    Q_INVOKABLE bool paste();
+    Q_INVOKABLE void spot();
+    Q_INVOKABLE void detach(QString id);
+    Q_INVOKABLE void describe(QString words);
     Q_INVOKABLE void correct(QString meant);
     Q_INVOKABLE void decide(QString question, QString answer);
     Q_INVOKABLE void recast();
