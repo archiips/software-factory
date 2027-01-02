@@ -31,6 +31,24 @@ struct Use {
     QString text;
     bool operator==(const Use &) const = default;
 };
+struct Line {
+    char kind = ' ';
+    int was = 0;
+    int now = 0;
+    QString text;
+    bool operator==(const Line &) const = default;
+};
+struct Page {
+    QString file;
+    bool made = false;
+    bool gone = false;
+    bool guarded = false;
+    bool unreadable = false;
+    bool cut = false;
+    int added = 0;
+    int removed = 0;
+    std::vector<Line> lines{};
+};
 QString defines(const QString &line);
 struct Copy {
     QString id;
@@ -96,6 +114,7 @@ class Workspaces {
     std::optional<std::vector<Copy>> copies(const QString &source,
                                             const std::function<bool(QString)> &wanted) const;
     Refusal purge(const QString &source, const Copy &) const;
+    std::optional<std::vector<Page>> pages(const QString &folder, const QString &range) const;
     static bool peek(const QString &source, const QString &target);
     static bool sample(const QString &folder, const QString &file, const QByteArray &text);
 };

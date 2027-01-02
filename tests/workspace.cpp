@@ -39,6 +39,48 @@ class WorkspaceTest final : public QObject {
         git(repo, {"add", "."});
         git(repo, {"commit", "-q", "-m", "first"});
     }
+    void changesAreReadLineByLine() {
+        write(repo + "/shared.txt", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n");
+        write(repo + "/old.txt", "bye\n");
+        git(repo, {"add", "."});
+        git(repo, {"commit", "-q", "-m", "more"});
+        const Workspaces all(root());
+        Space one;
+        QCOMPARE(all.prepare(repo, "one", one), Refusal::none);
+        write(one.tree + "/shared.txt", "a\nB\nc\nd\ne\nf\ng\nh\ni\nJ\n");
+        QVERIFY(QFile::remove(one.tree + "/old.txt"));
+        write(one.tree + "/new file.txt", "x\ny\n");
+        write(one.tree + "/logo.png", QByteArray("\x89PNG\0\xff", 6));
+        write(one.tree + "/keys.js", "const k = 'sk-ant-api03-" + QByteArray(90, 'a') + "'\n");
+        write(one.tree + "/empty.txt", "");
+        const auto pages = all.pages(one.tree, one.base);
+        QVERIFY(pages);
+        QStringList names;
+        for (const auto &page : *pages)
+            names.append(page.file);
+        QCOMPARE(names, (QStringList{"empty.txt", "keys.js", "logo.png", "new file.txt", "old.txt",
+                                     "shared.txt"}));
+        QVERIFY((*pages)[0].made && (*pages)[0].lines.empty() && !(*pages)[0].unreadable);
+        QVERIFY(!(*pages)[1].lines[0].text.contains("sk-ant"));
+        QVERIFY((*pages)[2].unreadable);
+        QCOMPARE((*pages)[3].lines[1], (Line{'+', 0, 2, "y"}));
+        QVERIFY((*pages)[4].gone);
+        QCOMPARE((*pages)[4].lines[0], (Line{'-', 1, 0, "bye"}));
+        const auto &last = (*pages)[5];
+        QCOMPARE(last.added, 2);
+        QCOMPARE(last.removed, 2);
+        QCOMPARE(last.lines[1], (Line{'-', 2, 0, "b"}));
+        QCOMPARE(last.lines[2], (Line{'+', 0, 2, "B"}));
+        QVERIFY(std::ranges::find(last.lines, '~', &Line::kind) != last.lines.end());
+        QCOMPARE(last.lines.back(), (Line{'+', 0, 10, "J"}));
+        git(one.tree, {"add", "."});
+        git(one.tree, {"commit", "-q", "-m", "work"});
+        const auto later = all.pages(repo, one.base + "..." + one.branch);
+        QVERIFY(later);
+        QCOMPARE(later->size(), pages->size());
+        QCOMPARE(later->back().lines, last.lines);
+        QVERIFY(!all.pages(repo, "--output=/tmp/x") && !all.pages(repo, "nothing..here"));
+    }
     void sameFileTwice() {
         const Workspaces all(root());
         Space one, two;

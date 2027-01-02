@@ -60,7 +60,7 @@ home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
 binary="$PWD/$app/Contents/MacOS/Factory"
 apart="(version 1)(allow default)(deny file-read-data (subpath \"$PWD/.tools\") (subpath \"$PWD/build\") (subpath \"$PWD/src\") (subpath \"/opt/homebrew\"))"
-for view in list office timeline rules jobs live; do
+for view in needs list office timeline rules jobs live; do
   (cd "$home" && env -i HOME="$home" CFFIXED_USER_HOME="$home" PATH=/usr/bin:/bin TMPDIR="$home" sandbox-exec -p "$apart" "$binary" --probe --flat "--show-$view" 2> "$view.log") || { echo "The $view page didn't open"; cat "$home/$view.log"; exit 1; }
   [ -s "$home/$view.png" ] || { echo "The $view page drew nothing"; exit 1; }
 done

@@ -69,6 +69,73 @@ void Crew::renew(const QString &link) {
         return offer();
     publish();
 }
+QString Crew::reopened(int id) const {
+    return store.setting("reopened:" + QString::number(id));
+}
+void Crew::reopen(int id, const QString &words) {
+    trouble.clear();
+    clash.clear();
+    auto *w = find(id);
+    const auto stay = [&](const QString &why) {
+        trouble = why;
+        publish();
+    };
+    if (!w || w->project != project || w->ending != Ending::proposed || w->maker.isEmpty() ||
+        words.trimmed().isEmpty())
+        return publish();
+    if (courier && !trip.watching)
+        return stay("The app is busy with GitHub. Try again in a moment.");
+    courier.reset();
+    weigh();
+    const auto found =
+        std::ranges::find_if(pulls, [&](const Pull &one) { return one.jobs.contains(id); });
+    if (!parcel || found == pulls.end() || found->local)
+        return stay("The app can't find this pull request any more.");
+    if (found->jobs.size() > 1)
+        return stay("This pull request holds " + QString::number(found->jobs.size()) +
+                    " jobs, so the app can't change just one. Merge it or close it on GitHub, then add "
+                    "the change as new work.");
+    const int turn = store.setting("turn").toInt() + 1;
+    store.setting("turn", QString::number(turn));
+    Space made;
+    const auto refusal =
+        spaces.renew(home(project), "job-" + QString::number(id) + "-again-" + QString::number(turn),
+                     found->head, parcel->base, made, clash);
+    if (refusal != Refusal::none) {
+        clash.clear();
+        return stay(
+            refusal == Refusal::conflict
+                ? "Your main branch and this work changed the same lines, so it can't be changed "
+                  "here. Close it on GitHub, then ask for the work again."
+            : refusal == Refusal::moved
+                ? QString("This Mac doesn't have GitHub's latest version. Run git pull in the "
+                          "project first.")
+            : refusal == Refusal::unsaved
+                ? QString("The project has unsaved changes. Commit or undo them first.")
+                : QString("Git could not finish that. Nothing was deleted."));
+    }
+    const auto before = *w;
+    const auto advice = found->advice;
+    const auto link = found->link;
+    w->space = made.id;
+    w->ending = Ending::finished;
+    store.setting("reopened:" + QString::number(id), link);
+    readvise(project, link, "You asked for a change, so this is waiting for the builder.");
+    weigh();
+    redo(id, words);
+    w = find(id);
+    if (w && w->phase == Phase::running)
+        return;
+    if (w) {
+        *w = before;
+        store.save(*w);
+    }
+    store.setting("reopened:" + QString::number(id), "");
+    readvise(project, link, advice);
+    weigh();
+    spaces.release(made);
+    publish();
+}
 bool Crew::outbound() {
     const auto link = merged.value("renews").toString();
     if (merged.value("proven").toBool())

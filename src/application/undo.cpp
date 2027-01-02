@@ -1,4 +1,5 @@
 #include "crew.hpp"
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -35,7 +36,9 @@ std::vector<Crew::Landing> Crew::landings(const QString &where) const {
                     {},
                     value[u"files"].toVariant().toStringList(),
                     value[u"by"].toInt(),
-                    value[u"asked"].toBool()};
+                    value[u"asked"].toBool(),
+                    value[u"when"].toInteger(),
+                    value[u"alone"].toBool()};
         for (const auto &id : value[u"jobs"].toArray())
             one.jobs.append(id.toInt());
         all.push_back(std::move(one));
@@ -55,7 +58,9 @@ void Crew::land(const QString &where, std::vector<Landing> all) {
                                  {"jobs", jobs},
                                  {"files", QJsonArray::fromStringList(one.files)},
                                  {"by", one.by},
-                                 {"asked", one.asked}});
+                                 {"asked", one.asked},
+                                 {"when", one.when},
+                                 {"alone", one.alone}});
     }
     store.setting("landed:" + where, QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
@@ -77,7 +82,8 @@ void Crew::arrived(const QString &where, const Pull &pull, const QString &commit
         all.erase(undone);
         doubt(where);
     } else if (const auto files = spaces.brought(home(where), commit, pull.head); !files.isEmpty())
-        all.push_back({pull.link, commit, pull.jobs, files, 0});
+        all.push_back({pull.link, commit, pull.jobs, files, 0, false,
+                       QDateTime::currentMSecsSinceEpoch(), trip.alone});
     land(where, all);
 }
 bool Crew::undoing(const Landing &one) const {

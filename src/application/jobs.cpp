@@ -173,6 +173,9 @@ void Jobs::train(int lesson) {
 void Jobs::redo(int id, const QString &words) {
     ask([id, words](Crew &c) { c.redo(id, words); });
 }
+void Jobs::unfold(int id) {
+    ask([id](Crew &c) { c.unfold(id); });
+}
 void Jobs::combine() {
     ask([](Crew &c) { c.combine(); });
 }

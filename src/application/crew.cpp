@@ -628,6 +628,8 @@ QStringList Crew::wishes(const Work &w) const {
 }
 void Crew::redo(int id, const QString &words) {
     auto *w = find(id);
+    if (w && w->ending == Ending::proposed)
+        return reopen(id, words);
     const bool gaveUp = w && w->phase == Phase::ended && w->ending == Ending::failed;
     const auto wanted = w && !w->maker.isEmpty() ? plain(words, 500) : QString();
     if ((!gaveUp && (!w || !open(*w) || (wanted.isEmpty() && repairs(*w).isEmpty()))) || away(id))
@@ -672,8 +674,12 @@ void Crew::combine() {
     clash.clear();
     std::vector<Space> parts;
     QVariantList ids;
+    const auto again = std::ranges::find_if(works, [&](const Work &w) {
+        return w.project == project && ready(w) && !reopened(w.id).isEmpty();
+    });
+    const auto link = again == works.end() ? QString() : reopened(again->id);
     for (auto &w : works) {
-        if (w.project != project || !ready(w))
+        if (w.project != project || !ready(w) || (!link.isEmpty() && w.id != again->id))
             continue;
         const auto space = spaces.find(w.space);
         if (!space || spaces.fingerprint(*space) != w.fingerprint) {
@@ -706,6 +712,8 @@ void Crew::combine() {
               {"check", int(practising(project) ? inspect(made, files) : whole(made, files))},
               {"revision", shelf(project).revision(project)},
               {"fingerprint", spaces.fingerprint(made)}};
+    if (!link.isEmpty())
+        merged.insert("renews", link);
     prove();
     if (outbound())
         return offer();
@@ -965,6 +973,8 @@ QVariantMap Crew::state() const {
             {"project", here},
             {"projects", places},
             {"elsewhere", elsewhere()},
+            {"inbox", inbox()},
+            {"opened", opened},
             {"merged", merged},
             {"ask", request()},
             {"tests",

@@ -3,7 +3,7 @@ import QtQuick3D
 
 Node {
     id: station
-    required property var modelData
+    required property var place
     required property var kit
     required property real time
     required property real yaw
@@ -11,15 +11,15 @@ Node {
     required property int selected
     readonly property bool night: kit.night
     required property vector2d tile
-    readonly property int tone: modelData.task.tone
-    readonly property int look: modelData.look
-    readonly property bool chosen: station.selected === modelData.id
-    readonly property vector2d ahead: modelData.ahead
+    readonly property int tone: place.task.tone
+    readonly property int look: place.look
+    readonly property bool chosen: station.selected === place.id
+    readonly property vector2d ahead: place.ahead
     property real out: tone === 0 ? 1 : 0
     Behavior on out { enabled: station.motion; NumberAnimation { duration: 620; easing.type: Easing.InOutCubic } }
-    readonly property vector2d stand: modelData.seat.times(1 - out).plus(modelData.front.times(out))
-    x: modelData.x
-    z: modelData.z
+    readonly property vector2d stand: place.seat.times(1 - out).plus(place.front.times(out))
+    x: place.x
+    z: place.z
     Model {
         source: "#Rectangle"
         eulerRotation.x: -90
@@ -34,7 +34,7 @@ Node {
             property real chosen: station.chosen ? 1 : 0
             property real glow: station.chosen ? 0.15 : 0
             property vector2d tile: station.tile.times(0.5)
-            property vector4d corners: Qt.vector4d(...station.modelData.corners)
+            property vector4d corners: Qt.vector4d(...station.place.corners)
             property real shade: station.night ? 0.42 : 0.22
             property real depth: station.night ? 0.9 : 0.8
             property vector2d centre: Qt.vector2d(station.x, station.z)
@@ -56,7 +56,7 @@ Node {
         Worker {
             x: station.stand.x
             z: station.stand.y
-            eulerRotation.y: (station.modelData.heading * (1 - station.out) * (station.tone === 2 ? 0.45 : 1)) + (station.yaw + Math.sign(station.modelData.heading) * 12) * station.out
+            eulerRotation.y: (station.place.heading * (1 - station.out) * (station.tone === 2 ? 0.45 : 1)) + (station.yaw + Math.sign(station.place.heading) * 12) * station.out
             tone: station.tone
             time: crew.time
             seed: station.look
@@ -67,7 +67,7 @@ Node {
         Bench {
             x: station.ahead.x * 0.62
             z: station.ahead.y * 0.62
-            eulerRotation.y: station.modelData.heading
+            eulerRotation.y: station.place.heading
             look: station.look
             tone: station.tone
             time: crew.time

@@ -92,9 +92,28 @@ View3D {
             fragmentShader: "shaders/floor.frag"
         }
     }
+    property var places: ({})
+    onStationsChanged: seat()
+    Component.onCompleted: seat()
+    function seat() {
+        const next = {}
+        for (const station of stations)
+            next[station.task.key ?? "sample" + station.id] = station
+        for (let i = seated.count - 1; i >= 0; --i)
+            if (!next[seated.get(i).name])
+                seated.remove(i)
+        places = next
+        const known = new Set(Array.from({length: seated.count}, (_, i) => seated.get(i).name))
+        for (const name of Object.keys(next))
+            if (!known.has(name))
+                seated.append({name})
+    }
+    ListModel { id: seated }
     Repeater3D {
-        model: studio.stations
+        model: seated
         Station {
+            required property string name
+            place: studio.places[name]
             kit: kit
             time: studio.time
             yaw: studio.rig.yaw

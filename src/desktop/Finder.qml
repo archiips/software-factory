@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 
 FocusScope {
     id: finder
+    property string noun: "session"
     required property var tasks
     property string project: ""
     property bool waiting: false
@@ -15,7 +16,7 @@ FocusScope {
         const words = query.toLowerCase().split(/\s+/).filter(word => word)
         return tasks.filter(task => {
             const text = [task.job, task.agent, task.project, task.status].join(" ").toLowerCase()
-            return (!scope || task.project === scope) && (!waiting || task.tone === 0) && words.every(word => text.includes(word))
+            return (!scope || task.project === scope) && (!waiting || (task.wanted ?? task.tone === 0)) && words.every(word => text.includes(word))
         })
     }
     signal changed
@@ -44,7 +45,7 @@ FocusScope {
         height: 34
         leftPadding: 36
         rightPadding: 34
-        placeholderText: "Search sessions"
+        placeholderText: "Search " + finder.noun + "s"
         placeholderTextColor: theme.quiet
         color: theme.ink
         selectionColor: theme.focusRing
@@ -53,7 +54,7 @@ FocusScope {
         font.pixelSize: 14
         focus: true
         activeFocusOnTab: true
-        Accessible.name: "Search sessions"
+        Accessible.name: "Search " + finder.noun + "s"
         background: Rectangle {
             radius: 17
             color: theme.panel
@@ -98,7 +99,7 @@ FocusScope {
             Chip {
                 objectName: "waiting"
                 text: "Needs you"
-                count: finder.tasks.filter(task => task.tone === 0).length
+                count: finder.tasks.filter(task => (task.wanted ?? task.tone === 0)).length
                 checked: finder.waiting
                 onClicked: { finder.waiting = !finder.waiting; finder.changed() }
             }

@@ -311,6 +311,8 @@ class Crew final : public QObject {
         QStringList files;
         int by = 0;
         bool asked = false;
+        qint64 when = 0;
+        bool alone = false;
     };
     std::vector<Landing> landings(const QString &where) const;
     void land(const QString &where, std::vector<Landing> all);
@@ -327,6 +329,8 @@ class Crew final : public QObject {
     bool wished(const QString &where, const QList<int> &jobs) const;
     void revert(int id, bool asked);
     static QString overtaken();
+    QString reopened(int id) const;
+    void reopen(int id, const QString &words);
     void readvise(const QString &where, const QString &link, const QString &words);
     bool outbound();
     void recheck(const QString &where, const Pull &pull, const QString &commit);
@@ -379,9 +383,16 @@ class Crew final : public QObject {
     void carried();
     void sent(const Courier &);
     void seen(const Courier &);
+    std::pair<QString, QString> origin(const office::Work &) const;
+    QVariantMap opened;
+    std::vector<std::pair<QString, Pull>> watched() const;
     void follow();
     QString link(int job) const;
     QVariantMap github() const;
+    QString counsel(const Pull &) const;
+    QString because(const office::Work &, const QString &standing) const;
+    int stage(const office::Work &) const;
+    QVariantMap inbox() const;
 
     void remember();
     void forget();
@@ -410,6 +421,7 @@ class Crew final : public QObject {
     void settle(int id, int rule, int part, bool met);
     void tick(int id, int step, bool worked);
     void redo(int id, const QString &words = {});
+    void unfold(int id);
     void complain(int id, const QString &words);
     void mind(int correction);
     void split(int correction);

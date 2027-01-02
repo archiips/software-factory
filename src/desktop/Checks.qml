@@ -31,11 +31,11 @@ Column {
         if (part.result === 6 || part.result === 7 && !part.note || part.result === 8 || !part.who)
             return ""
         if (part.who === "You")
-            return part.over ? "You disagreed with " + part.over + "." : part.result === 0 ? "You said yes." : part.result === 1 ? "You said no." : ""
+            return part.over ? "You disagreed with the reviewer." : part.result === 0 ? "You said yes." : part.result === 1 ? "You said no." : ""
         const where = part.places.length ? " " + part.places.map(place).join("; ") + "." : ""
         if (!judged || part.who === "The app")
             return part.result === 1 && !part.note ? "A file is empty, unreadable or half merged." : part.note
-        const lead = part.result === 0 ? part.who + " says yes." : part.result === 1 ? part.who + " says no." : part.result === 9 ? part.who + " isn't sure." : ""
+        const lead = part.result === 0 ? "The reviewer says yes." : part.result === 1 ? "The reviewer says no." : part.result === 9 ? "The reviewer isn't sure." : ""
         return [lead, part.note].filter(text => text).join(" ") + where
     }
     spacing: 4

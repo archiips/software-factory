@@ -44,6 +44,7 @@ static int show(int argc, char **argv, bool plain, QString &home, QStringList &a
                    : app.arguments().contains("--show-list")     ? "list"
                    : app.arguments().contains("--show-rules")    ? "rules"
                    : app.arguments().contains("--show-jobs")     ? "jobs"
+                   : app.arguments().contains("--show-needs")    ? "needs"
                                                                  : "";
     QQuickWindow *window = nullptr;
     std::unique_ptr<QQuickWindow> blank;
@@ -103,7 +104,7 @@ static int show(int argc, char **argv, bool plain, QString &home, QStringList &a
         const bool greet = app.arguments().contains("--show-tour") ||
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)
-            view = greet || !probe ? "office" : "list";
+            view = greet ? "office" : probe ? "list" : "needs";
         engine.setInitialProperties(
             {{"controller", QVariant::fromValue(controller.get())},
              {"panel", QVariant::fromValue(panel.get())},

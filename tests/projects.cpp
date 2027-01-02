@@ -33,6 +33,18 @@ class ProjectsTest final : public Bench {
     QVariantMap here() const {
         return crew->state()["project"].toMap();
     }
+    QVariantMap inbox() const {
+        return crew->state()["inbox"].toMap();
+    }
+    QStringList needs() const {
+        QStringList all;
+        for (const auto &one : inbox()["needs"].toList()) {
+            const auto need = one.toMap();
+            all.append(need["project"].toString() + " " + need["kind"].toString() + " " +
+                       need["title"].toString());
+        }
+        return all;
+    }
   private slots:
     void init() {
         dir = std::make_unique<QTemporaryDir>();
@@ -268,6 +280,36 @@ class ProjectsTest final : public Bench {
         QCOMPARE(standing(2), QString("warned"));
         crew->combine();
         QCOMPARE(crew->state()["merged"].toMap()["jobs"].toList(), QVariantList{2});
+    }
+    void decisionsComeFromEveryProject() {
+        const policy::Draft easy{{Id::tests, {Mode::off, Check::none}}};
+        enroll("shop", true, easy);
+        enroll("cafe", true, easy);
+        begin("300");
+        crew->choose("shop");
+        QVERIFY(needs().isEmpty());
+        add("Hours", "", "Ada", {"hours.md"});
+        crew->start();
+        crew->choose("cafe");
+        const auto moving = inbox()["moving"].toList();
+        QCOMPARE(moving.size(), 1);
+        QCOMPARE(moving[0].toMap()["project"].toString(), QString("shop"));
+        QCOMPARE(moving[0].toMap()["stage"].toInt(), 0);
+        crew->propose("write a card", {});
+        QVERIFY(!inbox()["free"].toBool());
+        QTRY_VERIFY(!crew->state()["plan"].toMap()["thinking"].toBool());
+        QTRY_VERIFY(inbox()["moving"].toList().isEmpty());
+        QCOMPARE(needs(), (QStringList{"cafe plan write a card", "shop ready Hours"}));
+        crew->choose("shop");
+        QCOMPARE(needs(), (QStringList{"cafe plan write a card", "shop ready Hours"}));
+        crew->combine();
+        QCOMPARE(needs().last(), QString("shop combined Hours"));
+        crew->choose("cafe");
+        QCOMPARE(needs().last(), QString("shop combined Hours"));
+        crew->dismiss();
+        QCOMPARE(needs(), QStringList{"shop combined Hours"});
+        begin();
+        QCOMPARE(needs(), QStringList{"shop combined Hours"});
     }
     void unsavedWorkIsLeftAlone() {
         enroll("shop");

@@ -19,6 +19,9 @@ namespace {
 constexpr int firstPort = 41000;
 constexpr int portStep = 10;
 constexpr size_t shown = 400;
+constexpr size_t longest = 1500;
+constexpr qsizetype widest = 400;
+constexpr qsizetype mostPages = 100;
 const QStringList author{"-c", "user.name=Software Factory", "-c", "user.email=factory@localhost",
                          "-c", "commit.gpgsign=false"};
 struct Output {
@@ -217,6 +220,92 @@ std::vector<Added> Workspaces::added(const Space &space, const QStringList &file
             }
         }
         all.push_back(std::move(entry));
+    }
+    return all;
+}
+std::optional<std::vector<Page>> Workspaces::pages(const QString &folder, const QString &range) const {
+    static const QRegularExpression hunk("\\A@@ -(\\d+)\\S* \\+(\\d+)\\S* @@");
+    const QStringList plainly{"--no-color", "--no-renames", "--no-ext-diff", "--no-textconv"};
+    if (range.isEmpty() || range.startsWith('-'))
+        return {};
+    const auto edited =
+        git(folder, QStringList{"diff", "--name-only", "-z"} + plainly + QStringList{range, "--"});
+    if (!edited.ok)
+        return {};
+    auto names = entries(edited.text);
+    QStringList fresh;
+    if (!range.contains("..")) {
+        const auto others = git(folder, {"ls-files", "--others", "--exclude-standard", "-z"});
+        if (!others.ok)
+            return {};
+        fresh = entries(others.text);
+        names += fresh;
+    }
+    names.sort();
+    names.removeDuplicates();
+    std::vector<Page> all;
+    for (const auto &name : names.first(qMin(names.size(), mostPages))) {
+        Page page{name};
+        page.guarded = concealed(name);
+        const auto put = [&](char kind, int was, int now, const QByteArray &raw) {
+            page.added += kind == '+';
+            page.removed += kind == '-';
+            if (page.guarded)
+                return;
+            if (page.lines.size() >= longest) {
+                page.cut = true;
+                return;
+            }
+            const auto text = QString::fromUtf8(raw);
+            page.lines.push_back({kind, was, now,
+                                  !leaks(" " + raw, {}).isEmpty()
+                                      ? QString("Hidden, it looks like a key.")
+                                      : text.left(widest)});
+        };
+        if (fresh.contains(name)) {
+            page.made = true;
+            const QFileInfo info(folder + "/" + name);
+            QFile file(info.filePath());
+            const bool readable = info.isFile() && !info.isSymLink() && file.open(QIODevice::ReadOnly);
+            const auto text = readable ? file.read(1 << 20) : QByteArray();
+            page.cut = readable && !file.atEnd();
+            page.unreadable = !readable || text.contains('\0');
+            if (!page.unreadable && !text.isEmpty()) {
+                auto rows = text.split('\n');
+                if (rows.last().isEmpty())
+                    rows.removeLast();
+                for (int at = 0; const auto &row : rows)
+                    put('+', 0, ++at, row);
+            }
+            all.push_back(std::move(page));
+            continue;
+        }
+        const auto diff = git(folder, QStringList{"--literal-pathspecs", "diff", "--unified=3"} +
+                                          plainly + QStringList{range, "--", name});
+        if (!diff.ok)
+            return {};
+        bool inside = false;
+        int was = 0;
+        int now = 0;
+        for (const auto &raw : diff.text.split('\n')) {
+            if (const auto start = hunk.match(QString::fromUtf8(raw)); start.hasMatch()) {
+                if (inside)
+                    put('~', 0, 0, {});
+                inside = true;
+                was = start.captured(1).toInt();
+                now = start.captured(2).toInt();
+            } else if (!inside) {
+                page.made |= raw.startsWith("new file");
+                page.gone |= raw.startsWith("deleted file");
+                page.unreadable |= raw.startsWith("Binary files");
+            } else if (raw.startsWith('+'))
+                put('+', 0, now++, raw.mid(1));
+            else if (raw.startsWith('-'))
+                put('-', was++, 0, raw.mid(1));
+            else if (raw.startsWith(' '))
+                put(' ', was++, now++, raw.mid(1));
+        }
+        all.push_back(std::move(page));
     }
     return all;
 }

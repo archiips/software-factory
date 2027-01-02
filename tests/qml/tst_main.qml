@@ -47,7 +47,7 @@ Item {
         function part(name) { return findChild(main.contentItem, name) }
         function begin() {
             main.requestActivate()
-            tryVerify(() => main.active && part("tab5") !== null)
+            tryVerify(() => main.active && part("goLive") !== null)
             main.view = "office"
             part("help").clicked()
             verify(part("tour").shown)
@@ -100,8 +100,8 @@ Item {
             verify(!part("tour").shown)
         }
         function test_switchingLocksDuringRun() {
-            tryVerify(() => findChild(main.contentItem, "tab5") !== null)
-            let sessions = findChild(main.contentItem, "tab1"), room = findChild(main.contentItem, "tab0"), live = findChild(main.contentItem, "tab5")
+            tryVerify(() => findChild(main.contentItem, "goLive") !== null)
+            let sessions = findChild(main.contentItem, "tab1"), room = findChild(main.contentItem, "tab0"), live = findChild(main.contentItem, "goLive")
             room.clicked()
             compare(main.view, "office")
             verify(findChild(main.contentItem, "room").visible)

@@ -29,10 +29,10 @@ Codex and Claude Code have both done, reviewed and tested real jobs in throwaway
 | [03 · Interface trials](phases/03.md) | 02 | Mostly done. Small leftovers. |
 | [04 · Original office](phases/04.md) | 03 | Mostly done. Reviews left. |
 | [05 · One team, two providers](phases/05.md) | 02, 03 | Done. Give a project Codex, Claude Code or both |
-| [06 · Projects that prove themselves](phases/06.md) | 05 | **Now.** See each change tested in the running project, with pictures |
-| [07 · Lessons that stick](phases/07.md) | 06 | Correct a mistake twice at most |
-| [08 · Merging on earned trust](phases/08.md) | 06, 07 | Let the app merge safe work, with an Undo |
-| [09 · Local beta](phases/09.md) | 05 to 08 | Install it like any other app |
+| [06 · Projects that prove themselves](phases/06.md) | 05 | Done. See each change tested in the running project, with pictures |
+| [07 · Lessons that stick](phases/07.md) | 06 | Done. Correct a mistake twice at most |
+| [08 · Merging on earned trust](phases/08.md) | 06, 07 | Done. Let the app merge safe work, with an Undo |
+| [09 · Local beta](phases/09.md) | 05 to 08 | **Now.** Install it like any other app. Comes with the [new layout](LAYOUT.md) |
 | [10 · Supervised routines](phases/10.md) | 09 | Let one job run on a schedule |
 
 The leftovers in 03 and 04 don't block 05. Finish them before 09.

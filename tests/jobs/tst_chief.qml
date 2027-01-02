@@ -39,7 +39,6 @@ Item {
             type("hello")
             tryVerify(() => plan.jobs[0].title === "hello", 60000)
             verify(part("name").activeFocus)
-            mouseClick(part("agentCleo"))
             part("files").forceActiveFocus()
             part("files").selectAll()
             type("../x")
@@ -56,7 +55,7 @@ Item {
             tryVerify(() => !page.adding, 60000)
             compare(page.state.jobs.map(job => job.title), ["hello", "Add up the prices"])
             compare(page.state.jobs[0].paths, ["a.md", "b.md"])
-            compare(page.state.jobs[0].owner, "Cleo")
+            verify(page.state.people.includes(page.state.jobs[0].owner))
             compare(page.state.running, 0)
             verify(part("jobs").activeFocus)
         }

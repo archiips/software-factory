@@ -114,14 +114,9 @@ QVariantMap Crew::github() const {
     bool here = false;
     for (const auto &pull : pulls) {
         links.append(pull.link);
-        const auto sign = signs.contains(pull.link) ? signs.at(pull.link) : Signal{};
-        const auto news = !sign.failing.isEmpty() ? "A check on GitHub failed: " + sign.failing + "."
-                          : sign.pending          ? QString("GitHub is still running its checks.")
-                                                  : QString();
-        advice.insert(pull.link, news.isEmpty()      ? pull.advice
-                                 : safe(pull.advice) ? news
-                                                     : (pull.advice + " " + news).trimmed());
-        if (!pull.local && news.isEmpty() && safe(pull.advice))
+        const auto words = counsel(pull);
+        advice.insert(pull.link, words);
+        if (!pull.local && safe(words))
             sound.append(pull.link);
         if (pull.advice == overtaken())
             stale.append(pull.link);
@@ -221,12 +216,13 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
             tools.append(w->model);
         const auto judge = judgedBy(*w);
         text +=
-            "\nDone by " +
+            "\n" +
             (w->contributors.isEmpty()
-                 ? "the app"
-                 : calm(w->owner) + (tools.isEmpty() ? "" : " with " + calm(tools.join(", ")))) +
+                 ? QString("Done by the app")
+                 : QString("Built by a bot") +
+                       (tools.isEmpty() ? "" : " with " + calm(tools.join(", ")))) +
             (who.isEmpty() ? "."
-                           : ". Checked by " + calm(who) +
+                           : ". Checked by " + QString(who == "You" ? "you" : "a different bot") +
                                  (who == "You" || judge.isEmpty() ? "" : " with " + calm(judge)) + ".") +
             "\n";
         QString note;
@@ -369,24 +365,40 @@ void Crew::send() {
     const auto last = std::ranges::find(pulls, true, &Pull::local);
     carry(*parcel, last == pulls.end() ? QString() : last->link, {});
 }
+std::vector<std::pair<QString, Crew::Pull>> Crew::watched() const {
+    std::vector<std::pair<QString, Pull>> all;
+    if (parcel)
+        for (const auto &pull : pulls)
+            all.emplace_back(project, pull);
+    for (const auto &site : sites)
+        if (site.id != project && !practising(site.id))
+            for (const auto &pull : recorded(site.id))
+                all.emplace_back(site.id, pull);
+    return all;
+}
 void Crew::follow() {
-    if (courier || !parcel || recall(false) || pulls.empty())
+    if (courier || (parcel && recall(false)))
         return;
-    if (round >= pulls.size())
+    const auto all = watched();
+    if (all.empty())
+        return;
+    if (round >= all.size())
         round = 0;
     if (round == 0) {
         if (asked.isValid() && asked.elapsed() < 60000)
             return;
         asked.start();
     }
-    trip = {project, {}, {}, {}, true, {}, pulls[round].link};
-    courier = std::make_unique<Courier>(post, Parcel{home(project),
-                                                     parcel->repo,
-                                                     pulls[round].local ? QString() : pulls[round].head,
-                                                     {},
-                                                     pulls[round].link,
-                                                     {},
-                                                     {}});
+    const auto &[where, pull] = all[round];
+    const auto load = where == project ? parcel : outgoing(home(where), post);
+    if (!load || load->repo.isEmpty()) {
+        ++round;
+        return round < all.size() ? follow() : void();
+    }
+    trip = {where, {}, {}, {}, true, {}, pull.link};
+    courier = std::make_unique<Courier>(
+        post,
+        Parcel{home(where), load->repo, pull.local ? QString() : pull.head, {}, pull.link, {}, {}});
     connect(courier.get(), &Courier::finished, this, &Crew::carried);
     courier->look();
 }
@@ -411,7 +423,11 @@ void Crew::sent(const Courier &done) {
         if (auto *w = find(id); w && w->ending == Ending::finished) {
             w->ending = Ending::proposed;
             store.save(*w);
-            store.note(id, "The app", "opened a pull request");
+            const auto key = "reopened:" + QString::number(id);
+            store.note(id, "The app",
+                       store.setting(key).isEmpty() ? "opened a pull request"
+                                                    : "updated the pull request");
+            store.setting(key, "");
             if (const auto part = spaces.find(w->space))
                 spaces.release(*part);
         }
@@ -466,6 +482,9 @@ void Crew::seen(const Courier &done) {
         return;
     }
     const auto pull = *found;
+    for (const int id : pull.jobs)
+        if (reopened(id) == pull.link)
+            store.setting("reopened:" + QString::number(id), "");
     all.erase(found);
     record(trip.where, all);
     if (trip.where == project)
@@ -549,7 +568,7 @@ void Crew::carried() {
             !merged.isEmpty())
             return offer();
     }
-    if (!courier && trip.watching && round < pulls.size() && round > 0)
+    if (!courier && trip.watching && round > 0 && round < watched().size())
         follow();
     publish();
 }

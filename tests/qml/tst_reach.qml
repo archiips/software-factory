@@ -34,7 +34,7 @@ Item {
             return seen
         }
         function test_everyButtonHasANameAndATurn_data() {
-            return ["office", "list", "timeline", "jobs", "rules", "live"].map(view => ({ tag: view, view }))
+            return ["needs", "office", "list", "timeline", "jobs", "rules", "live"].map(view => ({ tag: view, view }))
         }
         function begin(view) {
             app = createTemporaryObject(shell, suite, { controller: workshop.freshOffice(), jobs: workshop.freshJobs("0"), rules: workshop.freshRules() })

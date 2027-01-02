@@ -242,7 +242,7 @@ FocusScope {
                     Accessible.role: Accessible.ListItem
                     Accessible.name: name.text + ", " + about.text
                     Copy { id: name; x: 16; anchors.bottom: parent.verticalCenter; width: parent.width - 32; elide: Text.ElideRight; font.weight: Font.Medium; text: row.draft.title || "New job" }
-                    Copy { id: about; objectName: "about" + row.index; x: 16; anchors.top: parent.verticalCenter; width: parent.width - 32; elide: Text.ElideRight; font.pixelSize: 13; color: row.known.flaw ? theme.attention : theme.quiet; text: row.known.flaw || row.draft.owner + ", " + row.draft.paths.join(", ") + (row.known.behind ? ", takes turns with \"" + row.known.behind + "\"" : "") }
+                    Copy { id: about; objectName: "about" + row.index; x: 16; anchors.top: parent.verticalCenter; width: parent.width - 32; elide: Text.ElideRight; font.pixelSize: 13; color: row.known.flaw ? theme.attention : theme.quiet; text: row.known.flaw || row.draft.paths.join(", ") + (row.known.behind ? ", takes turns with \"" + row.known.behind + "\"" : "") }
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: { page.choose(row.index); list.forceActiveFocus() } }
                 }

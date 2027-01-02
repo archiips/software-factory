@@ -4,6 +4,7 @@ import QtQuick
 FocusScope {
     id: page
     required property var jobs
+    property bool beside: false
     readonly property var state: jobs.state
     readonly property var rows: (state.jobs ?? []).map((job, order) => ({ job, order })).sort((a, b) => Number(over(a.job)) - Number(over(b.job)) || a.order - b.order).map(entry => entry.job)
     property int chosen: 0
@@ -131,7 +132,7 @@ FocusScope {
         if (job.phase === 2)
             return job.why || job.ending === 3 ? "Paused" : "Stopped unexpectedly"
         if (job.ending === 1)
-            return job.standing === "checking" && !job.reviewer ? job.tester ? job.tester + " is testing it" : "Trying it out" : job.standing === "broken" && job.tried?.result === 1 ? "Something doesn't work" : job.standing === "permit" && !(page.request?.items ?? []).some(item => item.use === "tests") ? "Waiting to try it out" : (job.standing === "checking" ? job.reviewer : "") + statuses[job.standing]
+            return job.standing === "checking" && !job.reviewer ? job.tester ? "A tester is trying it" : "Trying it out" : job.standing === "broken" && job.tried?.result === 1 ? "Something doesn't work" : job.standing === "permit" && !(page.request?.items ?? []).some(item => item.use === "tests") ? "Waiting to try it out" : (job.standing === "checking" ? "A reviewer" : "") + statuses[job.standing]
         return job.ending === 7 ? "Ready for your review" : job.ending === 5 ? undone(job) ? "Undone" : "In the project" : job.ending === 6 ? "Left out" : "Couldn't finish"
     }
     function explain(job: var): string {
@@ -143,7 +144,7 @@ FocusScope {
             return (job.why ? job.why + " " : job.ending === 3 ? "" : "The agent stopped before it reported back. ") + "Its files are safe. " + (job.others?.length ? job.others[0].name + " can carry on from where it stopped." : job.welcome === false ? "Choose who works here to carry on." : "Continue, or hand it to someone else.")
         if (job.ending === 1)
             return job.standing === "strayed" ? "It also changed " + few(job.strays) + ". Allow that, or leave the job out." : job.standing === "checking" && !job.reviewer ? job.tester ? "A bot that didn't do this work is trying to break it." : "The app is trying this exact work in a locked copy." : job.standing === "broken" && job.tried?.result === 1 ? "Send it back to be fixed, or say it's fine below." : job.standing === "broken" && !job.proof.some(rule => (rule.judged || rule.yours) && rule.result === 1) ? "Send it back to be fixed, or leave it out." : reasons[job.standing]
-        return job.ending === 7 ? page.mergeable && page.link === job.link ? "It's done and checked. Merge it here, or read it on GitHub first." : "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? undone(job) ? "This was merged, then taken out again." : page.reversal?.note ? "This work is in the project. " + page.reversal.note : "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : job.owner + " stopped and says it isn't finished. If the note sounds fine, have it checked."
+        return job.ending === 7 ? page.mergeable && page.link === job.link ? "It's done and checked. Merge it here, or read it on GitHub first." : "It's done and checked. Read the pull request on GitHub, then merge it or close it." : job.ending === 5 ? undone(job) ? "This was merged, then taken out again." : page.reversal?.note ? "This work is in the project. " + page.reversal.note : "This work is in the project." : job.ending === 6 ? (job.copy ? "Its work is kept in its own copy, not in the project." : "Its work isn't in the project, and its copy is gone.") : "The builder stopped and says it isn't finished. If the note sounds fine, have it checked."
     }
     function undone(job: var): bool {
         return (job.story ?? []).some(entry => entry.who === "You" && entry.event === "undid it")
@@ -152,9 +153,12 @@ FocusScope {
         const last = (job.story ?? []).filter(entry => entry.event.startsWith("said: ")).pop()
         return last ? told(last) : ""
     }
+    function role(entry: var): string {
+        return ["You", "The app", "Chief"].includes(entry.who) ? entry.who : /^(checked|could not check|read what)/.test(entry.event) ? "A reviewer" : /^(tested|tried)/.test(entry.event) ? "A tester" : "The builder"
+    }
     function told(entry: var): string {
         if (entry.event.startsWith("said: "))
-            return entry.who + ": " + entry.event.slice(6)
+            return role(entry) + ": " + entry.event.slice(6)
         if (entry.event.startsWith("wants: "))
             return "You asked: " + entry.event.slice(7)
         if (entry.event.startsWith("why: "))
@@ -162,17 +166,17 @@ FocusScope {
         if (entry.event.startsWith("caught: "))
             return "Caught a mistake you corrected before: " + entry.event.slice(8)
         if (entry.event.startsWith("held: "))
-            return entry.who + " paused. " + entry.event.slice(6)
+            return role(entry) + " paused. " + entry.event.slice(6)
         if (entry.event.startsWith("worked with "))
-            return entry.who + " started working with " + entry.event.slice(12)
+            return role(entry) + " started working with " + entry.event.slice(12)
         if (entry.event.startsWith("checked with "))
-            return entry.who + " checked it with " + entry.event.slice(13)
+            return role(entry) + " checked it with " + entry.event.slice(13)
         if (entry.event.startsWith("removed copy"))
             return "You removed its old copy"
         if (entry.event.startsWith("moved to "))
             return "This job moved to " + entry.event.slice(9)
-        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "tried it like a user": "tried it like a user", "tested it": "tested it", "tried the jobs together": "tried it together with the other jobs", "excused what was tried": "said it's fine like this", "handed over": "handed it over", "took over": "took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project", "merged": "merged it on GitHub", "closed": "closed the pull request", "ran the tests": "ran the tests" }
-        return entry.who + " " + (words[entry.event] ?? entry.event)
+        const words = { "created": "added this job", "worked": "started working", "stopped": "paused", "finished": "finished", "failed": "couldn't finish", "lost": "stopped unexpectedly", "interrupted": "was cut off when the app closed", "tried it like a user": "tried it like a user", "tested it": "tested it", "tried the jobs together": "tried it together with the other jobs", "excused what was tried": "said it's fine like this", "handed over": "handed it over", "took over": "is a new bot, and took over", "allowed more files": "allowed the extra files", "left out": "left it out", "suggested": "suggested this job", "checked": "checked it", "could not check": "couldn't finish checking it", "answered": "settled a check", "sent back": "sent it back", "asked again": "asked for another try", "asked for a check": "asked for a check", "accepted": "added it to the project", "merged": "merged it on GitHub", "closed": "closed the pull request", "ran the tests": "ran the tests" }
+        return role(entry) + " " + (words[entry.event] ?? entry.event)
     }
     onVisibleChanged: if (visible) jobs.look()
     Component.onCompleted: if (visible) jobs.look()
@@ -182,7 +186,7 @@ FocusScope {
         anchors.fill: parent
         visible: !page.adding
         Copy { x: 40; y: 84; text: "Jobs."; hero: true }
-        Place { id: spot; x: 40; y: 136; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.trusted && page.github.held ? (page.team.length > 1 ? " open" : " opens") + " pull requests. Merging is stopped in every project." : page.github.trusted ? (page.team.length > 1 ? " open" : " opens") + " pull requests, and the app merges safe ones." : page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
+        Place { id: spot; x: 40; y: 136; fixed: page.beside; project: page.project; projects: page.state.projects ?? []; about: page.project.real ? page.project.maker ? page.project.maker + (page.github.trusted && page.github.held ? (page.team.length > 1 ? " open" : " opens") + " pull requests. Merging is stopped in every project." : page.github.trusted ? (page.team.length > 1 ? " open" : " opens") + " pull requests, and the app merges safe ones." : page.github.deliver ? (page.team.length > 1 ? " open" : " opens") + " a pull request when the work is done." : (page.team.length > 1 ? " work" : " works") + " in copies. Your files change only when you add the work.") : "The bots here are pretend until you pick real ones." : "A safe folder on this Mac, with pretend bots. It's free to try."; onPicked: id => page.pick(id); onMore: page.rulesWanted("") }
         Link { id: hire; objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && page.makers.length > 0; enabled: !page.jobs.busy; text: page.project.maker ? "Change" : "Choose who works here"; Accessible.name: "Choose who works here"; onClicked: { page.wanted = ""; page.hiring = true } }
         Link { id: deliver; objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
         Link { id: halt; objectName: "halt"; x: deliver.x + deliver.width + 14; y: 138; visible: deliver.visible && page.github.trusted === true; text: page.github.held ? "Allow merging" : "Stop merging"; Accessible.name: page.github.held ? "Allow merging in every project" : "Stop merging in every project"; onClicked: page.jobs.hold(!page.github.held) }
@@ -236,7 +240,7 @@ FocusScope {
                 border.width: current && list.activeFocus ? 2 : 0
                 border.color: theme.focusRing
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.title + ", " + modelData.owner + ", " + page.status(modelData)
+                Accessible.name: modelData.title + ", " + page.status(modelData)
                 Image { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 50; height: 50; mipmap: true; source: "art/studio/" + page.pose(row.modelData) + ".png" }
                 Copy { x: 66; anchors.bottom: parent.verticalCenter; width: parent.width - 80; elide: Text.ElideRight; font.weight: Font.Medium; text: row.modelData.title }
                 Copy {
@@ -246,7 +250,7 @@ FocusScope {
                     elide: Text.ElideRight
                     font.pixelSize: 13
                     color: row.modelData.phase === 2 || page.needs(row.modelData) ? theme.attention : theme.quiet
-                    text: row.modelData.owner + ", " + (row.modelData.standing === "checking" ? page.status(row.modelData) : page.status(row.modelData).replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()))
+                    text: page.status(row.modelData)
                 }
                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { page.chosen = row.modelData.id; list.forceActiveFocus() } }
@@ -411,7 +415,7 @@ FocusScope {
                         onTicked: (step, worked) => page.jobs.tick(page.job.id, step, worked)
                     }
                     Repeater {
-                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Who", page.job?.owner ?? ""], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Used", page.bill(page.job?.used ?? [])], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
+                        model: [["Project", page.project.name], ["Task", page.job?.goal || "None written"], ["Model", page.job?.maker ? page.engine(page.job) : ""], ["Used", page.bill(page.job?.used ?? [])], ["Files", page.job?.paths.join(", ") ?? ""], ["Done when", (page.job?.expects ?? []).join("\n"), page.job?.phase === 3], ["Rules", page.job?.revision ? page.project.name + ", version " + page.job.revision : "Set when it starts"]].filter(fact => fact[1] && !fact[2])
                         Item {
                             id: fact
                             required property var modelData
@@ -478,16 +482,15 @@ FocusScope {
                 Pill { objectName: "trust"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; primary: true; text: "Have it checked"; onClicked: page.jobs.check(page.job.id) }
                 Pill { objectName: "retry"; height: 36; visible: page.job?.phase === 3 && page.job?.ending === 2; enabled: !page.jobs.busy; text: "Try again"; onClicked: page.jobs.redo(page.job.id) }
                 Pill { objectName: "recheck"; height: 36; visible: page.job?.standing === "unchecked"; enabled: !page.jobs.busy; primary: true; text: "Check again"; onClicked: page.jobs.check(page.job.id) }
-                Repeater {
-                    model: page.job && (page.job.phase === 0 || page.job.phase === 2) ? page.state.people.filter(name => name !== page.job.owner) : []
-                    Pill {
-                        required property string modelData
-                        objectName: "hand" + modelData
-                        height: 36
-                        enabled: !page.jobs.busy
-                        text: "Hand to " + modelData
-                        onClicked: page.jobs.hand(page.job.id, modelData)
-                    }
+                Pill {
+                    objectName: "handOver"
+                    height: 36
+                    readonly property var spare: (page.state.people ?? []).filter(name => name !== page.job?.owner && !(page.job?.contributors ?? []).includes(name))
+                    readonly property string next: page.job?.phase === 2 && spare.length > 1 ? spare[0] : ""
+                    visible: next !== ""
+                    enabled: !page.jobs.busy
+                    text: "Give it to another bot"
+                    onClicked: page.jobs.hand(page.job.id, next)
                 }
                 Pill { objectName: "reword"; height: 36; visible: page.wishful; enabled: !page.jobs.busy; text: "Ask for a change"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }
                 Pill { objectName: "explain"; height: 36; visible: page.job?.unexplained === true; enabled: !page.jobs.busy; text: "Say what was wrong"; onClicked: { page.wishing = page.job.id; plea.forceActiveFocus() } }

@@ -8,7 +8,7 @@ Column {
     property bool full: true
     signal opened
     readonly property var proof: task?.proof ?? null
-    readonly property var lines: !task ? [] : [
+    readonly property var lines: !task ? [] : task.role ? [["Status", task.status, true], ["Project", task.project, false], ["Bot", task.role, true]].filter(line => full || !line[2]) : [
         ["Status", task.status, true],
         ["Project", task.project, false],
         ["Agent", task.provider, true],

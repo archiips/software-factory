@@ -29,7 +29,7 @@ QtObject {
         const present = new Map()
         tasks.forEach((task, id) => {
             const crew = present.get(task.project) ?? new Map()
-            let name = task.agent ?? "Agent"
+            let name = task.key ?? task.agent ?? "Agent"
             while (crew.has(name))
                 name += "+"
             present.set(task.project, crew.set(name, id))

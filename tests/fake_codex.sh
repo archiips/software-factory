@@ -53,6 +53,7 @@ case "$ask" in
     printf '\211PNG\000\377' > logo.png
   else
     echo Open > hours.md
+    [ "$(cat "$here/work")" = more ] && echo Sunday >> hours.md
     [ -e "$here/tester" ] && printf '# Hours\n\n## Try it\n\n- open /\n- see "Bread"\n' > .factory/features/hours.md
   fi
   if [ "$(cat "$here/work")" = short ]; then

@@ -108,6 +108,7 @@ Item {
             verify(part("nothing").visible)
             verify(!part("figure").visible)
             compare(board.current, 0)
+            waitForRendering(board)
             mouseClick(part("reset"))
             compare(names().length, 4)
             compare(board.inspected.agent, "Orbit #1")

@@ -31,7 +31,7 @@ class SendTest final : public Bench {
         QVERIFY(QFile::copy(QStringLiteral(QT_TESTCASE_SOURCEDIR "/tests/") + from, here + "/" + to));
         QVERIFY(QFile::setPermissions(here + "/" + to, QFile::ReadOwner | QFile::ExeOwner));
     }
-    void open() {
+    void open(const QString &where = "shop") {
         crew.reset();
         crew = std::make_unique<Crew>(
             here + "/jobs.sqlite", here + "/root",
@@ -45,7 +45,7 @@ class SendTest final : public Bench {
                                  true,
                                  60000}}},
             Post{here + "/gh", "file://" + here + "/hub/", calm});
-        crew->choose("shop");
+        crew->choose(where);
         crew->hire({"codex"});
     }
     void plan() {
@@ -190,7 +190,8 @@ class SendTest final : public Bench {
         QVERIFY(!QFile::exists(shop + "/hours.md"));
         QVERIFY(heads().contains("software-factory/list-the-hours-"));
         const auto body = text("body");
-        QVERIFY(body.contains("Checked by") && body.contains("- [x]") && body.contains("Ada"));
+        QVERIFY(body.contains("Checked by") && body.contains("- [x]") &&
+                body.contains("Built by a bot") && !body.contains("Ada"));
         QVERIFY(!body.contains("@someone") && !body.contains("#4"));
         QVERIFY(body.contains("Nobody has run this."));
         QCOMPARE(github()["advice"].toMap().value(job(1)["link"].toString()).toString(),
@@ -241,6 +242,73 @@ class SendTest final : public Bench {
                              .array();
         QCOMPARE(all.size(), 1);
         QCOMPARE(all[0][u"how"].toString(), how);
+    }
+    void sentWorkCanStillBeChanged() {
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        const auto link = job(1)["link"].toString();
+        const auto branch = QString::fromUtf8(heads().split('\n').last());
+        const auto first = git(hub(), {"rev-parse", branch});
+        const auto main = git(hub(), {"rev-parse", "main"});
+        crew->redo(1);
+        QCOMPARE(ending(1), int(Ending::proposed));
+        crew->unfold(1);
+        QCOMPARE(crew->state()["opened"].toMap()["files"].toList().size(), 1);
+        QVERIFY(crew->state()["opened"].toMap()["known"].toBool());
+        write(here + "/work", "more");
+        crew->redo(1, "Add Sunday");
+        QCOMPARE(trouble(), QString());
+        QCOMPARE(job(1)["phase"].toInt(), int(Phase::running));
+        QVERIFY(github()["safe"].toStringList().isEmpty());
+        const auto inbox = crew->state()["inbox"].toMap();
+        QVERIFY(inbox["needs"].toList().isEmpty());
+        QCOMPARE(inbox["moving"].toList().size(), 1);
+        crew->merge(link);
+        QCOMPARE(git(hub(), {"rev-parse", "main"}), main);
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!github()["sending"].toBool(), 30000);
+        const auto next = git(hub(), {"rev-parse", branch});
+        QVERIFY(next != first);
+        QCOMPARE(git(hub(), {"merge-base", first, next}), first);
+        QVERIFY(git(hub(), {"show", next + ":hours.md"}).contains("Sunday"));
+        QCOMPARE(github()["links"].toStringList(), QStringList{link});
+        QCOMPARE(text("ghcalls").count("pr create"), 1);
+        QVERIFY(text("body").contains("Then asked for: Add Sunday"));
+        QCOMPARE(git(shop, {"status", "--porcelain"}), QString());
+    }
+    void otherProjectsAreWatchedToo() {
+        crew->deliver(true);
+        plan();
+        QTRY_COMPARE_WITH_TIMEOUT(ending(1), int(Ending::proposed), 30000);
+        QVERIFY(Workspaces::sample(here + "/cafe", "README.md", "Mine\n"));
+        {
+            office::Store db(here + "/offline.sqlite");
+            db.enroll({"cafe", "Cafe", here + "/cafe", false});
+            QVERIFY(db.activate("cafe", 0, {}, "Start"));
+        }
+        crew->choose("cafe");
+        const auto inbox = [&](const QString &part) {
+            return crew->state()["inbox"].toMap()[part].toList();
+        };
+        QCOMPARE(crew->state()["project"].toMap()["id"].toString(), QString("cafe"));
+        QCOMPARE(inbox("needs").size(), 1);
+        QCOMPARE(inbox("needs")[0].toMap()["project"].toString(), QString("shop"));
+        QVERIFY(!inbox("needs")[0].toMap()["safe"].toBool());
+        git(hub(), {"update-ref", "refs/heads/main", "refs/heads/" + heads().split('\n').last()});
+        write(here + "/pull", "MERGED");
+        open("cafe");
+        QTRY_VERIFY_WITH_TIMEOUT(inbox("needs").isEmpty(), 30000);
+        QCOMPARE(inbox("landed").size(), 1);
+        const auto landed = inbox("landed")[0].toMap();
+        QCOMPARE(landed["title"].toString(), QString("List the hours"));
+        QCOMPARE(landed["project"].toString(), QString("shop"));
+        QVERIFY(!landed["alone"].toBool() && landed["when"].toLongLong() > 0);
+        QVERIFY(QFile::exists(shop + "/hours.md"));
+        QVERIFY(!QFile::exists(here + "/cafe/hours.md"));
+        QVERIFY(github()["news"].toString().isEmpty());
+        crew->choose("shop");
+        QCOMPARE(ending(1), int(Ending::accepted));
     }
     void closedWorkIsLeftOut() {
         crew->deliver(true);
@@ -634,6 +702,10 @@ class SendTest final : public Bench {
         QVERIFY2(!body.contains("- [x] \n") && !body.contains("- [ ]"), body.constData());
         QVERIFY2(body.contains("Safe to merge."), body.constData());
         QCOMPARE(github()["safe"].toStringList(), QStringList{job(1)["link"].toString()});
+        const auto need = crew->state()["inbox"].toMap()["needs"].toList().value(0).toMap();
+        QCOMPARE(need["kind"].toString(), QString("pull"));
+        QCOMPARE(need["link"], job(1)["link"]);
+        QVERIFY(need["safe"].toBool());
         if (broken)
             return;
         crew->merge(job(1)["link"].toString());

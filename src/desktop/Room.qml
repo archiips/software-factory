@@ -260,7 +260,7 @@ FocusScope {
     readonly property var tags: {
         if (!rendered)
             return []
-        const waiting = layout.stations.filter(s => s.task.tone === 0).map(s => s.id)
+        const waiting = layout.stations.filter(s => s.task.wanted ?? s.task.tone === 0).map(s => s.id)
         const taken = []
         for (const id of new Set([current, hinted, pointed, ...waiting])) {
             const station = layout.stations.find(s => s.id === id)
@@ -270,7 +270,7 @@ FocusScope {
             if (crown.x < 0 || crown.x > width || crown.y > height)
                 continue
             const full = id === hinted || id === pointed
-            const title = !full && station.task.tone === 0 ? station.task.status : station.task.job
+            const title = !full && (station.task.wanted ?? station.task.tone === 0) ? station.task.status : station.task.job
             const wide = Math.min(210, Math.max(title.length, full ? station.task.status.length : 0) * 7.4 + 26)
             const tall = full ? 42 : 27
             const box = {id, task: station.task, full, title, wide, tall, x: Math.max(leftGap + 4, Math.min(width - rightGap - wide - 4, crown.x - wide / 2)), y: Math.max(topGap + 2, crown.y - tall - 3)}
@@ -285,7 +285,7 @@ FocusScope {
             id: tag
             required property var modelData
             readonly property bool current: modelData.id === room.current
-            readonly property bool urgent: !modelData.full && modelData.task.tone === 0
+            readonly property bool urgent: !modelData.full && (modelData.task.wanted ?? modelData.task.tone === 0)
             objectName: "tag" + modelData.id
             x: modelData.x
             y: modelData.y

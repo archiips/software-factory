@@ -70,14 +70,9 @@ Column {
         Field { id: name; objectName: "name"; width: parent.width; focus: true; maximumLength: 80; placeholderText: "Write the opening hours"; Accessible.name: "Name"; onTextEdited: form.changed(); onAccepted: form.submitted() }
     }
     Line {
-        label: "Who"
+        label: "Kind"
         Row {
             spacing: 8
-            Repeater {
-                model: form.people
-                Chip { required property string modelData; objectName: "agent" + modelData; text: modelData; checked: form.owner === modelData; onClicked: { form.owner = modelData; form.changed() } }
-            }
-            Item { width: 6; height: 1 }
             Chip { objectName: "bug"; text: "Fixes a bug"; checked: form.bug; onClicked: { form.bug = !form.bug; form.changed() } }
         }
     }

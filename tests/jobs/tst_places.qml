@@ -272,7 +272,7 @@ Item {
             office.calls = []
             office.state = Object.assign({}, old, { waiting: 0, project: Object.assign({}, old.project, { maker: "Codex" }), jobs: [{ id: 7, title: "Sign in", goal: "", owner: "Ada", project: "Shop", phase: 3, ending: 2, standing: "failed", maker: "Codex", model: "", effort: "", paths: [], strays: [], proof: [], log: [], contributors: [], expects: [], steps: [], story: [{ who: "Ada", event: "said: Tests need packages." }, { who: "Ada", event: "failed" }] }] })
             const page = createTemporaryObject(screen, root, { jobs: office })
-            compare(findChild(page, "note").text, "Ada: Tests need packages.")
+            compare(findChild(page, "note").text, "The builder: Tests need packages.")
             verify(findChild(page, "reason").text.includes("have it checked"))
             verify(findChild(page, "trust").visible && findChild(page, "retry").visible)
             findChild(page, "trust").clicked()
@@ -546,7 +546,7 @@ Item {
             verify(findChild(page, "reason").text.includes("Claude Code can carry on"))
             findChild(page, "shiftclaude").clicked()
             compare(office.calls, ["shift 7 claude"])
-            compare(job.story.map(entry => page.told(entry)), ["Ada started working with Codex", "Bo checked it with Claude Code", "This job moved to Claude Code"])
+            compare(job.story.map(entry => page.told(entry)), ["The builder started working with Codex", "A reviewer checked it with Claude Code", "This job moved to Claude Code"])
             office.state = Object.assign({}, office.state, { jobs: [Object.assign({}, job, { welcome: false })] })
             verify(!findChild(page, "resume").visible)
             office.calls = []

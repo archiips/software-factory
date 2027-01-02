@@ -22,9 +22,21 @@ FocusScope {
     signal seated(var seats)
     signal visited(string project, int rule)
     property var members: []
+    property var staff: null
+    readonly property bool real: staff !== null
+    readonly property string idle: "No bots are working right now."
+    signal opened(var bot)
+    signal hired
+    function wants(task: var): bool {
+        return task.wanted ?? task.tone === 0
+    }
+    function open() {
+        if (real && selected)
+            opened(selected)
+    }
     readonly property var tasks: {
         const groups = new Map()
-        for (const task of members) {
+        for (const task of staff ?? members) {
             if (!groups.has(task.project)) groups.set(task.project, [])
             groups.get(task.project).push(task)
         }
@@ -57,8 +69,10 @@ FocusScope {
             counts[task.tone]++
         return counts
     }
-    readonly property string headline: tally[0] === 0 ? "Nothing needs you." : tally[0] === 1 ? "1 session needs you." : tally[0] + " sessions need you."
-    readonly property string breakdown: labels.map((label, i) => tally[i] + " " + label.toLowerCase()).filter((text, i) => i > 0 && tally[i] > 0).join(", ")
+    readonly property int asking: tasks.filter(wants).length
+    readonly property string noun: real ? "bot" : "session"
+    readonly property string headline: asking === 0 ? "Nothing needs you." : asking === 1 ? "1 " + noun + " needs you." : asking + " " + noun + "s need you."
+    readonly property string breakdown: (real ? ["", "Working"] : labels).map((label, i) => tally[i] + " " + label.toLowerCase()).filter((text, i) => i > 0 && tally[i] > 0).join(", ")
     component Standing: QtObject {
         required property int phase
         required property bool connected
@@ -85,9 +99,14 @@ FocusScope {
                 found.push(states.objectAt(i))
         members = found
     }
-    readonly property var shown: plain ? finder.shown.filter(task => task.tone === 0).concat(finder.shown.filter(task => task.tone !== 0)) : tasks
+    readonly property var shown: plain ? finder.shown.filter(wants).concat(finder.shown.filter(task => !wants(task))) : tasks
     function group(task: var): string {
-        return plain && task.tone === 0 ? "Needs you" : task.project
+        return plain && wants(task) ? "Needs you" : task.project
+    }
+    Keys.onReturnPressed: event => {
+        event.accepted = real && !timeline
+        if (event.accepted)
+            open()
     }
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_N || event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier))
@@ -115,8 +134,8 @@ FocusScope {
     }
     function seek() {
         const from = shown.indexOf(selected)
-        const next = shown.findIndex((task, i) => i > from && task.tone === 0)
-        pick(next >= 0 ? next : shown.findIndex(task => task.tone === 0))
+        const next = shown.findIndex((task, i) => i > from && wants(task))
+        pick(next >= 0 ? next : shown.findIndex(wants))
     }
     component Record: QtObject {
         required property string provider
@@ -164,7 +183,7 @@ FocusScope {
         objectName: "room"
         anchors.fill: parent
         visible: root.office
-        leftGap: rail.width + 16
+        leftGap: root.real ? 16 : rail.width + 16
         rightGap: 12
         topGap: 60
         bottomGap: 118
@@ -182,7 +201,7 @@ FocusScope {
     Copy { visible: !root.office; x: 41; y: 136; text: root.breakdown; font.pixelSize: 16; color: theme.quiet }
     Pill {
         objectName: "replay"
-        visible: !root.office
+        visible: !root.office && !root.real
         anchors.right: parent.right
         anchors.rightMargin: 40
         y: 92
@@ -204,7 +223,7 @@ FocusScope {
     }
     Row {
         objectName: "controls"
-        visible: root.office
+        visible: root.office && !vacant.visible
         anchors.right: parent.right
         anchors.rightMargin: 98
         y: 14
@@ -231,6 +250,7 @@ FocusScope {
             onClicked: root.motion = !root.motion
         }
         Glyph {
+            visible: !root.real
             enabled: !root.busy
             text: "Replay sample"
             drawing: "M4 10a6 6 0 1 0 2-4.5 M6 2.5v3.2h3.2"
@@ -239,7 +259,7 @@ FocusScope {
     }
     Rectangle {
         id: rail
-        visible: root.office
+        visible: root.office && !root.real
         x: 12
         y: 60
         width: root.wide ? 252 : 60
@@ -262,7 +282,7 @@ FocusScope {
     }
     Rectangle {
         id: card
-        visible: root.office
+        visible: root.office && !vacant.visible
         anchors.right: parent.right
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
@@ -281,15 +301,29 @@ FocusScope {
             y: 13
             width: parent.width - 32
             spacing: 3
-            Copy { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: root.selected?.job ?? root.notice }
+            Copy { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15; font.weight: Font.DemiBold; text: root.selected?.job ?? (root.real ? root.idle : root.notice) }
             Copy { visible: root.selected !== null; width: parent.width; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: root.selected?.tone === 0 ? theme.attention : root.selected?.tone === 3 ? theme.danger : theme.quiet; text: root.selected ? root.selected.status + ", " + root.selected.agent : "" }
-            Copy { visible: root.selected !== null && !card.tight; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.selected.reason : "" }
+            Copy { visible: root.selected !== null && (root.real || !card.tight); width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; text: root.selected ? root.selected.reason : "" }
             Facts { width: parent.width; topPadding: 4; full: false; task: root.selected; onOpened: root.proving = true }
+            Item { visible: root.real; width: 1; height: 6 }
+            Pill { objectName: "openBot"; visible: root.real; primary: root.selected !== null && root.wants(root.selected); text: "Look"; onClicked: root.open() }
         }
+    }
+    Column {
+        id: vacant
+        objectName: "vacant"
+        visible: root.office && root.real && root.tasks.length === 0
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: -24
+        spacing: 14
+        Image { anchors.horizontalCenter: parent.horizontalCenter; width: 150; height: 150; mipmap: true; source: "art/studio/4.png" }
+        Copy { anchors.horizontalCenter: parent.horizontalCenter; title: true; font.pixelSize: 26; text: root.idle }
+        Pill { objectName: "hire"; anchors.horizontalCenter: parent.horizontalCenter; primary: true; text: "Add work"; onClicked: root.hired() }
     }
     Finder {
         id: finder
         objectName: "finder"
+        noun: root.noun
         visible: root.plain
         x: 38
         y: 176
@@ -305,7 +339,7 @@ FocusScope {
     }
     ListView {
         id: list
-        visible: !root.timeline
+        visible: root.plain || root.office && !root.real
         objectName: "roster"
         property int pointed: -1
         x: root.office ? 16 : 28
@@ -433,6 +467,8 @@ FocusScope {
             Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: details.compact ? 13 : 14; color: theme.quiet; text: root.inspected ? root.inspected.reason : "" }
             Item { width: 1; height: 5 }
             Facts { width: parent.width; spacing: details.compact ? 1 : 5; task: root.inspected; onOpened: root.proving = true }
+            Item { visible: root.real; width: 1; height: 8 }
+            Pill { objectName: "openListed"; visible: root.real; primary: root.inspected !== null && root.wants(root.inspected); text: "Look"; onClicked: root.open() }
         }
         Column {
             objectName: "nothing"
@@ -440,12 +476,12 @@ FocusScope {
             anchors.centerIn: parent
             width: parent.width - 52
             spacing: 14
-            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.tasks.length === 0 ? root.notice : root.shown.length === 0 ? "No sessions match these filters." : "Choose a session to see its details." }
+            Copy { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.tasks.length === 0 ? (root.real ? root.idle : root.notice) : root.shown.length === 0 ? "No " + root.noun + "s match these filters." : "Choose a " + root.noun + " to see its details." }
             Pill { objectName: "reset"; anchors.horizontalCenter: parent.horizontalCenter; visible: finder.narrowed; text: "Clear filters"; onClicked: { finder.clear(); list.forceActiveFocus() } }
         }
     }
-    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
-    Copy { visible: !root.office; anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.notice; font.pixelSize: 13; color: theme.quiet }
+    Copy { x: root.office ? 24 : 40; visible: !root.office || room.rendered && !room.explored && !vacant.visible; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; text: root.office ? "Drag to look around, scroll to zoom" : root.timeline ? "↑ ↓ sessions, ← → events" : root.width < 1000 ? "/ search, N next" : "↑ ↓ choose, ← → project, N next, / search"; font.pixelSize: 13; color: theme.quiet }
+    Copy { anchors.right: parent.right; anchors.rightMargin: 40; anchors.bottom: parent.bottom; anchors.bottomMargin: 37; visible: !root.office && !root.real; text: root.notice; font.pixelSize: 13; color: theme.quiet }
     Sheet {
         objectName: "proofSheet"
         anchors.fill: parent
