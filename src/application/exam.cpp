@@ -112,7 +112,7 @@ void Exam::walked() {
     before = readGuide(subject.order.folder, subject.base);
     compare();
     if (seen.result == Result::pass)
-        return pose();
+        return poke();
     if (seen.result == Result::error && !walk->theirs())
         return emit finished();
     if (!guide.trouble.isEmpty())
@@ -140,6 +140,64 @@ void Exam::walked() {
         }
     }
     stroll(subject.base, earlier);
+}
+void Exam::poke() {
+    static const QRegularExpression words("^\\.factory/|\\.md$");
+    const bool shows =
+        std::ranges::any_of(subject.files, [](const QString &file) { return !file.contains(words); });
+    if (!subject.rush || !subject.album || subject.guide.tool || !shows)
+        return pose();
+    repeating = !subject.replay.empty();
+    hurry(subject.order.commit, subject.replay);
+}
+void Exam::hurry(const QString &commit, std::vector<Act> replay) {
+    if (rush) {
+        rush->disconnect(this);
+        rush.release()->deleteLater();
+    }
+    auto order = subject.order;
+    order.commit = commit;
+    Journey journey{order, subject.guide};
+    journey.chrome = subject.chrome;
+    rush = std::make_unique<Rush>(std::move(journey), subject.order.commit.left(8).toUInt(nullptr, 16),
+                                  subject.rush, std::move(replay), limits);
+    connect(
+        rush.get(), &Rush::finished, this,
+        [this, old = commit != subject.order.commit] { old ? repoked(rushed) : poked(); },
+        Qt::QueuedConnection);
+    rush->start();
+}
+void Exam::poked() {
+    if (!rush->ran())
+        return pose();
+    if (rush->broke()) {
+        rushed = *rush->broke();
+        return hurry(subject.base, rushed.steps);
+    }
+    if (std::exchange(repeating, false))
+        return hurry(subject.order.commit, {});
+    Tried calm{{}, "Random clicking", Result::pass};
+    calm.note = "Pressed and typed at random " + QString::number(rush->presses()) +
+                " times. Nothing broke, but that doesn't mean nothing can.";
+    seen.tried.push_back(calm);
+    pose();
+}
+void Exam::repoked(const Broke &broke) {
+    const bool old = rush->ran() && rush->broke();
+    QStringList steps;
+    for (const auto &act : broke.steps)
+        steps << act.line;
+    Tried found{{}, "Random clicking", old ? Result::skipped : Result::fail};
+    const auto &ready = subject.guide.ready;
+    found.note = (old ? "This was there before this job. " : "") + broke.note +
+                 (broke.note.endsWith('.') ? "" : ".") + " To see it, open " +
+                 (ready == "/" ? "the first page" : ready) + ", then " + steps.join(", then ") + ".";
+    seen.tried.push_back(found);
+    if (old)
+        return pose();
+    seen.broke = broke.steps;
+    seen.note = "Something broke when the app pressed and typed at random.";
+    blame();
 }
 void Exam::pose() {
     auto earlier = before;

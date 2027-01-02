@@ -1057,6 +1057,33 @@ else:
         QVERIFY(!item()["picture"].toString().isEmpty());
         QCOMPARE(item()["earlier"].toString(), QString());
     }
+    void whatBreaksAtRandomGoesBack() {
+        if (!browsing())
+            QSKIP("No browser");
+        website("Hello <button>Go</button>");
+        bot("echo \"good Hello <button onclick=\\\"throw new Error('oops')\\\">Go</button>\" > "
+            "code.txt\n");
+        begin();
+        work();
+        agree();
+        QTRY_COMPARE_WITH_TIMEOUT(told("The app", "sent back"), 2, 120000);
+        rest();
+        QCOMPARE(standing(1), QString("broken"));
+        const auto found = by("Random clicking");
+        QCOMPARE(found["result"].toInt(), int(Result::fail));
+        QVERIFY(found["note"].toString().contains(
+            "Error: oops. To see it, open the first page, then click \"Go\"."));
+        QVERIFY(read(dir->filePath("tasks")).contains("Random clicking"));
+        QVERIFY(!seen().contains("broke"));
+        const auto kept = [&] { return office::Store(dir->filePath("jobs.sqlite")).setting("tried:1"); };
+        QVERIFY(kept().contains("\"broke\""));
+        bot("echo 'good Hello <button>Go on</button>' > code.txt\n");
+        crew->redo(1, "Fix it");
+        settle();
+        rest();
+        QCOMPARE(by("Random clicking")["result"].toInt(), int(Result::pass));
+        QVERIFY(kept().contains("\"broke\""));
+    }
     void aBrokenFeatureGoesBack() {
         if (!browsing())
             QSKIP("No browser");

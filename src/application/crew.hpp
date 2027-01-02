@@ -243,6 +243,7 @@ class Crew final : public QObject {
     bool tripped(const office::Work &) const;
     bool excused(const Tryout &) const;
     static QVariantMap shownTryout(const QJsonObject &);
+    void carry(int id, QJsonObject &record, const std::vector<Act> &broke = {}) const;
     static QString permission(const QString &where, const Command &);
     void enter(int id, Subject);
     void invigilate();

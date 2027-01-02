@@ -57,6 +57,18 @@ QJsonObject Crew::tryout(int id) const {
             QJsonDocument::fromJson(store.setting("tried:" + QString::number(id)).toUtf8()).object();
     return trips.at(id);
 }
+void Crew::carry(int id, QJsonObject &record, const std::vector<Act> &broke) const {
+    const auto last = tryout(id);
+    for (const auto &own : {"known", "broke"})
+        if (const auto kept = last[own].toArray(); !kept.isEmpty())
+            record[own] = kept;
+    if (broke.empty())
+        return;
+    QJsonArray steps;
+    for (const auto &act : broke)
+        steps.append(QJsonArray{int(act.kind), act.what, act.where, act.line});
+    record["broke"] = steps;
+}
 void Crew::tried(int id, const QJsonObject &record) {
     trips[id] = record;
     store.setting("tried:" + QString::number(id),
@@ -76,7 +88,7 @@ bool Crew::tripped(const Work &w) const {
 }
 QVariantMap Crew::shownTryout(const QJsonObject &record) {
     auto all = record.toVariantMap();
-    for (const auto &own : {"fingerprint", "known", "probed"})
+    for (const auto &own : {"fingerprint", "known", "probed", "broke"})
         all.remove(own);
     auto items = all.value("items").toList();
     for (auto &item : items) {
@@ -131,10 +143,9 @@ void Crew::later() {
         auto *w = find(id);
         if (!w || !awaiting(*w))
             continue;
-        const auto known = tryout(id)["known"].toArray();
         auto record = keep(id, {Result::skipped, "You said not now."}, w->fingerprint);
         record["later"] = true;
-        record["known"] = known;
+        carry(id, record);
         tried(id, record);
         test(*w);
     }

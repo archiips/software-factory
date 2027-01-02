@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <csignal>
 #include <unistd.h>
 namespace live {
@@ -87,6 +88,29 @@ const QString teller = R"js(function() {
     type: pick(el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && !pushes(el) && !['hidden', 'file', 'image', 'reset'].includes(el.type), el => el.type === 'password' ? {} : { has: String(el.value).slice(0, 80) }),
     choose: pick(el => el.tagName === 'SELECT', el => ({ from: [...el.options].slice(0, 12).map(option => flat(option.text)) }))
   }
+})js";
+const QString offerer = R"js(function(origin) {
+  const flat = text => (text || '').replace(/\s+/g, ' ').trim()
+  const shown = el => {
+    const box = el.getBoundingClientRect(), style = getComputedStyle(el)
+    return box.width > 0 && box.height > 0 && style.visibility === 'visible' && Number(style.opacity) > 0.05
+  }
+  if (location.origin !== origin) return { away: true, choices: [] }
+  const all = document.body ? [...document.body.querySelectorAll('*')].filter(el => !/^(SCRIPT|STYLE|TEMPLATE)$/.test(el.tagName) && shown(el)) : []
+  const named = el => flat(el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.innerText || el.placeholder || el.title || (/^(submit|button|reset)$/.test(el.type) ? el.value : ''))
+  const inside = el => !el.href || new URL(el.href, location.href).origin === origin && el.target !== '_blank' && !el.hasAttribute('download')
+  const choices = [], known = new Set()
+  for (const el of all) {
+    if (choices.length >= 60) break
+    const name = named(el)
+    if (!name || name.length > 80 || name.includes('"') || el.disabled || el.getAttribute('aria-disabled') === 'true' || known.has(el.tagName + name)) continue
+    known.add(el.tagName + name)
+    if (el.tagName === 'SELECT') choices.push({ kind: 'choose', name, from: [...el.options].filter(option => !option.disabled).slice(0, 12).map(option => flat(option.text)).filter(text => text && !text.includes('"')) })
+    else if (el.matches('button,a[href],summary,[role=button],[role=tab],[role=menuitem],[onclick],input[type=submit],input[type=button],input[type=reset],input[type=checkbox],input[type=radio]')) { if (inside(el)) choices.push({ kind: 'click', name }) }
+    else if (el.tagName === 'TEXTAREA' || el.isContentEditable || el.tagName === 'INPUT' && !/^(hidden|file|image|color|range)$/.test(el.type)) { if (!el.readOnly) choices.push({ kind: 'type', name }) }
+  }
+  const pictures = all.some(el => /^(IMG|SVG|CANVAS|VIDEO|INPUT|TEXTAREA|SELECT|IFRAME)$/i.test(el.tagName))
+  return { blank: document.readyState === 'complete' && !flat(document.body?.innerText) && !pictures, choices }
 })js";
 const std::map<QString, std::pair<QString, int>> keys{
     {"enter", {"Enter", 13}},    {"tab", {"Tab", 9}},           {"escape", {"Escape", 27}},
@@ -195,7 +219,7 @@ void Chrome::hear(const QJsonObject &message) {
         emit told(message);
 }
 Browser::Browser(int patience, std::shared_ptr<Chrome> with)
-    : chrome(std::move(with)), tries(patience / pause) {
+    : chrome(std::move(with)), tries(patience / pause), beat(pause) {
     timeout.setSingleShot(true);
     connect(&timeout, &QTimer::timeout, this, &Browser::overdue);
 }
@@ -270,7 +294,16 @@ void Browser::hear(const QJsonObject &message) {
         const auto thrown = params["exceptionDetails"].toObject();
         const auto text =
             thrown["exception"].toObject()["description"].toString(thrown["text"].toString());
-        errors.append(hush(text.section('\n', 0, 0)).left(200));
+        static const QRegularExpression offline(
+            "Failed to fetch|NetworkError|Load failed|network error|imported module",
+            QRegularExpression::CaseInsensitiveOption);
+        if (!hurried || !(thrown["text"].toString() + " " + text).contains(offline))
+            errors.append(hush(text.section('\n', 0, 0)).left(200));
+    } else if (method == "Network.responseReceived" && errors.size() < 5) {
+        const auto answer = params["response"].toObject();
+        if (const int status = answer["status"].toInt();
+            status >= 500 && answer["url"].toString().startsWith(origin + "/"))
+            errors.append("The project answered with error " + QString::number(status) + ".");
     }
 }
 void Browser::fresh() {
@@ -298,6 +331,8 @@ void Browser::fresh() {
                            [this](const QJsonObject &joined) {
                                session = joined["sessionId"].toString();
                                send("Page.enable", {}, {});
+                               if (hurried)
+                                   send("Network.enable", {}, {});
                                send("Runtime.enable", {}, [this](const QJsonObject &) {
                                    opening = false;
                                    timeout.stop();
@@ -336,7 +371,7 @@ void Browser::ask(const QString &script, const QJsonArray &args, const Then &the
          });
 }
 void Browser::rest(int left, int mine) {
-    QTimer::singleShot(pause, this, [this, left, mine] {
+    QTimer::singleShot(beat, this, [this, left, mine] {
         if (mine != turn)
             return;
         if (loading && left > 0)
@@ -365,11 +400,19 @@ void Browser::measure(int left, int mine) {
             if (left <= 0)
                 return done(false,
                             "The page is wider than the screen, so you'd have to scroll sideways.");
-            QTimer::singleShot(pause, this, [this, left, mine] {
+            QTimer::singleShot(beat, this, [this, left, mine] {
                 if (mine == turn)
                     measure(left - 1, mine);
             });
         });
+}
+void Browser::hurry() {
+    hurried = true;
+    beat = 10;
+    tries = 30;
+}
+void Browser::offer() {
+    ask(offerer, {origin}, [this](const QJsonObject &seen) { emit offered(seen); });
 }
 void Browser::read() {
     ask(teller, {},
@@ -424,7 +467,7 @@ void Browser::look(const Act &act, int left, int mine) {
                 send("Input.insertText", {{"text", act.what}}, finish);
             });
         if (left > 0) {
-            QTimer::singleShot(pause, this, [=, this] {
+            QTimer::singleShot(beat, this, [=, this] {
                 if (mine == turn)
                     look(act, left - 1, mine);
             });
@@ -511,7 +554,7 @@ void Browser::settle(int mine) {
                 return done(false, "The page answered with error " + QString::number(status) + ".");
             if (seen["loaded"].toBool())
                 return done(true);
-            QTimer::singleShot(pause, this, [this, mine] {
+            QTimer::singleShot(beat, this, [this, mine] {
                 if (mine == turn)
                     settle(mine);
             });

@@ -56,6 +56,8 @@ class Browser final : public QObject {
     QStringList errors;
     int turn = 0;
     int tries;
+    int beat;
+    bool hurried = false;
     bool small = false;
     bool loading = false;
     bool opening = false;
@@ -85,6 +87,8 @@ class Browser final : public QObject {
     void act(const Act &);
     void snap();
     void read();
+    void hurry();
+    void offer();
     bool waking() const {
         return opening;
     }
@@ -96,6 +100,7 @@ class Browser final : public QObject {
     void acted(bool ok, const QString &note);
     void pictured(const QByteArray &png);
     void told(const QJsonObject &screen);
+    void offered(const QJsonObject &choices);
     void died();
 };
 }

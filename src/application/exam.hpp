@@ -1,6 +1,6 @@
 #pragma once
 #include "pantry.hpp"
-#include "walk.hpp"
+#include "rush.hpp"
 #include <QObject>
 #include <memory>
 namespace live {
@@ -18,6 +18,8 @@ struct Subject {
     Guide guide{};
     bool tests = true;
     bool album = true;
+    int rush = 0;
+    std::vector<Act> replay{};
     std::shared_ptr<Chrome> chrome{};
     int lesson = 0;
     std::vector<Past> pasts{};
@@ -34,6 +36,7 @@ struct Tryout {
     QStringList output{};
     std::vector<Tried> tried{};
     QJsonObject opening{};
+    std::vector<Act> broke{};
 };
 QStringList testFiles(const QStringList &files);
 class Exam final : public QObject {
@@ -45,8 +48,11 @@ class Exam final : public QObject {
     Outcome first;
     Marks result;
     std::unique_ptr<Walk> walk;
+    std::unique_ptr<Rush> rush;
     Tryout seen;
     Guide before;
+    Broke rushed;
+    bool repeating = false;
     bool restarted = false;
     bool worked = false;
     bool posing = false;
@@ -55,6 +61,10 @@ class Exam final : public QObject {
     void compare();
     void blame();
     void rewalked();
+    void poke();
+    void hurry(const QString &commit, std::vector<Act> replay);
+    void poked();
+    void repoked(const Broke &broke);
     void pose();
     void posed();
     std::vector<Tried> changed() const;

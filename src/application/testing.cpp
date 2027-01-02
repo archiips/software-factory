@@ -68,10 +68,11 @@ void Crew::test(Work &w) {
         mark(w, {Result::unsupported, rules.label + " isn't in this project."});
     if (const auto last = current(w); last && (*last)["result"].toInt() == int(Result::skipped))
         next.leaveOut();
-    else if (const auto known = tryout(w.id)["known"].toArray(); known.isEmpty())
-        tried(w.id, {});
-    else
-        tried(w.id, {{"known", known}});
+    else {
+        QJsonObject kept;
+        carry(w.id, kept);
+        tried(w.id, kept);
+    }
     if (!next.subject.tests && !next.subject.guide.found)
         return;
     if (!next.asks.empty()) {
@@ -84,6 +85,9 @@ void Crew::test(Work &w) {
         next.subject.pasts = pasts(*lesson, *space, files);
     }
     next.subject.files = files;
+    for (const auto &step : tryout(w.id)["broke"].toArray())
+        next.subject.replay.push_back({static_cast<Act::Kind>(step[0].toInt()), step[1].toString(),
+                                       step[2].toString(), step[3].toString()});
     if (next.subject.tests)
         mark(w, {Result::running});
     enter(w.id, std::move(next.subject));
@@ -100,6 +104,7 @@ Crew::Prepared Crew::prepare(const QString &where, const Space &space, const QSt
     Prepared next{{{command.value_or(Command{}), space.tree, tip, home(where)}, space.base}, {}};
     next.subject.tests = command.has_value();
     next.subject.guide = readGuide(space.tree, tip);
+    next.subject.rush = 20000;
     const auto &guide = next.subject.guide;
     if (command && !permitted(where, *command))
         next.asks.push_back(*command);
@@ -198,7 +203,7 @@ void Crew::examined(int id, int turn) {
         }
         if (walks && same) {
             auto record = keep(id, seen, w->fingerprint);
-            record["known"] = tryout(id)["known"];
+            carry(id, record, seen.broke);
             tried(id, record);
             if (!seen.tried.empty())
                 store.note(id, "The app", "tried it like a user");
