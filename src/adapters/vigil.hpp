@@ -12,6 +12,7 @@ class Vigil final : public QObject {
     Vigil();
     ~Vigil() override;
     Q_DISABLE_COPY_MOVE(Vigil)
+    static bool still();
     void keep(bool busy);
     bool keeping() const {
         return hold != 0;

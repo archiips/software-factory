@@ -18,6 +18,7 @@ Window {
     minimumHeight: 380
     visible: true
     title: "Software Factory"
+    onSceneGraphError: Qt.exit(7)
     color: theme.page
     Theme { id: theme }
     Column {

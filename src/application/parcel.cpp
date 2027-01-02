@@ -36,7 +36,7 @@ void Crew::gather() {
     for (auto &w : works)
         if (w.project == project && !probe(w))
             weigh(w);
-    if (!merged.isEmpty())
+    if (!merged.isEmpty() || !offering(project).isEmpty())
         return;
     bool any = false;
     for (const auto &w : works) {
@@ -277,10 +277,61 @@ Parcel Crew::wrap(const Outgoing &load, const QString &link) const {
     out.branch = "software-factory/" + (slug.isEmpty() ? "changes" : slug) + "-" + load.head.left(7);
     return out;
 }
+QJsonObject Crew::offering(const QString &where) const {
+    return QJsonDocument::fromJson(store.setting("offering:" + where).toUtf8()).object();
+}
+bool Crew::away(int job) {
+    const auto *w = find(job);
+    if (!w || !offering(w->project)["jobs"].toArray().contains(job))
+        return false;
+    trouble = "This work is on its way to GitHub. Try again in a moment.";
+    publish();
+    return true;
+}
+bool Crew::recall(bool pressed) {
+    const auto kept = offering(project);
+    if (kept.isEmpty())
+        return false;
+    QList<int> jobs;
+    for (const auto &id : kept["jobs"].toArray())
+        jobs.append(id.toInt());
+    trip = {project, kept["head"].toString(),  jobs, kept["space"].toString(),
+            false,   kept["advice"].toString()};
+    trip.recalling = true;
+    trip.pressed = pressed;
+    courier = std::make_unique<Courier>(
+        post, Parcel{home(project), parcel->repo, trip.head, kept["branch"].toString(), {}, {}, {}});
+    connect(courier.get(), &Courier::finished, this, &Crew::carried);
+    courier->recall();
+    publish();
+    return true;
+}
+void Crew::recalled(const Courier &done) {
+    if (!done.link().isEmpty()) {
+        if (trip.where == project)
+            trouble.clear();
+        return sent(done);
+    }
+    if (done.answered())
+        store.setting("offering:" + trip.where, "");
+    if (trip.where == project && (trip.pressed || !trip.worry.isEmpty()))
+        trouble = done.answered() ? trip.worry : done.trouble();
+}
 void Crew::carry(const Outgoing &load, const QString &link, const QString &space) {
     lately.clear();
     const auto ready = wrap(load, link);
     trip = {project, load.head, carriedJobs(load.subjects), space, false, ready.advice};
+    if (link.isEmpty()) {
+        QJsonArray jobs;
+        for (const int id : trip.jobs)
+            jobs.append(id);
+        store.setting("offering:" + project, QJsonDocument(QJsonObject{{"branch", ready.branch},
+                                                                       {"head", trip.head},
+                                                                       {"jobs", jobs},
+                                                                       {"space", space},
+                                                                       {"advice", ready.advice}})
+                                                 .toJson(QJsonDocument::Compact));
+    }
     courier = std::make_unique<Courier>(post, ready);
     connect(courier.get(), &Courier::finished, this, &Crew::carried);
     courier->send();
@@ -293,6 +344,8 @@ void Crew::offer() {
     weigh();
     if (!parcel)
         return publish();
+    if (recall(true))
+        return;
     const auto space = sound();
     if (!space)
         return publish();
@@ -308,6 +361,8 @@ void Crew::send() {
         return publish();
     courier.reset();
     weigh();
+    if (parcel && recall(true))
+        return;
     if (!parcel || parcel->ahead == 0)
         return publish();
     trouble.clear();
@@ -315,7 +370,7 @@ void Crew::send() {
     carry(*parcel, last == pulls.end() ? QString() : last->link, {});
 }
 void Crew::follow() {
-    if (courier || !parcel || pulls.empty())
+    if (courier || !parcel || recall(false) || pulls.empty())
         return;
     if (round >= pulls.size())
         round = 0;
@@ -336,6 +391,8 @@ void Crew::follow() {
     courier->look();
 }
 void Crew::sent(const Courier &done) {
+    if (!done.uncertain())
+        store.setting("offering:" + trip.where, "");
     if (done.link().isEmpty()) {
         if (trip.where == project)
             trouble = done.trouble();
@@ -358,8 +415,11 @@ void Crew::sent(const Courier &done) {
             if (const auto part = spaces.find(w->space))
                 spaces.release(*part);
         }
-    if (trip.where == project && merged.value("space").toString() == trip.space)
-        return forget();
+    if (trip.where == project &&
+        (merged.value("space").toString() == trip.space ||
+         std::ranges::any_of(merged.value("jobs").toList(),
+                             [&](const QVariant &id) { return trip.jobs.contains(id.toInt()); })))
+        forget();
     if (const auto space = spaces.find(trip.space))
         spaces.release(*space);
     if (trip.where != project)
@@ -457,8 +517,13 @@ void Crew::carried() {
     auto *done = courier.release();
     if (trip.watching || trip.merging)
         seen(*done);
+    else if (trip.recalling)
+        recalled(*done);
     else
         sent(*done);
+    const bool lost = !trip.recalling && done->uncertain() && trip.where == project;
+    const bool clear = trip.recalling && trip.pressed && trip.where == project && done->answered() &&
+                       done->link().isEmpty();
     const auto again = trip.merging && trip.where == project && done->behind() && done->here() &&
                                !done->settled() && !done->moved()
                            ? trip.link
@@ -468,6 +533,12 @@ void Crew::carried() {
     weigh();
     fade();
     aftermath();
+    if (const auto worry = trouble; lost && parcel && recall(false)) {
+        trip.worry = worry;
+        return;
+    }
+    if (clear)
+        return trip.space.isEmpty() ? send() : offer();
     if (trouble.isEmpty() && alone(fresh))
         return;
     if (!again.isEmpty() && merged.isEmpty())

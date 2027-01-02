@@ -463,7 +463,7 @@ class WalkTest final : public QObject {
         serve("Hi");
         put(".factory/features/a.md", page("- open /\n- see \"Hi\"\n"));
         const auto usual = freeze();
-        go(3000);
+        go(15000);
         auto frozen = std::exchange(chrome, usual);
         QVERIFY2(walk->result() == Result::pass, qPrintable(story()));
         QVERIFY(!frozen->alive());
@@ -472,6 +472,25 @@ class WalkTest final : public QObject {
         clock.start();
         walk.reset();
         QVERIFY2(clock.elapsed() < 8000, qPrintable(QString::number(clock.elapsed())));
+    }
+    void aBrowserClosedAtOnceIsGone() {
+        auto brief = std::make_unique<Chrome>();
+        const auto pid = static_cast<pid_t>(brief->pid());
+        QCOMPARE(::kill(pid, SIGSTOP), 0);
+        brief.reset();
+        QTRY_VERIFY(::kill(pid, 0) != 0);
+    }
+    void aBrowserMayTakeLongToOpen() {
+        serve("Hi");
+        put(".factory/features/a.md", page("- open /\n- see \"Hi\"\n"));
+        const auto usual = std::exchange(chrome, std::make_shared<Chrome>());
+        const auto late = static_cast<pid_t>(chrome->pid());
+        QCOMPARE(::kill(late, SIGSTOP), 0);
+        QTimer::singleShot(24000, this, [late] { ::kill(late, SIGCONT); });
+        go(15000);
+        const auto slow = std::exchange(chrome, usual);
+        QVERIFY2(walk->result() == Result::pass, qPrintable(story()));
+        QVERIFY(slow->alive());
     }
     void aSlowBrowserDoesntUseUpTheProjectsTime() {
         serve("Hi", "import time\nslow = [8]\nusual = H.do_GET\n"

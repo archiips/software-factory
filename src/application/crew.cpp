@@ -343,6 +343,10 @@ bool Crew::launch(int id) {
         trouble = "Turn on this project's rules first.";
         return false;
     }
+    if (w->revision && book(*w).lost) {
+        trouble = "The rules this job started with are gone. Leave it out and add it again.";
+        return false;
+    }
     if (!w->revision)
         assign(*w);
     if (!w->maker.isEmpty() && !allowed(w->project).contains(w->maker)) {
@@ -586,7 +590,7 @@ void Crew::widen(int id) {
 void Crew::drop(int id) {
     auto *w = find(id);
     if (!w || w->phase == Phase::running || w->ending == Ending::accepted ||
-        w->ending == Ending::proposed)
+        w->ending == Ending::proposed || away(id))
         return;
     trouble.clear();
     clash.clear();
@@ -626,7 +630,7 @@ void Crew::redo(int id, const QString &words) {
     auto *w = find(id);
     const bool gaveUp = w && w->phase == Phase::ended && w->ending == Ending::failed;
     const auto wanted = w && !w->maker.isEmpty() ? plain(words, 500) : QString();
-    if (!gaveUp && (!w || !open(*w) || (wanted.isEmpty() && repairs(*w).isEmpty())))
+    if ((!gaveUp && (!w || !open(*w) || (wanted.isEmpty() && repairs(*w).isEmpty()))) || away(id))
         return;
     trouble.clear();
     clash.clear();
@@ -739,6 +743,9 @@ std::optional<Space> Crew::sound() {
     return space;
 }
 bool Crew::accept() {
+    if (std::ranges::any_of(merged.value("jobs").toList(),
+                            [&](const QVariant &id) { return away(id.toInt()); }))
+        return false;
     const auto space = sound();
     if (!space)
         return false;

@@ -67,10 +67,10 @@ std::set<int> taken() {
     ports.erase(0);
     return ports;
 }
-bool dead(pid_t pid) {
+bool alive(pid_t pid, qint64 since) {
     proc_bsdinfo about{};
-    return ::proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &about, sizeof about) != sizeof about ||
-           about.pbi_status == SZOMB;
+    return ::proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &about, sizeof about) == sizeof about &&
+           about.pbi_status != SZOMB && static_cast<qint64>(about.pbi_start_tvsec) >= since;
 }
 std::vector<qint64> fenced(const QString &data) {
     using Check = int (*)(pid_t, const char *, int, ...);
@@ -79,12 +79,18 @@ std::vector<qint64> fenced(const QString &data) {
     if (!check)
         return all;
     constexpr int quietly = 1 | 0x40000000;
+    const QFileInfo room(QFileInfo(data).path());
+    if (!room.birthTime().isValid())
+        return all;
+    const auto since = room.birthTime().toSecsSinceEpoch();
     const auto mine = data.toUtf8();
+    const auto around = room.filePath().toUtf8();
     const auto other = QDir::homePath().toUtf8();
     for (const auto pid : everyone())
         if (pid > 1 && check(pid, nullptr, 0) == 1 &&
             check(pid, "file-write-data", quietly, mine.constData()) == 0 &&
-            check(pid, "file-read-data", quietly, other.constData()) == 1 && !dead(pid))
+            check(pid, "file-write-data", quietly, around.constData()) == 1 &&
+            check(pid, "file-read-data", quietly, other.constData()) == 1 && alive(pid, since))
             all.push_back(pid);
     return all;
 }

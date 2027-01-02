@@ -109,6 +109,67 @@ int main() {
     CHECK(checked(shy, Scope::bug).size() == 6);
     for (auto id : {Id::comments, Id::rootCause, Id::review})
         CHECK(!question(id).empty());
+    const std::map<Id, std::set<Check>> catalog{{Id::comments, {Check::independent, Check::manual}},
+                                                {Id::rootCause, {Check::independent, Check::manual}},
+                                                {Id::tests, {Check::behavior, Check::manual}},
+                                                {Id::boundaries, {Check::dependency}},
+                                                {Id::evidence, {Check::criteria}},
+                                                {Id::mutation, {Check::mutation}},
+                                                {Id::formal, {Check::proof}},
+                                                {Id::review, {Check::independent}}};
+    const std::map<Id, std::set<Scope>> reach{
+        {Id::comments, {Scope::code, Scope::bug}},
+        {Id::rootCause, {Scope::bug}},
+        {Id::tests, {Scope::code, Scope::bug}},
+        {Id::boundaries, {Scope::code, Scope::bug}},
+        {Id::evidence, {Scope::code, Scope::bug, Scope::docs, Scope::readOnly}},
+        {Id::mutation, {Scope::code, Scope::bug}},
+        {Id::formal, {Scope::code, Scope::bug}},
+        {Id::review, {Scope::code, Scope::bug, Scope::docs, Scope::readOnly}}};
+    CHECK(catalog.size() == base.size());
+    Draft quiet;
+    for (const auto &[id, checks] : catalog)
+        quiet[id] = {Mode::off, Check::none};
+    int tried = 0;
+    for (const auto &[id, checks] : catalog)
+        for (int c = 0; c <= int(Check::independent); ++c)
+            for (int m = 0; m <= int(Mode::require); ++m) {
+                const auto check = Check(c);
+                const auto mode = Mode(m);
+                auto draft = quiet;
+                draft[id] = {mode, check};
+                const auto profile = resolve(draft);
+                const bool allowed = check == Check::none ? mode != Mode::require
+                                                          : mode >= Mode::warn && checks.contains(check);
+                CHECK(profile.has_value() == allowed);
+                if (!profile)
+                    continue;
+                CHECK((unbound(*profile, {}) ==
+                       (mode == Mode::require ? std::vector{id} : std::vector<Id>{})));
+                for (int s = 0; s <= int(Scope::readOnly); ++s)
+                    for (int r = 0; r <= int(Result::unsure); ++r)
+                        for (int run = 0; run <= int(Run::unknown); ++run) {
+                            const auto result = Result(r);
+                            const bool counts = reach.at(id).contains(Scope(s));
+                            const bool needed = counts && mode == Mode::require;
+                            const bool over = run != int(Run::running) && run != int(Run::unknown);
+                            Decision wanted{Verdict::unverified,
+                                            counts && mode == Mode::warn && result != Result::pass};
+                            if (needed && result == Result::fail)
+                                wanted.verdict = Verdict::blocked;
+                            else if (needed && (result != Result::pass || !over))
+                                wanted.verdict = Verdict::pending;
+                            else if (needed && Run(run) == Run::succeeded)
+                                wanted.verdict = Verdict::verified;
+                            CHECK(judge(*profile, Scope(s), Run(run), {{id, result}}) == wanted);
+                            ++tried;
+                        }
+                for (const auto &[other, unused] : catalog)
+                    if (other != id && mode == Mode::require)
+                        CHECK(judge(*profile, Scope::bug, Run::succeeded, {{other, Result::pass}})
+                                  .verdict == Verdict::pending);
+            }
+    CHECK(tried == 8 * 3 * 200 + 11 * 2 * 200);
     CHECK(checklist({}) == Result::missing);
     std::vector<Step> steps{{"Open the page", "It loads", "It loaded", "Sam", Result::pass}};
     CHECK(checklist(steps) == Result::pass);

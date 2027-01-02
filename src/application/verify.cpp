@@ -65,8 +65,12 @@ const Crew::Rulebook &Crew::book(const QString &where, int revision) const {
     if (const auto known = books.find(key); known != books.end())
         return known->second;
     const auto &from = shelf(where);
-    Rulebook fresh{from.snapshot(where, revision), {}};
-    for (const auto &r : from.revisions(where))
+    const auto all = from.revisions(where);
+    Rulebook fresh{policy::resolve({}).value(), {}};
+    fresh.lost = !std::ranges::contains(all, revision, &office::Revision::number);
+    if (!fresh.lost)
+        fresh.profile = from.snapshot(where, revision);
+    for (const auto &r : all)
         if (r.number == revision) {
             const auto bound = QJsonDocument::fromJson(r.bindings).object();
             for (const auto &entry : bound["manual"].toArray())
@@ -268,6 +272,10 @@ void Crew::check(int id) {
     if (!w || !open(*w))
         return;
     trouble.clear();
+    if (book(*w).lost) {
+        store.save(*w);
+        return publish();
+    }
     const auto asked = policy::checked(book(*w).profile, scope(*w));
     const bool read = std::ranges::all_of(asked, [&](Id rule) {
         const auto check = book(*w).profile[static_cast<size_t>(rule)].check;
@@ -326,7 +334,7 @@ void Crew::tick(int id, int step, bool worked) {
     publish();
 }
 policy::Decision Crew::verdict(const Work &w) const {
-    if (!w.revision)
+    if (!w.revision || book(w).lost)
         return {policy::Verdict::unverified, false};
     const auto run =
         w.phase == Phase::running     ? policy::Run::running
@@ -365,6 +373,8 @@ QString Crew::standing(const Work &w) const {
         return verdict(w).warning ? "warned" : "done";
     if (tripped(w))
         return "broken";
+    if (book(w).lost)
+        return "ruleless";
     const auto &rules = book(w).profile;
     QString worst = asks.contains(w.id) ? "permit" : "untested";
     const auto raise = [&](const QString &next) {
@@ -414,7 +424,7 @@ int Crew::doubts(const Work &w, Id rule) const {
 }
 QVariantList Crew::proof(const Work &w) const {
     QVariantList all;
-    if (!w.revision)
+    if (!w.revision || book(w).lost)
         return all;
     const auto &rules = book(w);
     for (const auto id : policy::checked(rules.profile, scope(w))) {

@@ -25,6 +25,14 @@ Item {
     TestCase {
         name: "Switcher"
         when: windowShown
+        function test_stillnessIsRespected() {
+            const room = part("room"), tour = part("tour")
+            verify(room.motion && tour.motion)
+            main.still = true
+            verify(!room.motion && !tour.motion)
+            main.still = false
+            verify(room.motion && tour.motion)
+        }
         function test_appearance() {
             let toggle = findChild(main.contentItem, "appearance")
             let before = main.darkMode

@@ -28,7 +28,7 @@ FocusScope {
     readonly property bool proving: !!merged && (merged.waiting === true || merged.tests?.result === 6)
     property bool asking: false
     property int wishing: 0
-    readonly property bool wishful: !!job && !!job.maker && job.phase === 3 && (job.ending === 1 && job.standing !== "checking" || job.ending === 2)
+    readonly property bool wishful: !!job && !!job.maker && job.phase === 3 && (job.ending === 1 && !["checking", "ruleless"].includes(job.standing) || job.ending === 2)
     readonly property bool wording: (wishful || job?.unexplained === true) && wishing === job.id
     property bool recalling: false
     readonly property int learnt: (state.lessons?.all?.length ?? 0) + (state.lessons?.once?.length ?? 0)
@@ -57,13 +57,13 @@ FocusScope {
     }
     readonly property var needy: rows.filter(job => needs(job))
     readonly property bool settled: rows.length > 0 && !rows.some(job => !over(job) && job.ending !== 2)
-    readonly property var statuses: ({ checking: " is checking it", strayed: "Changed files it wasn't given", done: "Done and checked", warned: "Done, with a warning", asking: "Needs your answer", ticking: "Waiting for your checklist", permit: "Waiting to run its tests", broken: "Broke a rule", untested: "Done, tests not run", unchecked: "Done, but not checked" })
-    readonly property var reasons: ({ checking: "A bot that didn't do this work is reading the change.", done: "Every rule is met.", warned: "Everything required is met. There's a warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", permit: "The app needs your OK first.", broken: "Send it back to be fixed, or disagree below.", untested: "The app has no test command it can run here, so this doesn't count as finished.", unchecked: "Something still has to be proven. Look below." })
+    readonly property var statuses: ({ checking: " is checking it", strayed: "Changed files it wasn't given", done: "Done and checked", warned: "Done, with a warning", asking: "Needs your answer", ticking: "Waiting for your checklist", permit: "Waiting to run its tests", broken: "Broke a rule", untested: "Done, tests not run", unchecked: "Done, but not checked", ruleless: "Its rules are missing" })
+    readonly property var reasons: ({ ruleless: "The rules it started with are gone, so nothing can prove it. Leave it out and add it again.", checking: "A bot that didn't do this work is reading the change.", done: "Every rule is met.", warned: "Everything required is met. There's a warning below.", asking: "The reviewer isn't sure, so it's up to you.", ticking: "Go through your steps below.", permit: "The app needs your OK first.", broken: "Send it back to be fixed, or disagree below.", untested: "The app has no test command it can run here, so this doesn't count as finished.", unchecked: "Something still has to be proven. Look below." })
     function over(job: var): bool {
         return job.ending === 5 || job.ending === 6
     }
     function needs(job: var): bool {
-        return !over(job) && ["strayed", "asking", "ticking", "permit", "broken", "unchecked", "lost", "failed"].includes(job.standing)
+        return !over(job) && ["strayed", "asking", "ticking", "permit", "broken", "unchecked", "ruleless", "lost", "failed"].includes(job.standing)
     }
     function many(count: int, word: string): string {
         return count + " " + word + (count === 1 ? "" : "s")

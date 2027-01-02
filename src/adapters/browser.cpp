@@ -10,6 +10,7 @@ namespace live {
 namespace {
 constexpr int pause = 150;
 constexpr int slowest = 20000;
+constexpr int launching = 60000;
 constexpr int phone = 390;
 const QString nowhere = "http:"
                         "//127.0.0.1:9";
@@ -156,8 +157,8 @@ Chrome::~Chrome() {
     if (process->state() == QProcess::NotRunning)
         return;
     const auto family = static_cast<pid_t>(process->processId());
-    if (family > 1)
-        ::kill(-family, SIGKILL);
+    if (family <= 1 || ::kill(-family, SIGKILL) != 0)
+        process->kill();
     if (process->waitForFinished(1500))
         return;
     auto *late = process.release();
@@ -184,6 +185,7 @@ void Chrome::forget(const std::set<int> &asked) {
         waiting.erase(id);
 }
 void Chrome::hear(const QJsonObject &message) {
+    spoke = true;
     if (const auto found = waiting.find(message["id"].toInt()); found != waiting.end()) {
         const auto then = std::move(found->second);
         waiting.erase(found);
@@ -274,7 +276,7 @@ void Browser::hear(const QJsonObject &message) {
 void Browser::fresh() {
     ++turn;
     opening = true;
-    timeout.start(slowest);
+    timeout.start(chrome->awake() ? slowest : launching);
     small = false;
     loading = false;
     errors.clear();

@@ -1,4 +1,5 @@
 #include "vigil.hpp"
+#include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOMessage.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <dispatch/dispatch.h>
@@ -58,6 +59,10 @@ Vigil::~Vigil() {
     IONotificationPortDestroy(watch->port);
     IOServiceClose(watch->root);
     dispatch_release(watch->queue);
+}
+bool Vigil::still() {
+    return CFPreferencesGetAppBooleanValue(CFSTR("reduceMotion"), CFSTR("com.apple.universalaccess"),
+                                           nullptr);
 }
 void Vigil::keep(bool busy) {
     if (busy == keeping())

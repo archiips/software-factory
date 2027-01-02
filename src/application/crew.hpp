@@ -59,6 +59,7 @@ class Crew final : public QObject {
         QString kind{};
         QString target{};
         QString label{};
+        bool lost = false;
     };
     struct Test {
         std::unique_ptr<Exam> exam;
@@ -344,10 +345,17 @@ class Crew final : public QObject {
         QString link{};
         bool merging = false;
         bool alone = false;
+        bool recalling = false;
+        bool pressed = false;
+        QString worry{};
     };
     Post post;
     std::unique_ptr<Courier> courier;
     Trip trip;
+    QJsonObject offering(const QString &where) const;
+    bool away(int job);
+    bool recall(bool pressed);
+    void recalled(const Courier &);
     std::map<QString, Signal> signs;
     struct After {
         QString where;

@@ -63,6 +63,7 @@ class Courier final : public QObject {
     QString red;
     bool running = false;
     bool heard = false;
+    bool doubtful = false;
     bool plain = false;
     std::function<void(bool, const QByteArray &)> next;
     void run(const QString &program, const QStringList &args,
@@ -91,6 +92,7 @@ class Courier final : public QObject {
     ~Courier() override;
     Q_DISABLE_COPY_MOVE(Courier)
     void send();
+    void recall();
     void look();
     void merge();
     QString trouble() const {
@@ -101,6 +103,9 @@ class Courier final : public QObject {
     }
     QString branch() const {
         return parcel.branch;
+    }
+    bool uncertain() const {
+        return doubtful;
     }
     bool settled() const {
         return closed;

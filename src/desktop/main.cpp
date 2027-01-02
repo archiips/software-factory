@@ -6,27 +6,29 @@
 #include "practice.hpp"
 #include "rules.hpp"
 #include "vault.hpp"
+#include "vigil.hpp"
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+#include <algorithm>
 #include <string_view>
-int main(int argc, char *argv[]) {
-    if (argc == 3 && std::string_view(argv[1]) == "--practice-agent")
-        return live::practice(argv[2]);
-    if (argc == 3 && std::string_view(argv[1]) == "--codex-agent")
-        return live::serve(live::codex(), QString::fromLocal8Bit(argv[2]));
-    if (argc == 3 && std::string_view(argv[1]) == "--claude-agent")
-        return live::serve(live::claude(), QString::fromLocal8Bit(argv[2]));
+constexpr int undrawn = 7;
+static int show(int argc, char **argv, bool plain, QString &home, QStringList &asked) {
+    if (plain)
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QElapsedTimer timer;
     timer.start();
     QGuiApplication app(argc, argv);
+    home = app.applicationFilePath();
+    asked = app.arguments().mid(1);
     app.setApplicationName("Software Factory");
     app.setApplicationVersion(VERSION);
     bool empty = app.arguments().contains("--empty-window");
@@ -34,7 +36,7 @@ int main(int argc, char *argv[]) {
     if (probe)
         QStandardPaths::setTestModeEnabled(true);
 #ifdef OFFICE_3D
-    app.setProperty("office3D", !app.arguments().contains("--flat"));
+    app.setProperty("office3D", !plain && !app.arguments().contains("--flat"));
 #endif
     QString view = app.arguments().contains("--show-live")       ? "live"
                    : app.arguments().contains("--show-office")   ? "office"
@@ -102,13 +104,15 @@ int main(int argc, char *argv[]) {
                            (view.isEmpty() && !probe && !controller->toured());
         if (view.isEmpty() || greet)
             view = greet || !probe ? "office" : "list";
-        engine.setInitialProperties({{"controller", QVariant::fromValue(controller.get())},
-                                     {"panel", QVariant::fromValue(panel.get())},
-                                     {"jobs", QVariant::fromValue(jobs.get())},
-                                     {"rules", QVariant::fromValue(rules.get())},
-                                     {"use3D", app.property("office3D").toBool()},
-                                     {"greet", greet},
-                                     {"view", view}});
+        engine.setInitialProperties(
+            {{"controller", QVariant::fromValue(controller.get())},
+             {"panel", QVariant::fromValue(panel.get())},
+             {"jobs", QVariant::fromValue(jobs.get())},
+             {"rules", QVariant::fromValue(rules.get())},
+             {"use3D", app.property("office3D").toBool()},
+             {"greet", greet},
+             {"still", live::Vigil::still() || app.arguments().contains("--reduce-motion")},
+             {"view", view}});
         engine.loadFromModule("Factory", "Main");
         if (engine.rootObjects().isEmpty())
             return 2;
@@ -133,4 +137,21 @@ int main(int argc, char *argv[]) {
         });
     }
     return app.exec();
+}
+int main(int argc, char *argv[]) {
+    if (argc == 3 && std::string_view(argv[1]) == "--practice-agent")
+        return live::practice(argv[2]);
+    if (argc == 3 && std::string_view(argv[1]) == "--codex-agent")
+        return live::serve(live::codex(), QString::fromLocal8Bit(argv[2]));
+    if (argc == 3 && std::string_view(argv[1]) == "--claude-agent")
+        return live::serve(live::claude(), QString::fromLocal8Bit(argv[2]));
+    const bool plain = std::any_of(argv, argv + argc,
+                                   [](const char *one) { return std::string_view(one) == "--plain"; });
+    QString home;
+    QStringList asked;
+    const int code = show(argc, argv, plain, home, asked);
+    if (code != undrawn || plain)
+        return code;
+    qWarning() << "Graphics didn't work, so the app is opening again with plain drawing";
+    return QProcess::startDetached(home, asked << "--plain") ? 0 : code;
 }

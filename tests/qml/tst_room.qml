@@ -36,6 +36,26 @@ Item {
             verify(!findChild(seat(0), "bot").raised)
             compare(findChild(seat(0), "status").text, "Disconnected")
         }
+        function test_leavingMidMoveIsSafe() {
+            const room = findChild(board, "room")
+            verify(room.motion)
+            rows.setProperty(0, "phase", 1)
+            rows.setProperty(1, "phase", 0)
+            wait(60)
+            rows.setProperty(1, "connected", false)
+            compare(findChild(seat(1), "status").text, "Disconnected")
+            verify(!findChild(seat(1), "bot").raised)
+            rows.remove(0)
+            wait(60)
+            host.width = 700
+            host.height = 480
+            board.office = false
+            compare(findChild(board, "roster").count, 5)
+            board.office = true
+            tryCompare(board.tasks, "length", 5)
+            waitForRendering(board)
+            compare(findChild(seat(0), "status").text, "Disconnected")
+        }
         function test_selectionSurvivesViews() {
             mouseClick(seat(3))
             compare(board.current, 3)

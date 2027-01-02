@@ -207,6 +207,38 @@ class CellTest final : public QObject {
         cell.reset();
         QVERIFY2(clock.elapsed() < 2500, qPrintable(QString::number(clock.elapsed())));
     }
+    void otherProgramsAreLeftAlone() {
+        write("Makefile", "test:\n\t@sleep 60\n");
+        commit();
+        auto cell = std::make_unique<Cell>();
+        cell->start({make(), repo, "HEAD"});
+        QTRY_VERIFY(!cell->inside().empty());
+        QProcess bystander;
+        bystander.start(
+            "/usr/bin/sandbox-exec",
+            {"-p",
+             "(version 1)(allow default)(deny file-read-data (literal \"" + QDir::homePath() + "\"))",
+             "/bin/sleep", "60"});
+        QVERIFY(bystander.waitForStarted());
+        QTest::qWait(1500);
+        const auto inside = cell->inside();
+        QVERIFY(!inside.empty());
+        QVERIFY(std::ranges::find(inside, bystander.processId()) == inside.end());
+        for (const auto pid : inside) {
+            QProcess ps;
+            ps.start("/bin/ps", {"-o", "comm=", "-p", QString::number(pid)});
+            QVERIFY(ps.waitForFinished());
+            const auto name = QString::fromUtf8(ps.readAllStandardOutput()).trimmed();
+            QVERIFY2(!name.startsWith("/System/") && !name.startsWith("/usr/libexec/") &&
+                         !name.startsWith("/usr/sbin/"),
+                     qPrintable(name));
+        }
+        cell.reset();
+        QVERIFY(!bystander.waitForFinished(500));
+        QCOMPARE(bystander.state(), QProcess::Running);
+        bystander.kill();
+        bystander.waitForFinished();
+    }
     void stopsWhenAskedOrLate() {
         const auto read = run("trap '' TERM\necho 'Ran 1 test in 0s'\nwhile :; do sleep 0.1; done\n",
                               {.patience = 700});

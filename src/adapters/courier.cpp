@@ -219,8 +219,26 @@ void Courier::push() {
             present();
         });
 }
+void Courier::recall() {
+    gh({"pr", "list", "--repo", parcel.repo, "--head", parcel.branch, "--state", "all", "--json",
+        "url,isCrossRepository"},
+       [this](bool ok, const QByteArray &text) {
+           const auto all = QJsonDocument::fromJson(text);
+           heard = ok && all.isArray();
+           if (!heard)
+               return end("GitHub didn't say whether it already has this work. The app will ask again "
+                          "soon.");
+           for (const auto &one : all.array())
+               if (const auto url = one[u"url"].toString();
+                   one[u"isCrossRepository"] == QJsonValue(false) &&
+                   url.startsWith(post.host + parcel.repo + "/pull/"))
+                   address = url;
+           end();
+       });
+}
 void Courier::present() {
     const bool fresh = parcel.link.isEmpty();
+    doubtful = fresh;
     const QStringList words{"--title", parcel.title, "--body-file", "-"};
     gh(
         fresh ? QStringList{"pr", "create", "--repo", parcel.repo, "--base", base, "--head",
@@ -234,6 +252,7 @@ void Courier::present() {
                 address.clear();
                 return end("The work is on GitHub, but the pull request didn't open. Try again.");
             }
+            doubtful = false;
             end();
         },
         parcel.body.toUtf8());

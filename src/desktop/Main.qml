@@ -7,6 +7,7 @@ Window {
     required property var controller
     required property var panel
     property bool greet: false
+    property bool still: false
     required property var jobs
     required property var rules
     property bool use3D: false
@@ -19,6 +20,7 @@ Window {
     minimumHeight: 600
     visible: true
     title: "Software Factory"
+    onSceneGraphError: Qt.exit(7)
     Theme { id: theme }
     Rectangle {
         anchors.fill: parent
@@ -33,6 +35,7 @@ Window {
         visible: ["list", "office", "timeline"].includes(shell.view)
         focus: visible
         use3D: shell.use3D
+        motion: !shell.still
         hushed: tour.shown
         verdicts: shell.controller.verdicts
         seats: shell.controller.seats
@@ -159,6 +162,7 @@ Window {
     Tour {
         id: tour
         objectName: "tour"
+        motion: !shell.still
         anchors.fill: parent
         steps: [
             { title: "Welcome to your office.", body: "Every bot is an agent working on a task. Want a quick look around? It takes under a minute.", view: "office", pose: 0, go: "Show me around" },

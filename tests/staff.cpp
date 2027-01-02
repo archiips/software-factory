@@ -693,6 +693,87 @@ class StaffTest final : public Bench {
         crew->combine();
         QCOMPARE(crew->state()["merged"].toMap()["jobs"].toList(), QVariantList{1});
     }
+    void lostRulesProveNothing() {
+        const auto rules = dir->filePath("offline.sqlite");
+        const auto kept = dir->filePath("kept.sqlite");
+        begin();
+        crew->hire({"codex", "claude"});
+        crew.reset();
+        QVERIFY(QFile::copy(rules, kept));
+        QCOMPARE(office::Store(rules).revision("shop"), 1);
+        policy::Draft newer;
+        newer[Id::tests] = {Mode::off, Check::none};
+        QVERIFY(office::Store(rules).activate("shop", 1, newer, "Again"));
+        begin();
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"expects", QStringList{"Hours are listed"}}});
+        crew->start();
+        QTRY_VERIFY_WITH_TIMEOUT(job(1)["ready"].toBool(), 30000);
+        settle();
+        QCOMPARE(job(1)["revision"].toInt(), 2);
+        crew.reset();
+        QVERIFY(QFile::remove(rules) && QFile::rename(kept, rules));
+        begin();
+        QCOMPARE(crew->state()["jobs"].toList().size(), 1);
+        QVERIFY(!job(1)["ready"].toBool());
+        QCOMPARE(standing(1), QString("ruleless"));
+        QCOMPARE(job(1)["verdict"].toInt(), int(policy::Verdict::unverified));
+        QVERIFY(!job(1)["story"].toList().isEmpty() && job(1)["proof"].toList().isEmpty());
+        QVERIFY(!crew->accept());
+        crew->combine();
+        QVERIFY(crew->state()["merged"].toMap().isEmpty());
+        crew->check(1);
+        QCOMPARE(standing(1), QString("ruleless"));
+        crew->redo(1, "Say it shorter");
+        QVERIFY(trouble().contains("add it again"));
+        QCOMPARE(job(1)["revision"].toInt(), 2);
+        QCOMPARE(read(shop + "/hours.md"), QByteArray("missing"));
+        crew->drop(1);
+        QCOMPARE(job(1)["ending"].toInt(), int(Ending::dropped));
+    }
+    void aJobCanComeBack() {
+        const QStringList team{"codex", "claude", "relay"};
+        install("relay");
+        for (const auto &id : {"codex", "claude"}) {
+            write(tool(id), read(tool(id)).replace("$here/work", QByteArray("$here/work-") + id));
+            splice(id, "ask=$(cat)\n",
+                   QByteArray("printf '%s\\n%s\\n' \"$*\" \"$ask\" > \"$here/told-") + id + "\"\n");
+        }
+        work("limit");
+        begin({}, team);
+        crew->hire(team);
+        crew->add({{"title", "One"},
+                   {"owner", "Ada"},
+                   {"paths", QStringList{"hours.md"}},
+                   {"expects", QStringList{"Hours are listed"}},
+                   {"maker", "codex"}});
+        crew->start();
+        QTRY_COMPARE_WITH_TIMEOUT(phase(1), int(Phase::paused), 30000);
+        const auto first = read(dir->filePath("told-codex"));
+        QVERIFY(first.contains("Hours are listed"));
+        crew->shift(1, "claude");
+        QCOMPARE(phase(1), int(Phase::running));
+        QTRY_COMPARE_WITH_TIMEOUT(phase(1), int(Phase::paused), 30000);
+        QVERIFY(read(dir->filePath("told-claude")).contains("Hours are listed"));
+        const int revision = job(1)["revision"].toInt();
+        work("write");
+        QVERIFY(QFile::remove(dir->filePath("told-codex")));
+        begin({}, team);
+        crew->shift(1, "codex");
+        QTRY_COMPARE_WITH_TIMEOUT(job(1)["phase"].toInt(), int(Phase::ended), 30000);
+        settle();
+        QCOMPARE(job(1)["maker"], QVariant("Codex"));
+        QCOMPARE(job(1)["critic"], QVariant("Relay"));
+        QCOMPARE(job(1)["apart"], QVariant(true));
+        QCOMPARE(job(1)["revision"].toInt(), revision);
+        QVERIFY(job(1)["ready"].toBool());
+        const auto last = read(dir->filePath("told-codex"));
+        QVERIFY2(last.contains("Hours are listed") && !last.contains("resume") &&
+                     !last.contains("--continue") && !last.contains("limit"),
+                 last);
+    }
     void nobodyWhoTouchedItReviews() {
         const QStringList team{"codex", "claude", "relay"};
         install("relay");

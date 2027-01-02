@@ -16,6 +16,7 @@ class Chrome final : public QObject {
     std::map<int, Then> waiting;
     int last = 0;
     bool dead = false;
+    bool spoke = false;
     bool frozen = false;
     void hear(const QJsonObject &message);
     void gone();
@@ -24,6 +25,9 @@ class Chrome final : public QObject {
     Chrome();
     ~Chrome() override;
     Q_DISABLE_COPY_MOVE(Chrome)
+    bool awake() const {
+        return spoke;
+    }
     bool alive() const {
         return !dead && !frozen;
     }
