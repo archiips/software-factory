@@ -163,6 +163,57 @@ class StaffTest final : public Bench {
         begin();
         QCOMPARE(crew->state()["plan"].toMap()["jobs"].toList()[0].toMap()["maker"], QVariant("codex"));
     }
+    void answersAreRemembered() {
+        begin();
+        crew->hire({"codex"});
+        const auto plan = [&] { return crew->state()["plan"].toMap(); };
+        const auto settled = [&] { return !plan()["thinking"].toBool(); };
+        const auto asks = [&] { return plan()["asks"].toList(); };
+        const auto known = [&] { return crew->state()["decisions"].toList(); };
+        const QByteArray clock =
+            R"({\"ask\":\"Which clock?\",\"options\":[\"24 hours\",\"AM and PM\"],\"took\":\"24 hours\"})";
+        const QByteArray days =
+            R"({\"ask\":\"First day?\",\"options\":[\"Monday\",\"Sunday\"],\"took\":\"Monday\"})";
+        const QByteArray odd = R"({\"ask\":\"Odd?\",\"options\":[\"Yes\",\"No\"],\"took\":\"Maybe\"})";
+        write(dir->filePath("asks"),
+              R"(\"questions\":[)" + odd + "," + clock + "," + days + "," + clock + "],");
+        crew->propose("list the hours", {});
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QCOMPARE(asks().size(), 2);
+        QCOMPARE(asks()[0].toMap()["ask"].toString(), QString("Which clock?"));
+        const auto first = plan()["number"].toInt();
+        crew->decide("Never asked", "Yes");
+        crew->decide("Which clock?", "  ");
+        QVERIFY(known().isEmpty());
+        crew->decide("Which clock?", "AM and PM");
+        QCOMPARE(known().size(), 1);
+        QVERIFY(settled() && plan()["changed"].toBool());
+        begin();
+        QCOMPARE(asks().size(), 1);
+        QVERIFY(plan()["changed"].toBool());
+        auto later = clock;
+        write(dir->filePath("asks"),
+              R"(\"questions\":[)" + later.replace("Which clock?", "And now?") + "],");
+        crew->decide("First day?", "Monday");
+        QVERIFY(!settled());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        QCOMPARE(plan()["number"].toInt(), first + 1);
+        QVERIFY(!plan()["changed"].toBool());
+        QVERIFY(asks().isEmpty());
+        auto asked = read(dir->filePath("asked"));
+        QVERIFY2(asked.contains("Which clock? AM and PM") && asked.contains("First day? Monday"), asked);
+        const auto id = known()[0].toMap()["id"].toInt();
+        crew->redecide(id, "Both");
+        crew->redecide(known()[1].toMap()["id"].toInt(), "");
+        QCOMPARE(known().size(), 1);
+        QCOMPARE(known()[0].toMap()["answer"].toString(), QString("Both"));
+        QFile::remove(dir->filePath("asks"));
+        crew->dismiss();
+        crew->propose("list the hours", {});
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        asked = read(dir->filePath("asked"));
+        QVERIFY2(asked.contains("Which clock? Both") && !asked.contains("First day?"), asked);
+    }
     void correctingChiefMakesANewPlan() {
         begin();
         crew->hire({"codex"});

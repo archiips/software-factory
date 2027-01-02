@@ -32,7 +32,7 @@ FocusScope {
     readonly property bool wishful: !!job && !!job.maker && job.phase === 3 && (job.ending === 1 && !["checking", "ruleless"].includes(job.standing) || job.ending === 2)
     readonly property bool wording: (wishful || job?.unexplained === true) && wishing === job.id
     property bool recalling: false
-    readonly property int learnt: (state.lessons?.all?.length ?? 0) + (state.lessons?.once?.length ?? 0)
+    readonly property int learnt: (state.lessons?.all?.length ?? 0) + (state.lessons?.once?.length ?? 0) + (state.decisions?.length ?? 0)
     function send(words: string): void {
         if (!words.trim())
             return
@@ -190,7 +190,7 @@ FocusScope {
         Link { id: hire; objectName: "hire"; x: spot.x + spot.width + 10; y: 138; visible: page.project.real && page.project.ruled && page.makers.length > 0; enabled: !page.jobs.busy; text: page.project.maker ? "Change" : "Choose who works here"; Accessible.name: "Choose who works here"; onClicked: { page.wanted = ""; page.hiring = true } }
         Link { id: deliver; objectName: "deliver"; x: hire.x + hire.width + 14; y: 138; visible: hire.visible && !!page.project.maker && !!page.github.chosen; enabled: !page.jobs.busy; text: page.github.deliver ? "Ask me first" : "Go end to end"; onClicked: page.jobs.deliver(!page.github.deliver) }
         Link { id: halt; objectName: "halt"; x: deliver.x + deliver.width + 14; y: 138; visible: deliver.visible && page.github.trusted === true; text: page.github.held ? "Allow merging" : "Stop merging"; Accessible.name: page.github.held ? "Allow merging in every project" : "Stop merging in every project"; onClicked: page.jobs.hold(!page.github.held) }
-        Link { objectName: "learnt"; x: halt.visible ? halt.x + halt.width + 14 : deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Corrections"; Accessible.name: "What you've corrected"; onClicked: page.recalling = true }
+        Link { objectName: "learnt"; x: halt.visible ? halt.x + halt.width + 14 : deliver.visible ? deliver.x + deliver.width + 14 : deliver.x; y: 138; visible: page.learnt > 0; text: "Remembered"; Accessible.name: "What the bots remember"; onClicked: page.recalling = true }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 40

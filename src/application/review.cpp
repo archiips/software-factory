@@ -49,7 +49,7 @@ bool readable(const std::vector<Added> &change) {
 }
 QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector<Added> &change,
                        const QJsonArray &tries, const std::vector<Use> &uses, const QStringList &wishes,
-                       const QStringList &reminders) {
+                       const QStringList &reminders, const QStringList &decided) {
     QJsonArray asked;
     for (const auto &q : questions)
         asked.append(QJsonObject{
@@ -67,6 +67,8 @@ QJsonObject reviewTask(const std::vector<Question> &questions, const std::vector
         task["tries"] = tries;
     if (!reminders.isEmpty())
         task["reminders"] = QJsonArray::fromStringList(reminders);
+    if (!decided.isEmpty())
+        task["decided"] = QJsonArray::fromStringList(decided);
     if (!wishes.isEmpty())
         task["wishes"] = QJsonArray::fromStringList(wishes);
     QJsonArray elsewhere;

@@ -20,7 +20,8 @@ QString plain(const QString &text, qsizetype most);
 bool readable(const std::vector<Added> &change);
 QJsonObject reviewTask(const std::vector<Question> &, const std::vector<Added> &change,
                        const QJsonArray &tries = {}, const std::vector<Use> &uses = {},
-                       const QStringList &wishes = {}, const QStringList &reminders = {});
+                       const QStringList &wishes = {}, const QStringList &reminders = {},
+                       const QStringList &decided = {});
 Answer readAnswer(const Question &, const std::vector<Added> &change,
                   const std::vector<QJsonObject> &heard, bool ok);
 }

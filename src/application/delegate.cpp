@@ -24,7 +24,7 @@ void Crew::talk(bool planning) {
         return;
     }
     const auto task = planning && plan ? planTask(plan->goal, plan->limits, people(), menu(project),
-                                                  corrections(), plan->outcome)
+                                                  corrections(), plan->outcome, decided(project))
                                        : updateTask(chief.facts);
     chief.turn = ++turns;
     chief.errand = std::make_unique<Errand>(
@@ -110,6 +110,12 @@ void Crew::heard(int turn, bool ok) {
         made->goal = plan->goal;
         made->limits = plan->limits;
         made->fixes = corrections();
+        if (!plan->changes.isEmpty())
+            made->asks.clear();
+        const auto known = decisions(project);
+        std::erase_if(made->asks, [&](const Choice &one) {
+            return std::ranges::find(known, one.ask, &Decision::ask) != known.end();
+        });
         chief.fix.clear();
         plan = made;
         ++plans;
@@ -126,11 +132,16 @@ void Crew::keepPlan() {
     QJsonArray jobs;
     for (const auto &draft : plan->jobs)
         jobs.append(QJsonObject::fromVariantMap(showDraft(draft)));
-    const QJsonObject saved{
-        {"goal", plan->goal},       {"limits", QJsonArray::fromStringList(plan->limits)},
-        {"outcome", plan->outcome}, {"bounds", plan->bounds},
-        {"left", plan->left},       {"jobs", jobs},
-        {"own", plan->own},         {"fixes", QJsonArray::fromStringList(plan->fixes)}};
+    const QJsonObject saved{{"goal", plan->goal},
+                            {"limits", QJsonArray::fromStringList(plan->limits)},
+                            {"outcome", plan->outcome},
+                            {"bounds", plan->bounds},
+                            {"left", plan->left},
+                            {"jobs", jobs},
+                            {"own", plan->own},
+                            {"fixes", QJsonArray::fromStringList(plan->fixes)},
+                            {"asks", showChoices(plan->asks)},
+                            {"changes", QJsonArray::fromStringList(plan->changes)}};
     store.setting(slot("plan"), QJsonDocument(saved).toJson(QJsonDocument::Compact));
 }
 void Crew::recall() {
@@ -144,7 +155,9 @@ void Crew::recall() {
                 {},
                 saved["left"].toInt(),
                 saved["own"].toBool(),
-                saved["fixes"].toVariant().toStringList()};
+                saved["fixes"].toVariant().toStringList(),
+                readChoices(saved["asks"].toArray()),
+                saved["changes"].toVariant().toStringList()};
     for (const auto &job : saved["jobs"].toArray())
         plan->jobs.push_back(readDraft(job.toObject().toVariantMap()));
     ++plans;
@@ -255,6 +268,8 @@ QVariantMap Crew::proposal() const {
             {"left", plan->left},
             {"own", plan->own},
             {"jobs", jobs},
+            {"asks", showChoices(plan->asks).toVariantList()},
+            {"changed", !plan->changes.isEmpty()},
             {"rules", rules},
             {"thinking", thinking() && chief.planning},
             {"trouble", chief.fix.isEmpty() ? hitch : QString()},

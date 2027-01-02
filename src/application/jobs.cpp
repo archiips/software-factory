@@ -218,6 +218,15 @@ void Jobs::sketch(QString goal, QStringList limits) {
 void Jobs::correct(QString meant) {
     ask([meant](Crew &c) { c.correct(meant); });
 }
+void Jobs::decide(QString question, QString answer) {
+    ask([=](Crew &c) { c.decide(question, answer); });
+}
+void Jobs::recast() {
+    ask([](Crew &c) { c.recast(); });
+}
+void Jobs::redecide(int id, QString answer) {
+    ask([=](Crew &c) { c.redecide(id, answer); });
+}
 void Jobs::amend(QVariantList jobs, QStringList limits) {
     ask([=](Crew &c) { c.amend(jobs, limits); });
 }

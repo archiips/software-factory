@@ -81,7 +81,7 @@ FocusScope {
         x: 40
         y: 182
         width: parent.width - 80
-        height: parent.height - y - 92
+        height: parent.height - y - 32
         focus: true
         sourceComponent: page.planned ? proposal : question
         onLoaded: if (page.activeFocus) (item as Item).forceActiveFocus()
@@ -220,6 +220,50 @@ FocusScope {
                 opacity: enabled ? 1 : 0.4
                 model: page.drafts.length
                 currentIndex: page.chosen
+                readonly property var query: (page.plan.asks ?? [])[0] ?? null
+                onQueryChanged: Qt.callLater(list.positionViewAtBeginning)
+                header: Item {
+                    objectName: "query"
+                    visible: list.query !== null
+                    width: list.width
+                    height: visible ? card.height + 8 : 0
+                    Rectangle {
+                        id: card
+                        width: parent.width
+                        height: asked.height + 24
+                        radius: 14
+                        color: theme.attentionTint
+                        Column {
+                            id: asked
+                            x: 14
+                            y: 12
+                            width: parent.width - 28
+                            spacing: 8
+                            Copy { width: parent.width; wrapMode: Text.WordWrap; font.weight: Font.Medium; text: list.query?.ask ?? "" }
+                            Copy { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: theme.quiet; text: list.query ? "Chief chose \u201c" + list.query.took + "\u201d. Your answer is kept for this project." : "" }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                Repeater {
+                                    model: list.query?.options ?? []
+                                    Pill {
+                                        required property int index
+                                        required property string modelData
+                                        objectName: "option" + index
+                                        height: 34
+                                        enabled: !page.jobs.busy
+                                        text: modelData
+                                        onClicked: {
+                                            if (saver.running)
+                                                page.save()
+                                            page.jobs.decide(list.query.ask, modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 footer: Item {
                     width: list.width
                     height: 38
@@ -252,8 +296,9 @@ FocusScope {
                 anchors.bottom: parent.bottom
                 spacing: 8
                 readonly property string all: page.drafts.length === 1 ? "this job" : page.drafts.length + " jobs"
-                Pill { objectName: "approve"; primary: !page.fixing; enabled: review.good && !page.jobs.busy; text: "Start " + choices.all; onClicked: page.approve(true) }
-                Pill { objectName: "later"; visible: !page.state.flowing; enabled: review.good && !page.jobs.busy; text: "Save for later"; onClicked: page.approve(false) }
+                Pill { objectName: "recast"; primary: true; visible: !!page.plan.changed && !review.again; enabled: !page.jobs.busy; text: "Plan again"; onClicked: page.jobs.recast() }
+                Pill { objectName: "approve"; visible: !page.plan.changed || review.again; primary: !page.fixing; enabled: review.good && !page.jobs.busy; text: "Start " + choices.all; onClicked: page.approve(true) }
+                Pill { objectName: "later"; visible: !page.state.flowing && !page.plan.changed; enabled: review.good && !page.jobs.busy; text: "Save for later"; onClicked: page.approve(false) }
             }
             Rectangle {
                 anchors.left: summary.right

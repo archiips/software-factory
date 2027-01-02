@@ -115,6 +115,7 @@ Item {
         function mind(id) { calls.push("mind " + id) }
         function split(id) { calls.push("split " + id) }
         function rename(id, words) { calls.push("rename " + id + " " + words) }
+        function redecide(id, answer) { calls.push("redecide " + id + " " + answer) }
         function unlearn(id) { calls.push("unlearn " + id) }
         function train(id) { calls.push("train " + id) }
         function redo(id, words) { calls.push(("redo " + id + " " + (words ?? "")).trim()) }
@@ -139,6 +140,9 @@ Item {
         property var approved: []
         property bool busy: false
         readonly property var tidy: ({ title: "Fix sign in", maker: "codex", goal: "One. ".repeat(80), owner: "Ada", paths: ["frontend/signin.html", "frontend/signup.html", "frontend/index.html", "frontend/script.js", "backend/auth.py"], expects: ["a", "b", "c", "d", "e", "f", "g", "h", "i"], bug: true, model: "sol", effort: "medium", why: "Enough for this.", flaw: "", behind: "" })
+        property var answers: []
+        function decide(question, answer) { answers.push(question + " " + answer) }
+        function recast() { answers.push("recast") }
         property var state: ({ people: ["Ada", "Bo"], jobs: [], projects: [], makers: [{ id: "codex", name: "Codex", company: "OpenAI", allowed: true, fit: "ready", about: "" }], models: [{ id: "sol", name: "Sol", about: "", efforts: ["low", "medium", "xhigh"] }, { id: "luna", name: "Luna", about: "", efforts: ["low"] }], project: { id: "shop", name: "Shop", real: true, ruled: true, maker: "Codex" }, plan: { goal: "Fix it", number: 1, outcome: "It works.", bounds: "", limits: [], rules: [], own: false, jobs: [tidy] } })
         function amend(jobs, room) { amended = jobs }
         function approve(jobs, room, go) { approved = jobs }
@@ -190,6 +194,28 @@ Item {
     TestCase {
         name: "Choices"
         when: windowShown
+        function test_chiefsQuestionsDontStopYou() {
+            const before = chief.state
+            const page = createTemporaryObject(planner, root, { jobs: chief })
+            const part = name => findChild(page, name)
+            tryVerify(() => part("approve") !== null)
+            verify(!part("query").visible && !part("recast").visible)
+            const asks = [{ ask: "Which clock?", options: ["24 hours", "AM and PM"], took: "24 hours" }]
+            chief.state = Object.assign({}, before, { plan: Object.assign({}, before.plan, { asks: asks }) })
+            tryVerify(() => part("option1") !== null)
+            verify(part("approve").visible && part("approve").enabled)
+            waitForRendering(page)
+            const card = part("query"), start = part("approve")
+            verify(card.mapToItem(page, 0, 0).y >= 0 && part("drafts").mapToItem(page, 0, part("drafts").height).y <= start.mapToItem(page, 0, 0).y)
+            part("option1").clicked()
+            compare(chief.answers, ["Which clock? AM and PM"])
+            chief.state = Object.assign({}, before, { plan: Object.assign({}, before.plan, { asks: [], changed: true }) })
+            verify(!part("approve").visible && !part("later").visible && part("recast").visible)
+            part("recast").clicked()
+            compare(chief.answers.length, 2)
+            chief.answers = []
+            chief.state = before
+        }
         function test_chiefsChoiceIsShownAndKept() {
             const page = createTemporaryObject(planner, root, { jobs: chief })
             const part = name => findChild(page, name)
@@ -338,6 +364,29 @@ Item {
             verify(part("about").text.startsWith("This project has no tests"))
             part("done").clicked()
             verify(!findChild(page, "past").visible)
+            office.calls = []
+            office.state = old
+        }
+        function test_decisionsCanBeChanged() {
+            const old = office.state
+            office.calls = []
+            const page = createTemporaryObject(screen, root, { jobs: office })
+            office.state = Object.assign({}, old, { decisions: [{ id: 3, ask: "Which clock?", answer: "24 hours" }, { id: 4, ask: "First day?", answer: "Monday" }] })
+            verify(findChild(page, "learnt").visible)
+            findChild(page, "learnt").clicked()
+            const part = name => findChild(findChild(page, "past"), name)
+            tryVerify(() => part("decision3") !== null)
+            compare(part("decision3").text, "Which clock? 24 hours")
+            part("redecide3").clicked()
+            verify(part("answer3").activeFocus)
+            keyClick(Qt.Key_Escape)
+            verify(!part("answer3").visible && findChild(page, "past").visible)
+            part("redecide3").clicked()
+            part("answer3").text = "AM and PM"
+            keyClick(Qt.Key_Return)
+            part("undecide4").clicked()
+            compare(office.calls, ["redecide 3 AM and PM", "redecide 4 "])
+            part("done").clicked()
             office.calls = []
             office.state = old
         }

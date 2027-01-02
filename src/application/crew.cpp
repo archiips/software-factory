@@ -404,6 +404,7 @@ bool Crew::launch(int id) {
                            {"tool", guide.tool},
                            {"wishes", QJsonArray::fromStringList(wishes(*w))},
                            {"reminders", QJsonArray::fromStringList(reminders(*w))},
+                           {"decided", QJsonArray::fromStringList(decided(w->project))},
                            {"sofar", sofar}};
     connect(pipe, &Transport::started, this, [pipe, task] {
         if (!pipe->send(task))
@@ -996,6 +997,7 @@ QVariantMap Crew::state() const {
             {"update", report()},
             {"copies", shelves()},
             {"lessons", lessons()},
+            {"decisions", settled()},
             {"github", github()},
             {"running", running}};
 }

@@ -111,7 +111,8 @@ Draft sketch(const QString &goal, const QStringList &limits, const QString &owne
     return d;
 }
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
-                     const std::vector<Model> &models, const QStringList &fixes, const QString &said) {
+                     const std::vector<Model> &models, const QStringList &fixes, const QString &said,
+                     const QStringList &decided) {
     QJsonArray choices;
     const bool mixed =
         std::ranges::any_of(models, [&](const Model &m) { return m.maker != models.front().maker; });
@@ -128,6 +129,7 @@ QJsonObject planTask(const QString &goal, const QStringList &limits, const QStri
             {"limits", QJsonArray::fromStringList(limits)},
             {"fixes", QJsonArray::fromStringList(fixes)},
             {"said", said},
+            {"decided", QJsonArray::fromStringList(decided)},
             {"people", QJsonArray::fromStringList(people)}};
 }
 std::vector<Model> readModels(const std::vector<QJsonObject> &heard) {
@@ -148,6 +150,25 @@ void fit(Draft &d, const std::vector<Model> &models) {
     if (known != models.end() && !known->maker.isEmpty())
         d.maker = known->maker;
 }
+std::vector<Choice> readChoices(const QJsonArray &values) {
+    std::vector<Choice> all;
+    for (const auto &value : values) {
+        Choice one{plain(value[u"ask"].toString(), 160), words(value[u"options"].toVariant(), 4, 48),
+                   plain(value[u"took"].toString(), 48)};
+        one.options.removeDuplicates();
+        if (!one.ask.isEmpty() && one.options.size() > 1 && one.options.contains(one.took) &&
+            std::ranges::find(all, one.ask, &Choice::ask) == all.end() && all.size() < 2)
+            all.push_back(one);
+    }
+    return all;
+}
+QJsonArray showChoices(const std::vector<Choice> &all) {
+    QJsonArray shown;
+    for (const auto &one : all)
+        shown.append(QJsonObject{
+            {"ask", one.ask}, {"options", QJsonArray::fromStringList(one.options)}, {"took", one.took}});
+    return shown;
+}
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people) {
     const auto told = [](const QJsonObject &frame) { return frame["type"].toString() == "plan"; };
     if (std::ranges::count_if(heard, told) != 1)
@@ -156,6 +177,7 @@ std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStrin
     Plan plan;
     plan.outcome = plain(frame["outcome"].toString(), 240);
     plan.bounds = plain(frame["bounds"].toString(), 240);
+    plan.asks = readChoices(frame["questions"].toArray());
     for (const auto &value : frame["jobs"].toArray()) {
         auto draft = readDraft(value.toObject().toVariantMap());
         if (draft.title.isEmpty() && draft.goal.isEmpty())

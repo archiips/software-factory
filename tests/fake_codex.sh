@@ -22,7 +22,8 @@ case "$ask" in
     printf '{"type":"error","message":"You have hit your usage limit"}\n'
     exit 1
   fi
-  say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"big\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
+  asks=; [ -e "$here/asks" ] && asks=$(cat "$here/asks")
+  say '{\"outcome\":\"Hours are listed.\",\"bounds\":\"Nothing else.\",'"$asks"'\"jobs\":[{\"title\":\"List the hours\",\"goal\":\"Write them.\",\"owner\":\"Ada\",\"paths\":[\"hours.md\"],\"expects\":[\"Hours are listed\"],\"bug\":false,\"model\":\"big\",\"effort\":\"high\",\"why\":\"It is small.\"}]}'
   ;;
 *"You try it the way"*)
   [ -e "$here/tester" ] || { say 'Fine.'; exit 0; }

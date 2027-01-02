@@ -76,6 +76,9 @@ class Jobs final : public QObject {
     Q_INVOKABLE void propose(QString goal, QStringList limits);
     Q_INVOKABLE void sketch(QString goal, QStringList limits);
     Q_INVOKABLE void correct(QString meant);
+    Q_INVOKABLE void decide(QString question, QString answer);
+    Q_INVOKABLE void recast();
+    Q_INVOKABLE void redecide(int id, QString answer);
     Q_INVOKABLE void amend(QVariantList jobs, QStringList limits);
     Q_INVOKABLE void approve(QVariantList jobs, QStringList limits, bool go = false);
     Q_INVOKABLE void dismiss();

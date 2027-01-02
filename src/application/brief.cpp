@@ -93,6 +93,12 @@ std::optional<Brief> brief(const QJsonObject &task) {
                  : QByteArray("The person has corrected these mistakes in this project before. Don't "
                               "make them again, and don't touch anything else because of them:\n") +
                        text(task["reminders"])) +
+            (task["decided"].toArray().isEmpty()
+                 ? QByteArray()
+                 : QByteArray("The person decided these for the whole project. Follow them where they "
+                              "apply to this job, and don't change anything else because of them. If "
+                              "the task itself says otherwise, the task wins:\n") +
+                       text(task["decided"])) +
             (task["fixes"].toArray().isEmpty()
                  ? QByteArray()
                  : QByteArray("This job came back because of the problems listed in it. Fix every one. "
@@ -137,6 +143,12 @@ std::optional<Brief> brief(const QJsonObject &task) {
                 "one again, say not met on the question it fits best, and name it. Otherwise ignore "
                 "them.\n" +
                 text(old);
+        if (const auto chosen = task["decided"].toArray(); !chosen.isEmpty())
+            brief.prompt +=
+                "\nThe person decided these for the whole project. If the added lines go against one, "
+                "say not met on the question it fits best, and name it. Otherwise ignore them. If a "
+                "question itself asks for something else, the question wins.\n" +
+                text(chosen);
         if (const auto wishes = task["wishes"].toArray(); !wishes.isEmpty())
             brief.prompt +=
                 "\nAfter seeing earlier work, the person asked for this too. It is part of the job, and "
@@ -198,8 +210,21 @@ std::optional<Brief> brief(const QJsonObject &task) {
                    : QByteArray()) +
             "Set bug only when it fixes something broken.\noutcome is one sentence about what the "
             "person gets, plain enough that they can spot a misunderstanding. bounds is one sentence "
-            "about what stays untouched.\n\nModels:\n" +
+            "about what stays untouched.\n"
+            "questions are only for lasting preferences that this plan had to guess: the same answer "
+            "would settle a different job next month. How dates look is one, or whether prices show "
+            "cents. What this one job includes, where it goes, or what happens to existing items is "
+            "not, so decide it and say it in outcome or bounds. Nor is anything the project's files "
+            "already show. Most plans need none, and never more than two. Word each so it makes sense "
+            "without this job, in plain words. options are two to four short answers. took is the one "
+            "your plan uses, worded exactly like its option. Don't wait for an answer.\n\nModels:\n" +
             text(task["models"]) + "\nWish:\n" + task["goal"].toString().toUtf8() +
+            (task["decided"].toArray().isEmpty()
+                 ? QByteArray()
+                 : QByteArray("\n\nThe person already decided these for this project. Follow them, "
+                              "and never ask about them again. If the wish says otherwise, the wish "
+                              "wins:\n") +
+                       text(task["decided"])) +
             (fixes.isEmpty() ? QByteArray()
                              : "\n\nYour last plan said:\n" + task["said"].toString().toUtf8() +
                                    "\nThe person corrected it. Plan again from the wish and every "
@@ -207,17 +232,19 @@ std::optional<Brief> brief(const QJsonObject &task) {
                                    text(QJsonArray::fromStringList(fixes))) +
             "\n\nBots may only change (empty means anything): " +
             names(task["limits"]).join(", ").toUtf8() + "\n";
-        brief.shape = shape({{"outcome", words},
-                             {"bounds", words},
-                             {"jobs", list(shape({{"title", words},
-                                                  {"goal", words},
-                                                  {"owner", among(names(task["people"]))},
-                                                  {"paths", list(words)},
-                                                  {"expects", list(words)},
-                                                  {"bug", flag},
-                                                  {"model", among(models)},
-                                                  {"effort", among(efforts)},
-                                                  {"why", words}}))}});
+        brief.shape = shape(
+            {{"outcome", words},
+             {"bounds", words},
+             {"questions", list(shape({{"ask", words}, {"options", list(words)}, {"took", words}}))},
+             {"jobs", list(shape({{"title", words},
+                                  {"goal", words},
+                                  {"owner", among(names(task["people"]))},
+                                  {"paths", list(words)},
+                                  {"expects", list(words)},
+                                  {"bug", flag},
+                                  {"model", among(models)},
+                                  {"effort", among(efforts)},
+                                  {"why", words}}))}});
         brief.effort = "medium";
     } else if (asked == "repeats") {
         brief.prompt =

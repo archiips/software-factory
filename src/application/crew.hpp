@@ -126,6 +126,10 @@ class Crew final : public QObject {
     bool toss(const Copy &);
     QVariantMap shelves() const;
     QStringList corrections() const;
+    std::vector<Decision> decisions(const QString &where) const;
+    void keep(const QString &where, const std::vector<Decision> &);
+    QStringList decided(const QString &where) const;
+    QVariantList settled() const;
     void meter(int id, const QString &who, const QString &what, const QString &maker,
                const QElapsedTimer &, const QJsonObject &usage);
     void meter(int id, const Review &);
@@ -448,6 +452,9 @@ class Crew final : public QObject {
     void sketch(const QString &goal, const QStringList &limits);
     static QVariantList bill(const std::vector<office::Note> &);
     void correct(const QString &meant);
+    void decide(const QString &ask, const QString &answer);
+    void recast();
+    void redecide(int id, const QString &answer);
     void browse();
     bool leave(const QString &where);
     QString account(const QString &where) const;

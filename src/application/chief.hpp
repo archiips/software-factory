@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
 #include <QVariantMap>
@@ -25,6 +26,17 @@ struct Model {
     QStringList efforts;
     QString maker{};
 };
+struct Choice {
+    QString ask;
+    QStringList options;
+    QString took;
+    bool operator==(const Choice &) const = default;
+};
+struct Decision {
+    int id = 0;
+    QString ask;
+    QString answer;
+};
 struct Plan {
     QString goal;
     QStringList limits;
@@ -34,6 +46,8 @@ struct Plan {
     int left = 0;
     bool own = false;
     QStringList fixes{};
+    std::vector<Choice> asks{};
+    QStringList changes{};
     bool operator==(const Plan &) const = default;
 };
 struct Fact {
@@ -64,7 +78,9 @@ QString slug(const QString &text);
 Draft sketch(const QString &goal, const QStringList &limits, const QString &owner);
 QJsonObject planTask(const QString &goal, const QStringList &limits, const QStringList &people,
                      const std::vector<Model> &models = {}, const QStringList &fixes = {},
-                     const QString &said = {});
+                     const QString &said = {}, const QStringList &decided = {});
+std::vector<Choice> readChoices(const QJsonArray &);
+QJsonArray showChoices(const std::vector<Choice> &);
 std::vector<Model> readModels(const std::vector<QJsonObject> &heard);
 void fit(Draft &, const std::vector<Model> &);
 std::optional<Plan> readPlan(const std::vector<QJsonObject> &heard, const QStringList &people);

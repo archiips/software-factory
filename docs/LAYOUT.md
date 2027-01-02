@@ -27,7 +27,7 @@ Decisions are spread over projects, and you have to open each one to find them. 
    - There's no editor in the app. An edit cancels the proof, and your own editor is better.
 3. **Sidebar.** Needs you, Office, projects, then only the bots that are working or need you. Rules and Live checks at the bottom. Long lists are shortened, and it folds away in small windows. List moves inside Office.
 4. **Office with your real bots.** Each one sits with its project, and walks to the front with a hand up when it needs you. Click it to open its job. The samples and their timeline show only until you add a project.
-5. **Remembered decisions.** Not built yet. Chief asks once per project. You can see, change or delete each answer.
+5. **Remembered decisions.** Chief never waits for an answer. It plans with its best guess and shows the question beside the plan. Agree and the answer is kept for the project. Pick something else and it plans again. Skip it and nothing is kept. Every bot gets the answers, and you can change or forget each one under *Remembered*.
 
 **Names.** A bot is called by what it does: Chief, Builder, Tester or Reviewer, next to the job it's on. First names like Ada said nothing, because the same bot builds one job and reviews another. The app still keeps track of who did what, so nobody reviews their own work.
 
